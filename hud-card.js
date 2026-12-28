@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.5.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.5.1  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -95,7 +95,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.5.0';
+  const VERSION = '2.5.1';
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -2078,8 +2078,8 @@ registerProcessor('hud-rec',HudRec);`;
       this._pending = [];
     }
 
-    _finishSpeaking() {
-      this._stopRecorder(true);
+    _finishSpeaking(sendEnd = true) {
+      this._stopRecorder(sendEnd);
       this._setPhase('thinking');
       this._say('', true);
     }
@@ -2099,7 +2099,8 @@ registerProcessor('hud-rec',HudRec);`;
           } else this._stopRecorder(true);
           break;
         case 'stt-vad-end':
-          if (this._phase === 'listening') this._finishSpeaking();
+          // koniec reči zistil Home Assistant sám a príjem zvuku už uzavrel; značka konca by v jeho logu skončila ako chyba
+          if (this._phase === 'listening') this._finishSpeaking(false);
           break;
         case 'stt-end':
           this._handler = null;
