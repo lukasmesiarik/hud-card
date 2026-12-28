@@ -1,0 +1,2224 @@
+/*
+ * HUD Card pre Home Assistant  ·  v2.5.0  ·  hlasový asistent
+ * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
+ * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
+ *
+ * INŠTALÁCIA
+ *   1. Tento súbor ulož do /config/www/hud-card.js
+ *   2. Nastavenia → Ovládacie panely → ⋮ → Zdroje → Pridať zdroj
+ *        URL: /local/hud-card.js?v=6     Typ: JavaScript modul
+ *      (po každej úprave súboru zvýš číslo ?v=, aby si tablet stiahol novú verziu)
+ *   3. Nový dashboard → zobrazenie typu "Panel (1 karta)" → vlož YAML z hud-dashboard.yaml
+ *
+ * MIKROFÓN
+ *   Prehliadač pustí mikrofón iba na HTTPS adrese (napr. Nabu Casa) alebo v appke Home Assistant.
+ *   Vo Fully Kiosk zapni: Web Content Settings → Enable Microphone Access.
+ *   Keď mikrofón nie je dostupný, ťuknutie otvorí štandardné okno Assist.
+ *
+ * KONFIGURÁCIA (všetko okrem "type" je voliteľné)
+ *   type: custom:hud-card
+ *   accent: '#36e3ff'               # hlavná farba
+ *   warn: '#ffb547'                 # farba upozornení a hodnôt
+ *   animations: true                # false = entita sa hýbe len minimálne (šetrí tablet)
+ *   height: 100vh                   # ak máš skrytú hornú lištu HA (kiosk); inak sa dopočíta
+ *   hint: Ťukni kamkoľvek a hovor   # text pod entitou v pokoji
+ *   ok_text: Všetky systémy v poriadku
+ *   day_prefix: Dnes je             # text pred názvom dňa
+ *   date_style: numeric             # numeric = 28.12.2026, inak 28. decembra 2026
+ *   assist:
+ *     mode: inline                  # inline = všetko na tejto obrazovke, dialog = okno Assist z HA
+ *     pipeline: 01abc...            # ID asistenta; bez neho sa použije preferovaný
+ *     speak: true                   # false = odpoveď len ako text
+ *   alerts:                         # čo sleduje stavová hláška vľavo hore; ťuknutím na ňu sa otvorí prehľad
+ *     - entity: binary_sensor.x
+ *       name: Dvere sú otvorené     # text hlášky, keď je entita aktívna
+ *       label: Hlavný vchod         # názov v prehľade; bez neho sa berie názov entity
+ *       when: 'on'                  # pri akom stave hlásiť (môže byť zoznam); bez neho: zapnuté, otvorené, odomknuté, spustené
+ *       level: warn                 # info = oznam, warn = upozornenie, alert = poplach; bez neho podľa typu entity:
+ *                                   #   alarm, dym, plyn, záplava = alert · svetlo, spínač, prehrávač = info · ostatné = warn
+ *       unavailable: warn           # hlásiť aj výpadok senzora (pri poplachových je to predvolené); ignore = nehlásiť
+ *   lines:                          # vety vľavo; do {zátvoriek} sa doplní hodnota
+ *     - "V dome je {climate.x:current_temperature} °C."
+ *     - "Vonku je {weather.x|lower} a {sensor.vonku}."
+ *     - "Zber: {calendar.x:message} {calendar.x:start_time|days}."
+ *        # {entita}             stav aj s jednotkou
+ *        # {entita:atribut}     hodnota atribútu
+ *        # |lower  malými písmenami     |days  dnes / zajtra / za N dní     |time  HH:MM
+ *        # |map    preloží stav podľa "translate"      |plug  ukáže ⚡, keď je entita zapnutá
+ *   translate:                      # vlastné názvy stavov pre filter |map
+ *     cloudy: zamračené
+ *   thresholds:                     # zafarbenie hodnoty vo vetách (oranžová / červená)
+ *     sensor.bateria: { warn_below: 40, alert_below: 20 }
+ *     sensor.odber:   { warn_above: 1500, alert_above: 3000 }
+ *   countdowns:                     # odpočet najbližších udalostí z kalendára
+ *     entity: calendar.x
+ *     items: [Plasty, Smeti]        # názvy udalostí; alebo {match: ..., name: ...}
+ *     days: 365                     # ako ďaleko dopredu hľadať
+ *     drop_today_from: '10:00'      # dnešnú udalosť po tomto čase už neukazovať
+ *   chips:                          # malé údaje v riadku dole
+ *     - entity: sensor.x
+ *       name: Obývačka
+ *   weather: weather.x              # entita sa mení podľa počasia: prší v nej, sneží, blýska sa, oblaky, hviezdy...
+ *   weather_effects: true           # false = bez efektov počasia
+ *   weather_temp: sensor.vonku      # vonkajšia teplota; bez nej sa berie teplota z entity počasia
+ *   weather_warm: 25                # od tejto teploty entita začína horieť (oranžové plamene a iskry)
+ *   weather_hot: 32                 # pri tejto teplote horí naplno
+ *   weather_cold: 0                 # od tejto teploty nadol entita bledne do ľadova
+ *   weather_emoji: false            # true = emoji počasia obieha okolo entity
+ *   weather_icons: { cloudy: ☁️ }   # vlastné emoji pre stavy počasia
+ *   camera_seconds: 30              # po koľkých sekundách sa kamera sama zavrie
+ *   cameras:                        # poradie = číslo kamery ("ukáž kameru 3")
+ *     - entity: camera.x
+ *       name: Kamera 1
+ *       aliases: [parkovisk]        # začiatky slov, podľa ktorých ju nájde hlas ("ukáž parkovisko")
+ *       trigger: binary_sensor.y    # keď sa zapne, kamera vyskočí sama (môže byť aj zoznam)
+ *       title: Vozidlo na parkovisku
+ *
+ * HLASOVÉ POVELY, KTORÉ VYBAVÍ KARTA SAMA (ostatné idú do Assistu)
+ *   "ukáž kameru 3" / "kamera päť" / "ukáž parkovisko"   → živý obraz kamery
+ *   "ukáž kamery"                                         → náhľad všetkých, ťuknutím vyberieš
+ *   "stav domu" / "čo sa deje" / "upozornenia"            → prehľad stavovej hlášky
+ *   Obraz kamery zavrieš ťuknutím, inak sa zavrie sám po camera_seconds.
+ *
+ * REAKCIE ENTITY
+ *   dotyk            → od miesta dotyku prebehne po guli vlna
+ *   povel prijatý    → body sa zoradia do prstencov a entita sa roztočí
+ *   nerozumie        → entita sa zavrtí zo strany na stranu a zoranžovie
+ *   okno kamery      → body odletia z gule a vytvoria obrys okna; pri zatvorení sa vrátia
+ *   nové upozornenie → entita sa krátko rozvlní
+ *   poplach          → entita sčervenie a pulzuje, kým poplach trvá
+ *
+ * ROZLOŽENIE
+ *   Široká obrazovka (tablet na šírku, monitor, rozložený telefón): údaje vľavo, entita vpravo.
+ *   Úzka alebo vysoká obrazovka (telefón, tablet na výšku): entita hore, údaje pod ňou; mierka sa
+ *   prispôsobí tak, aby sa všetko zmestilo bez posúvania. Až keď by bol text primalý, stránka sa posúva.
+ *   (pri animations: false sa okno otvára a zatvára okamžite)
+ */
+(() => {
+  const VERSION = '2.5.0';
+
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const eo = (x) => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+  const eio = (x) => {
+    const v = clamp(x, 0, 1);
+    return v < 0.5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2;
+  };
+  const env = (age, rise, hold, fall) => (age < 0 ? 0 : age < rise ? age / rise : age < rise + hold ? 1 : clamp(1 - (age - rise - hold) / fall, 0, 1));
+  const asEnt = (x) => (typeof x === 'string' ? { entity: x } : x || {});
+  const ACTIVE = new Set(['on', 'open', 'opening', 'unlocked', 'triggered', 'home', 'playing']);
+  const unavailable = (st) => !st || st.state === 'unavailable' || st.state === 'unknown';
+  const isActive = (st) => !unavailable(st) && ACTIVE.has(st.state);
+  // úrovne stavovej hlášky a ich predvoľba podľa typu entity
+  const LEVELS = { info: 1, warn: 2, alert: 3 };
+  const SAFETY = new Set(['moisture', 'smoke', 'gas', 'carbon_monoxide', 'safety', 'problem', 'tamper', 'heat']);
+  const CALM = new Set(['light', 'switch', 'media_player', 'fan', 'input_boolean']);
+
+  const TEXT = {
+    sk: {
+      ok: 'Všetky systémy v poriadku', attention: 'Pozor', hint: 'Ťukni kamkoľvek a hovor',
+      idle: 'Pripravený', listening: 'Počúvam', thinking: 'Spracúvam', speaking: 'Odpovedám', error: 'Chyba',
+      accept: 'Rozumiem', deny: 'Nerozumiem',
+      listenHint: 'Hovor. Keď skončíš, počkaj alebo ťukni.',
+      noText: 'Nič som nepočul. Ťukni a skús to znova.',
+      noMic: 'Mikrofón nie je dostupný. Otváram okno Assist.',
+      micDenied: 'Prehliadač nepovolil mikrofón. Otváram okno Assist.',
+      timeout: 'Asistent neodpovedal včas. Skús to znova.',
+      today: 'dnes', tomorrow: 'zajtra', inDays: (n) => `za ${n} ${n >= 2 && n <= 4 ? 'dni' : 'dní'}`,
+      allCams: 'Všetky kamery', camClosed: 'Kamera zatvorená.', noCam: (n) => `Kameru ${n} tu nemám.`, cam: 'Kamera',
+      statusTitle: 'Stav domu', allOk: 'bez hlásení', count: (n) => (n === 1 ? '1 hlásenie' : `${n} ${n >= 2 && n <= 4 ? 'hlásenia' : 'hlásení'}`),
+      noSignal: 'neodpovedá', missing: 'entita neexistuje', closeHint: 'Ťukni pre zatvorenie', justNow: 'práve teraz', since: 'od',
+      noWatch: 'Karta zatiaľ nič nesleduje. Zariadenia doplníš v nastavení „alerts“.',
+    },
+    en: {
+      ok: 'All systems nominal', attention: 'Attention', hint: 'Tap anywhere and speak',
+      idle: 'Ready', listening: 'Listening', thinking: 'Working', speaking: 'Answering', error: 'Error',
+      accept: 'Understood', deny: 'Not understood',
+      listenHint: 'Speak. When done, wait or tap.',
+      noText: 'I did not hear anything. Tap and try again.',
+      noMic: 'Microphone is not available. Opening the Assist dialog.',
+      micDenied: 'The browser blocked the microphone. Opening the Assist dialog.',
+      timeout: 'The assistant did not answer in time. Try again.',
+      today: 'today', tomorrow: 'tomorrow', inDays: (n) => `in ${n} days`,
+      allCams: 'All cameras', camClosed: 'Camera closed.', noCam: (n) => `There is no camera ${n}.`, cam: 'Camera',
+      statusTitle: 'Home status', allOk: 'nothing to report', count: (n) => (n === 1 ? '1 notice' : `${n} notices`),
+      noSignal: 'not responding', missing: 'entity not found', closeHint: 'Tap to close', justNow: 'just now', since: 'since',
+      noWatch: 'Nothing is being watched yet. Add devices under "alerts".',
+    },
+  };
+
+  /* ---------- štýly (rozmery sú násobky --u, karta sa škáluje s obrazovkou) ---------- */
+  const U = (n) => `calc(var(--u) * ${n})`;
+  const MIX = (v, p) => `color-mix(in srgb, var(${v}) ${p}%, transparent)`;
+  const CSS = `
+:host{display:block;height:var(--hud-height,calc(100dvh - var(--header-height,56px)));
+  --hud-accent:#36e3ff;--hud-warn:#ffb547;--hud-alert:#ff4d5e;--hud-bg:#03080d;--hud-text:#c9f6ff;--u:1px;
+  --sab:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
+  --f-label:"Roboto Condensed","sans-serif-condensed","Arial Narrow",Roboto,sans-serif;
+  --f-num:Roboto,"Helvetica Neue",system-ui,sans-serif}
+:host([scroll]){height:auto;min-height:var(--hud-height,calc(100dvh - var(--header-height,56px)))}
+*{box-sizing:border-box}
+.hud{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden;cursor:pointer;color:var(--hud-text);
+  background:radial-gradient(ellipse at var(--gx,68%) var(--gy,46%),${MIX('--hud-accent', 10)} 0,transparent 52%),var(--hud-bg);
+  font-family:var(--f-num);font-size:${U(15)};line-height:1.3;
+  padding:${U(8)} ${U(26)} max(${U(24)},calc(var(--sab) + ${U(10)}));
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;outline:none}
+.hud::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background-image:linear-gradient(${MIX('--hud-accent', 4)} 1px,transparent 1px),linear-gradient(90deg,${MIX('--hud-accent', 4)} 1px,transparent 1px);
+  background-size:${U(40)} ${U(40)}}
+.hud::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s linear;
+  box-shadow:inset 0 0 ${U(150)} ${MIX('--hud-alert', 36)}}
+.hud.l-alert::after{opacity:1}
+.hud:focus-visible{box-shadow:inset 0 0 0 ${U(2)} var(--hud-text)}
+.hud>*{position:relative}
+
+/* stavová hláška vľavo hore */
+.top{display:flex;align-items:center;flex:none;min-height:${U(34)};min-width:0}
+.status{all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:${U(9)};min-width:0;max-width:100%;cursor:pointer;
+  padding:${U(7)} ${U(10)} ${U(7)} ${U(2)};font-family:var(--f-label);font-size:${U(13.5)};letter-spacing:.07em;
+  color:${MIX('--hud-text', 60)};transition:color .4s linear}
+.status::after{content:"";position:absolute;inset:${U(-6)} ${U(-10)}}
+.status:focus-visible{outline:1px solid var(--hud-text);outline-offset:${U(2)}}
+.status .dot{width:${U(7)};height:${U(7)};border-radius:50%;flex:none;background:var(--hud-accent);box-shadow:0 0 ${U(8)} var(--hud-accent)}
+.status .txt{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status.l-info{color:${MIX('--hud-text', 90)}}
+.status.l-warn{color:var(--hud-warn)}
+.status.l-warn .dot{background:var(--hud-warn);box-shadow:0 0 ${U(10)} var(--hud-warn)}
+.status.l-alert{color:var(--hud-alert);font-weight:500}
+.status.l-alert .dot{background:var(--hud-alert);box-shadow:0 0 ${U(12)} var(--hud-alert);animation:blink 1s steps(2) infinite}
+
+.main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:${U(10)};width:100%;max-width:${U(1560)};margin:0 auto}
+.info{display:flex;flex-direction:column;min-width:0;min-height:0;padding:${U(8)} 0 ${U(8)} ${U(6)};overflow-y:auto;scrollbar-width:none}
+.info::-webkit-scrollbar{display:none}
+.info>:first-child{margin-top:auto}
+.info>:last-child{margin-bottom:auto}
+.clock{display:grid;grid-template-areas:"day" "time" "date";justify-items:start}
+.day{grid-area:day;font-family:var(--f-label);font-size:${U(17)};letter-spacing:.2em;text-transform:uppercase;color:var(--hud-accent)}
+.time{grid-area:time;font-weight:300;font-size:${U(132)};line-height:.98;letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin:${U(2)} 0 ${U(2)} ${U(-6)}}
+.date{grid-area:date;font-size:${U(25)};font-weight:300}
+.lines{margin-top:${U(26)};padding-left:${U(14)};border-left:${U(2)} solid ${MIX('--hud-accent', 55)};display:flex;flex-direction:column;gap:${U(7)}}
+.line{font-size:${U(18.5)};font-weight:300;color:${MIX('--hud-text', 66)}}
+.line b{font-weight:400;color:var(--hud-text)}
+.line b.warn{color:var(--hud-warn)}
+.line b.alert{color:var(--hud-alert)}
+.chips.count{margin-top:${U(22)}}
+.chips.count .chip{padding-left:${U(9)};border-left:${U(2)} solid ${MIX('--hud-accent', 45)}}
+.chips.count .chip.soon{border-left-color:var(--hud-warn)}
+.chips.count .chip.soon .v{color:var(--hud-warn)}
+.chips.count+.chips{margin-top:${U(18)}}
+.chips{margin-top:${U(24)};display:flex;flex-wrap:wrap;gap:${U(8)} ${U(22)}}
+.chips.bal{display:grid;grid-template-columns:repeat(var(--cols),max-content);justify-content:start}
+.chip{display:flex;flex-direction:column;gap:${U(1)}}
+.chip .k{font-family:var(--f-label);font-size:${U(10.5)};letter-spacing:.2em;text-transform:uppercase;color:${MIX('--hud-text', 55)}}
+.chip .v{font-size:${U(19)};font-weight:300;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.stage{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
+.orbwrap{position:relative;flex:1;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.talk{flex:none;min-height:${U(112)};display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 ${U(10)}}
+.phase{font-family:var(--f-label);font-size:${U(12)};letter-spacing:.32em;text-transform:uppercase;color:var(--hud-accent);
+  display:flex;align-items:center;gap:${U(10)}}
+.phase::before,.phase::after{content:"";width:${U(34)};height:1px;background:${MIX('--hud-accent', 50)}}
+.heard{margin-top:${U(8)};font-size:${U(15)};color:${MIX('--hud-text', 58)};min-height:${U(20)};max-width:100%;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reply{margin-top:${U(3)};font-size:${U(22)};font-weight:300;line-height:1.25;max-width:${U(600)};
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.reply.hint{font-size:${U(17)};color:${MIX('--hud-text', 50)}}
+.p-listening .phase,.p-error .phase{color:var(--hud-warn)}
+.p-listening .phase::before,.p-listening .phase::after,.p-error .phase::before,.p-error .phase::after{background:var(--hud-warn)}
+.p-error .reply{color:var(--hud-warn)}
+.m-fail .phase,.m-fail .reply{color:var(--hud-warn)}
+.m-fail .phase::before,.m-fail .phase::after{background:var(--hud-warn)}
+
+/* prehľad stavu domu (po ťuknutí na hlášku) */
+.panel{position:absolute;inset:0;z-index:8;cursor:pointer;background:color-mix(in srgb,var(--hud-bg) 82%,transparent)}
+.panel[hidden]{display:none}
+.pbox{margin:${U(50)} 0 0 ${U(26)};width:min(92%,${U(540)});max-height:calc(100% - ${U(70)});overflow-y:auto;scrollbar-width:none;
+  border:1px solid ${MIX('--hud-accent', 45)};background:var(--hud-bg);box-shadow:0 0 ${U(46)} ${MIX('--hud-accent', 22)};padding:${U(14)} ${U(18)} ${U(4)}}
+.pbox::-webkit-scrollbar{display:none}
+.phead{display:flex;align-items:baseline;gap:${U(12)};padding-bottom:${U(10)};font-family:var(--f-label);text-transform:uppercase}
+.phead .t{flex:1;font-size:${U(13)};letter-spacing:.3em;color:var(--hud-accent)}
+.phead .s{font-size:${U(11.5)};letter-spacing:.16em;color:${MIX('--hud-text', 55)}}
+.prow{display:flex;align-items:center;gap:${U(12)};padding:${U(10)} 0;border-top:1px solid ${MIX('--hud-accent', 14)}}
+.prow .d{width:${U(8)};height:${U(8)};border-radius:50%;flex:none;background:${MIX('--hud-text', 22)}}
+.prow .n{flex:1;min-width:0;font-size:${U(17)};font-weight:300;color:${MIX('--hud-text', 62)}}
+.prow .s{flex:none;font-family:var(--f-label);font-size:${U(12.5)};letter-spacing:.06em;color:${MIX('--hud-text', 48)};white-space:nowrap}
+.prow.on .n{color:var(--hud-text);font-weight:400}
+.prow.on .s{color:${MIX('--hud-text', 72)}}
+.prow.on.l-info .d{background:var(--hud-accent);box-shadow:0 0 ${U(8)} var(--hud-accent)}
+.prow.on.l-warn .d{background:var(--hud-warn);box-shadow:0 0 ${U(8)} var(--hud-warn)}
+.prow.on.l-warn .n{color:var(--hud-warn)}
+.prow.on.l-alert .d{background:var(--hud-alert);box-shadow:0 0 ${U(10)} var(--hud-alert);animation:blink 1s steps(2) infinite}
+.prow.on.l-alert .n{color:var(--hud-alert);font-weight:500}
+.pnote{padding:${U(10)} 0;border-top:1px solid ${MIX('--hud-accent', 14)};font-size:${U(15)};font-weight:300;color:${MIX('--hud-text', 62)}}
+.pfoot{padding:${U(10)} 0 ${U(8)};border-top:1px solid ${MIX('--hud-accent', 14)};font-family:var(--f-label);font-size:${U(10.5)};letter-spacing:.2em;
+  text-transform:uppercase;color:${MIX('--hud-text', 38)}}
+
+.camlayer{position:absolute;inset:0;z-index:6;display:grid;place-items:center;cursor:pointer}
+.camlayer[hidden]{display:none}
+.camdim{position:absolute;inset:0;background:color-mix(in srgb,var(--hud-bg) 84%,transparent);opacity:0;transition:opacity 1s linear}
+.camlayer.open .camdim{opacity:1;transition-duration:1.2s}
+.camframe{position:relative;width:min(86%,${U(1040)});max-height:94%;display:flex;flex-direction:column;border:1px solid var(--hud-accent);
+  background:var(--hud-bg);box-shadow:0 0 ${U(50)} ${MIX('--hud-accent', 28)};opacity:0;transition:opacity .3s linear}
+.camlayer.open .camframe{opacity:1;transition:opacity .36s linear .84s}
+.camlayer.instant .camdim,.camlayer.instant .camframe{transition:none}
+.hud>canvas.fly{position:absolute;inset:0;width:100%;height:100%;z-index:7;pointer-events:none}
+.hud>canvas.fly[hidden]{display:none}
+.camhead{display:flex;align-items:baseline;gap:${U(14)};padding:${U(8)} ${U(14)};font-family:var(--f-label)}
+.camhead .t{flex:1;min-width:0;font-size:${U(17)};letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.camhead .n{font-size:${U(11)};letter-spacing:.24em;text-transform:uppercase;color:var(--hud-accent)}
+.cambody{position:relative;min-height:0;aspect-ratio:16/9;background:#000;overflow:hidden}
+.cambody>*{display:block;width:100%;height:100%;pointer-events:none}
+.cambody img{object-fit:contain}
+.cambar{height:${U(3)};background:${MIX('--hud-accent', 18)}}
+.cambar i{display:block;height:100%;width:100%;background:var(--hud-accent);transform-origin:left}
+.camgrid{display:grid;gap:${U(6)};padding:0 ${U(6)} ${U(6)};grid-template-columns:repeat(3,minmax(0,1fr))}
+.camtile{all:unset;cursor:pointer;position:relative;aspect-ratio:16/9;background:#000;overflow:hidden;border:1px solid ${MIX('--hud-accent', 35)}}
+.camtile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.camtile span{position:absolute;left:0;bottom:0;padding:${U(2)} ${U(8)};font-family:var(--f-label);font-size:${U(11)};letter-spacing:.16em;
+  text-transform:uppercase;background:color-mix(in srgb,var(--hud-bg) 75%,transparent)}
+
+/* úzka alebo vysoká obrazovka: entita hore, údaje pod ňou */
+.stack{--gx:50%;--gy:27%;padding:${U(6)} ${U(18)} max(${U(16)},calc(var(--sab) + ${U(8)}))}
+.stack .main{display:flex;flex-direction:column;gap:0;flex:1 0 auto;min-height:auto;max-width:${U(480)}}
+.stack .stage{order:-1;flex:1 0 auto}
+.stack .orbwrap{flex:1 0 ${U(196)}}
+.stack .talk{min-height:${U(88)}}
+.stack .info{flex:none;overflow:visible;padding:${U(2)} 0 0}
+.stack .info>:first-child{margin-top:0}
+.stack .info>:last-child{margin-bottom:0}
+.stack .clock{grid-template-areas:"time day" "time date";grid-template-columns:auto minmax(0,1fr);column-gap:${U(16)}}
+.stack .time{font-size:${U(80)};margin:0 0 0 ${U(-4)}}
+.stack .day{align-self:end;font-size:${U(13.5)};letter-spacing:.16em;padding-bottom:${U(2)}}
+.stack .date{align-self:start;font-size:${U(21)}}
+.stack .lines{margin-top:${U(14)};gap:${U(5)}}
+.stack .line{font-size:${U(17.5)}}
+.stack .chips,.stack .chips.count{margin-top:${U(14)};gap:${U(8)} ${U(18)}}
+.stack .chips.count+.chips{margin-top:${U(12)}}
+.stack .camframe{width:96%}
+.stack .camgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.stack .pbox{margin:${U(46)} auto 0;width:94%}
+/* obsah sa nezmestí ani po zmenšení: stránka sa posúva */
+.scroll{height:auto;min-height:var(--hud-height,calc(100dvh - var(--header-height,56px)));overflow:visible}
+.scroll .orbwrap{flex:none;height:${U(300)}}
+.scroll>.camlayer,.scroll>canvas.fly,.scroll>.panel{position:fixed}
+
+@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.status.l-alert .dot,.prow.on.l-alert .d{animation:none}}
+`;
+
+  /* ---------- nahrávanie mikrofónu → 16 kHz, 16-bit mono ---------- */
+  const WORKLET = `
+class HudRec extends AudioWorkletProcessor{
+  constructor(){super();this.buf=new Float32Array(2048);this.n=0}
+  process(inputs){const ch=inputs[0]&&inputs[0][0];if(ch){for(let i=0;i<ch.length;i++){this.buf[this.n++]=ch[i];
+    if(this.n===this.buf.length){this.port.postMessage(this.buf.slice(0));this.n=0}}}return true}
+}
+registerProcessor('hud-rec',HudRec);`;
+
+  class Recorder {
+    static get supported() {
+      return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext));
+    }
+
+    async start(onChunk, onLevel) {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const AC = window.AudioContext || window.webkitAudioContext;
+      try {
+        this.ctx = new AC({ sampleRate: 16000 });
+        this.src = this.ctx.createMediaStreamSource(this.stream);
+      } catch (e) {
+        try { this.ctx && this.ctx.close(); } catch (e2) { /* ignore */ }
+        this.ctx = new AC();
+        this.src = this.ctx.createMediaStreamSource(this.stream);
+      }
+      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      const rate = this.ctx.sampleRate;
+      const handle = (f32) => {
+        let sum = 0;
+        for (let i = 0; i < f32.length; i++) sum += f32[i] * f32[i];
+        onLevel(Math.sqrt(sum / f32.length));
+        onChunk(Recorder.toPcm16(f32, rate));
+      };
+      try {
+        const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+        await this.ctx.audioWorklet.addModule(url);
+        URL.revokeObjectURL(url);
+        this.node = new AudioWorkletNode(this.ctx, 'hud-rec');
+        this.node.port.onmessage = (e) => handle(e.data);
+        this.src.connect(this.node);
+      } catch (e) {
+        // starší prehliadač alebo zakázané blob moduly
+        this.node = this.ctx.createScriptProcessor(4096, 1, 1);
+        this.node.onaudioprocess = (ev) => handle(new Float32Array(ev.inputBuffer.getChannelData(0)));
+        this.src.connect(this.node);
+        this.node.connect(this.ctx.destination);
+      }
+    }
+
+    static toPcm16(f32, rate) {
+      let data = f32;
+      if (rate !== 16000) {
+        const ratio = rate / 16000;
+        const out = new Float32Array(Math.floor(f32.length / ratio));
+        for (let i = 0; i < out.length; i++) {
+          const a = Math.floor(i * ratio);
+          const b = Math.max(a + 1, Math.floor((i + 1) * ratio));
+          let s = 0;
+          for (let j = a; j < b; j++) s += f32[j];
+          out[i] = s / (b - a);
+        }
+        data = out;
+      }
+      const pcm = new Int16Array(data.length);
+      for (let i = 0; i < data.length; i++) pcm[i] = clamp(data[i], -1, 1) * 0x7fff;
+      return pcm;
+    }
+
+    stop() {
+      try { if (this.node) { this.node.disconnect(); if (this.node.port) this.node.port.onmessage = null; this.node.onaudioprocess = null; } } catch (e) { /* ignore */ }
+      try { this.src && this.src.disconnect(); } catch (e) { /* ignore */ }
+      try { this.stream && this.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+      try { this.ctx && this.ctx.close(); } catch (e) { /* ignore */ }
+      this.node = this.src = this.stream = this.ctx = null;
+    }
+  }
+
+  /* ---------- animovaná entita (canvas) ---------- */
+  const TARGET = {
+    idle: { spin: 0.16, disp: 0.03, bright: 0.72, band: 0, scale: 1, warm: 0 },
+    listening: { spin: 0.34, disp: 0.05, bright: 1, band: 0, scale: 1.06, warm: 0 },
+    thinking: { spin: 1.7, disp: 0.07, bright: 0.9, band: 1, scale: 0.96, warm: 0 },
+    speaking: { spin: 0.5, disp: 0.06, bright: 1, band: 0, scale: 1.03, warm: 0 },
+    error: { spin: 0.1, disp: 0.12, bright: 0.9, band: 0, scale: 0.98, warm: 1 },
+    accept: { spin: 0.3, disp: 0.03, bright: 1, band: 0, scale: 1, warm: 0 },
+  };
+
+  const WEATHER_ICONS = {
+    'clear-night': '✨', cloudy: '☁️', fog: '🌫️', hail: '🌧️', lightning: '🌩️', 'lightning-rainy': '⛈️', partlycloudy: '🌤️',
+    pouring: '🌧️', rainy: '🌧️', snowy: '🌨️', 'snowy-rainy': '🌨️', sunny: '☀️', windy: '💨', 'windy-variant': '💨', exceptional: '🌪️',
+  };
+  // stav počasia → vrstvy efektov [druh, počet, rýchlosť] a či sa má blýskať
+  const WEATHER_FX = {
+    sunny: { layers: [['sun', 16, 1]] },
+    'clear-night': { layers: [['stars', 46, 1]] },
+    partlycloudy: { layers: [['cloud', 3, 1]] },
+    cloudy: { layers: [['cloud', 6, 1]] },
+    fog: { layers: [['fog', 6, 1]] },
+    rainy: { layers: [['rain', 60, 1.5]] },
+    pouring: { layers: [['rain', 130, 2.5]] },
+    hail: { layers: [['hail', 60, 2.6]] },
+    lightning: { layers: [['cloud', 5, 1]], flash: true },
+    'lightning-rainy': { layers: [['rain', 80, 2]], flash: true },
+    snowy: { layers: [['snow', 80, 1]] },
+    'snowy-rainy': { layers: [['snow', 45, 1.3], ['rain', 30, 1.4]] },
+    windy: { layers: [['wind', 34, 1]] },
+    'windy-variant': { layers: [['wind', 34, 1], ['cloud', 3, 3]] },
+    exceptional: { layers: [['wind', 70, 1.6]] },
+  };
+
+  class Orb {
+    constructor(canvas) {
+      this.c = canvas;
+      this.g = canvas.getContext('2d');
+      this.t = 0;
+      this.ang = 0;
+      this.level = 0;
+      this.lv = 0;
+      this.phase = 'idle';
+      this.p = Object.assign({}, TARGET.idle);
+      this.accent = [54, 227, 255];
+      this.warn = [255, 181, 71];
+      this.alertc = [255, 77, 94];
+      this.alarm = 0;
+      this.alarmS = 0;
+      this.weather = null;
+      this.emoji = '';
+      this.effects = true;
+      this.heat = 0;
+      this.cold = 0;
+      this.heatS = 0;
+      this.coldS = 0;
+      this.embers = Array.from({ length: 80 }, () => ({ x: Math.random() * 2 - 1, y: Math.random(), s: 0.4 + Math.random() * 0.6, ph: Math.random() * 6.283 }));
+      this.fx = null;
+      this.flash = 0;
+      this.nextFlash = 4;
+      const N = 1100;
+      const pts = new Float32Array(N * 3);
+      const golden = Math.PI * (3 - Math.sqrt(5));
+      for (let i = 0; i < N; i++) {
+        const y = 1 - (i / (N - 1)) * 2;
+        const r = Math.sqrt(1 - y * y);
+        const th = i * golden;
+        pts[i * 3] = Math.cos(th) * r;
+        pts[i * 3 + 1] = y;
+        pts[i * 3 + 2] = Math.sin(th) * r;
+      }
+      this.pts = pts;
+      this.n = N;
+      this.rnd = Float32Array.from({ length: N }, () => Math.random());
+      this.fxWave = this.fxOk = this.fxNo = null;
+      this.win = null;
+      this.geo = { cx: 0, cy: 0, R: 1 };
+    }
+
+    setWeather(state, emoji) {
+      this.emoji = emoji || '';
+      if (state === this.weather) return;
+      this.weather = state;
+      const def = WEATHER_FX[state];
+      this.fx = null;
+      if (!def) return;
+      this.fx = {
+        flash: !!def.flash,
+        layers: def.layers.map(([kind, n, speed]) => ({
+          kind,
+          speed,
+          parts: Array.from({ length: n }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, s: 0.55 + Math.random() * 0.45, ph: Math.random() * 6.283 })),
+        })),
+      };
+    }
+
+    _weather(g, cx, cy, R, px, dt, t, col) {
+      const fx = this.fx;
+      if (!fx || !this.effects) return;
+      const H = R * 1.6;
+      const warn = `${this.warn[0]},${this.warn[1]},${this.warn[2]}`;
+      const fade = (p) => clamp((1 - Math.hypot(p.x, p.y)) / 0.22, 0, 1);
+      const wrap = (p) => {
+        if (p.y > 1) p.y -= 2;
+        if (p.x > 1) p.x -= 2;
+        if (p.x < -1) p.x += 2;
+      };
+      g.lineCap = 'round';
+      for (const layer of fx.layers) {
+        const sp = layer.speed;
+        g.strokeStyle = g.fillStyle = `rgb(${col})`;
+        switch (layer.kind) {
+          case 'rain':
+          case 'hail':
+            g.lineWidth = (layer.kind === 'hail' ? 2.4 : 1.5) * px;
+            for (const p of layer.parts) {
+              p.y += dt * 0.75 * sp * p.s;
+              p.x += dt * 0.16 * sp * p.s;
+              wrap(p);
+              const L = (layer.kind === 'hail' ? 0.014 : 0.11) * H * p.s;
+              g.globalAlpha = 0.75 * fade(p);
+              g.beginPath();
+              g.moveTo(cx + p.x * H, cy + p.y * H);
+              g.lineTo(cx + p.x * H - L * 0.21, cy + p.y * H - L);
+              g.stroke();
+            }
+            break;
+          case 'snow':
+            for (const p of layer.parts) {
+              p.y += dt * 0.11 * sp * p.s;
+              p.x += dt * 0.05 * Math.sin(t * 0.8 + p.ph);
+              wrap(p);
+              g.globalAlpha = 0.85 * fade(p);
+              g.beginPath();
+              g.arc(cx + p.x * H, cy + p.y * H, (1.4 + 1.8 * p.s) * px, 0, 6.283);
+              g.fill();
+            }
+            break;
+          case 'stars':
+            for (const p of layer.parts) {
+              g.globalAlpha = (0.2 + 0.8 * Math.abs(Math.sin(t * 0.7 * p.s + p.ph))) * fade(p);
+              g.beginPath();
+              g.arc(cx + p.x * H, cy + p.y * H, (0.9 + 1.2 * p.s) * px, 0, 6.283);
+              g.fill();
+            }
+            break;
+          case 'wind':
+            g.lineWidth = 1.2 * px;
+            for (const p of layer.parts) {
+              p.x += dt * 1.1 * sp * p.s;
+              wrap(p);
+              const y = cy + (p.y + 0.03 * Math.sin(t * 2 + p.ph)) * H;
+              g.globalAlpha = 0.42 * fade(p);
+              g.beginPath();
+              g.moveTo(cx + p.x * H, y);
+              g.lineTo(cx + (p.x - 0.13 * p.s) * H, y);
+              g.stroke();
+            }
+            break;
+          case 'cloud':
+            for (const p of layer.parts) {
+              p.x += dt * 0.022 * sp * p.s;
+              wrap(p);
+              const x = cx + p.x * H;
+              const y = cy + (p.y * 0.55 - 0.18) * H;
+              const r = H * (0.26 + 0.16 * p.s);
+              const grad = g.createRadialGradient(0, 0, 0, 0, 0, r);
+              grad.addColorStop(0, `rgba(${col},${0.17 * fade({ x: p.x, y: p.y * 0.55 - 0.18 })})`);
+              grad.addColorStop(1, `rgba(${col},0)`);
+              g.globalAlpha = 1;
+              g.fillStyle = grad;
+              g.save();
+              g.translate(x, y);
+              g.scale(1, 0.55);
+              g.beginPath();
+              g.arc(0, 0, r, 0, 6.283);
+              g.fill();
+              g.restore();
+            }
+            break;
+          case 'fog':
+            for (const p of layer.parts) {
+              p.x += dt * 0.03 * p.s * (p.ph > 3.14 ? 1 : -1);
+              wrap(p);
+              const y = cy + p.y * 0.8 * H;
+              const half = H * Math.sqrt(Math.max(0, 1 - (p.y * 0.8) ** 2)) * 0.95;
+              g.globalAlpha = 0.1 + 0.05 * Math.sin(t * 0.5 + p.ph);
+              g.lineWidth = H * 0.035 * p.s;
+              g.beginPath();
+              g.moveTo(cx - half + p.x * H * 0.1, y);
+              g.lineTo(cx + half + p.x * H * 0.1, y);
+              g.stroke();
+            }
+            break;
+          case 'sun':
+            g.strokeStyle = `rgb(${warn})`;
+            g.lineWidth = 2.2 * px;
+            layer.parts.forEach((p, i) => {
+              const a = (i / layer.parts.length) * 6.283 + t * 0.08;
+              const r1 = R * (1.28 + 0.09 * Math.sin(t * 1.4 + p.ph));
+              g.globalAlpha = 0.55;
+              g.beginPath();
+              g.moveTo(cx + Math.cos(a) * R * 1.1, cy + Math.sin(a) * R * 1.1);
+              g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+              g.stroke();
+            });
+            break;
+          default:
+            break;
+        }
+      }
+      if (fx.flash) {
+        if (t > this.nextFlash) {
+          this.flash = 0.22;
+          this.nextFlash = t + 5 + Math.random() * 7;
+          const x0 = (Math.random() * 1.2 - 0.6) * H;
+          this.bolt = [[x0, -H * 0.95]];
+          for (let i = 1; i <= 6; i++) this.bolt.push([x0 + (Math.random() - 0.5) * H * 0.28, -H * 0.95 + (i / 6) * H * 0.75]);
+        }
+        if (this.flash > 0 && this.bolt) {
+          this.flash -= dt;
+          g.strokeStyle = '#fff';
+          g.lineWidth = 2 * px;
+          g.globalAlpha = clamp(this.flash / 0.22, 0, 1);
+          g.beginPath();
+          this.bolt.forEach(([x, y], i) => (i ? g.lineTo(cx + x, cy + y) : g.moveTo(cx + x, cy + y)));
+          g.stroke();
+        }
+      }
+      g.lineCap = 'butt';
+      g.strokeStyle = g.fillStyle = `rgb(${col})`;
+    }
+
+    _fire(g, cx, cy, R, px, dt, t) {
+      const h = this.heatS;
+      if (h < 0.02 || !this.effects) return;
+      const w = this.warn;
+      const hotc = `${Math.round(w[0] + (255 - w[0]) * 0.5)},${Math.round(w[1] + (255 - w[1]) * 0.5)},${Math.round(w[2] + (255 - w[2]) * 0.35)}`;
+      const base = `${w[0]},${w[1]},${w[2]}`;
+      g.lineCap = 'round';
+      // plamene po hornej časti gule
+      const N = 46;
+      for (let i = 0; i < N; i++) {
+        const a = -2.05 + (i / (N - 1)) * 4.1;
+        const top = 0.45 + 0.55 * Math.cos(a * 0.75);
+        const flick = Math.abs(Math.sin(t * 3.3 + i * 1.7) * Math.sin(t * 1.4 + i * 0.63));
+        const L = R * h * top * (0.16 + 0.5 * flick);
+        const x0 = cx + Math.sin(a) * R * 0.97;
+        const y0 = cy - Math.cos(a) * R * 0.97;
+        const sway = Math.sin(t * 2.2 + i * 0.9) * L * 0.28;
+        const x1 = x0 + Math.sin(a) * L * 0.35 + sway;
+        const y1 = y0 - L;
+        const grad = g.createLinearGradient(x0, y0, x1, y1);
+        grad.addColorStop(0, `rgba(${hotc},${0.85 * h})`);
+        grad.addColorStop(0.5, `rgba(${base},${0.55 * h})`);
+        grad.addColorStop(1, `rgba(${base},0)`);
+        g.strokeStyle = grad;
+        g.globalAlpha = 1;
+        g.lineWidth = (2 + 2.4 * flick) * px;
+        g.beginPath();
+        g.moveTo(x0, y0);
+        g.quadraticCurveTo(x0 + sway * 0.4, y0 - L * 0.55, x1, y1);
+        g.stroke();
+      }
+      // iskry stúpajúce nahor
+      const n = Math.round(this.embers.length * h);
+      g.fillStyle = `rgb(${hotc})`;
+      for (let i = 0; i < n; i++) {
+        const e = this.embers[i];
+        e.y += dt * (0.22 + 0.3 * e.s);
+        if (e.y > 1) {
+          e.y = 0;
+          e.x = Math.random() * 2 - 1;
+        }
+        const x = cx + (e.x * 0.95 + 0.07 * Math.sin(t * 2 + e.ph)) * R;
+        const y = cy + R * 0.5 - e.y * R * 2.2;
+        g.globalAlpha = (1 - e.y) * 0.9 * h;
+        g.beginPath();
+        g.arc(x, y, (0.9 + 1.5 * e.s) * px, 0, 6.283);
+        g.fill();
+      }
+      g.lineCap = 'butt';
+    }
+
+    static rgb(css) {
+      const src = css == null ? '' : String(css).trim();
+      if (!src) return null;
+      const g = document.createElement('canvas').getContext('2d');
+      if (!g) return null;
+      // neplatnú farbu plátno ticho odmietne a nechá tú predošlú; dve rôzne východiskové farby to odhalia
+      g.fillStyle = '#010203';
+      g.fillStyle = src;
+      const first = g.fillStyle;
+      g.fillStyle = '#030201';
+      g.fillStyle = src;
+      if (first !== g.fillStyle) return null;
+      const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(first);
+      return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : null;
+    }
+
+    resize() {
+      const r = this.c.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(r.width * dpr));
+      const h = Math.max(1, Math.round(r.height * dpr));
+      if (this.c.width !== w || this.c.height !== h) {
+        this.c.width = w;
+        this.c.height = h;
+      }
+    }
+
+    /* reakcie: dotyk (vlna), prijatý povel (usporiadanie), nerozumie (zavrtenie) */
+    touch(u) {
+      this.fxWave = { u, t0: this.t };
+    }
+
+    confirm() {
+      this.fxOk = { t0: this.t };
+    }
+
+    deny() {
+      this.fxNo = { t0: this.t };
+    }
+
+    get busy() {
+      return !!(this.fxWave || this.fxOk || this.fxNo || this.win);
+    }
+
+    frame(dt) {
+      const g = this.g;
+      const w = this.c.width;
+      const h = this.c.height;
+      if (w < 4 || h < 4) return;
+      this.t += dt;
+      const t = this.t;
+      const k = 1 - Math.exp(-dt * 4);
+      const tg = TARGET[this.phase] || TARGET.idle;
+      const p = this.p;
+      for (const key in tg) p[key] += (tg[key] - p[key]) * k;
+      this.lv += (this.level - this.lv) * (1 - Math.exp(-dt * 14));
+      let voice = 0;
+      if (this.phase === 'listening') voice = clamp(this.lv * 6, 0, 1);
+      else if (this.phase === 'speaking') voice = 0.25 + 0.75 * Math.abs(Math.sin(t * 7.1) * Math.sin(t * 2.7 + 1) * Math.sin(t * 11.3 + 2));
+
+      // práve bežiace reakcie
+      let ringsScale = 1;
+      let ringsAlpha = 1;
+      let coreAlpha = 1;
+      let coreBoost = 1;
+      let brightMul = 1;
+      let yaw = 0;
+      let shake = 0;
+      let spinAdd = 0;
+      let warmFx = 0;
+      let wave = null;
+      let order = 0;
+      if (this.fxWave) {
+        const age = t - this.fxWave.t0;
+        if (age > 2.4) this.fxWave = null;
+        else {
+          wave = { u: this.fxWave.u, front: age * 3.3, fade: Math.exp(-age * 0.9) };
+          ringsScale *= 1 + 0.035 * Math.sin(age * 13) * Math.exp(-age * 3);
+        }
+      }
+      if (this.fxOk) {
+        const age = t - this.fxOk.t0;
+        if (age > 1.6) this.fxOk = null;
+        else {
+          order = eio(env(age, 0.3, 0.75, 0.5));
+          spinAdd += 2.4 * order;
+          brightMul *= 1 + 0.45 * order;
+          coreBoost *= 1 + order;
+        }
+      }
+      if (this.fxNo) {
+        const age = t - this.fxNo.t0;
+        if (age > 2) this.fxNo = null;
+        else {
+          shake = age < 1.6 ? Math.sin(age * 6.283 * 2.3) * Math.exp(-age * 1.9) : 0;
+          yaw += 0.75 * shake;
+          ringsScale *= 1 - 0.03 * Math.abs(shake);
+          warmFx = env(age, 0.1, 1.3, 0.5);
+        }
+      }
+      // okno vychádzajúce z entity: body odletia na obrys okna
+      const win = this.win && this.win.prog > 0.001 && this.win.g ? this.win : null;
+      let body = 0;
+      if (win) {
+        body = clamp((win.prog - 0.7) / 0.3, 0, 1);
+        ringsAlpha *= 1 - eo(win.prog * 1.6);
+        coreAlpha *= 1 - eo(win.prog * 1.4);
+      }
+      this.ang += (p.spin + spinAdd) * dt;
+
+      this.heatS += (this.heat - this.heatS) * (1 - Math.exp(-dt * 1.5));
+      this.coldS += (this.cold - this.coldS) * (1 - Math.exp(-dt * 1.5));
+      const fx = this.effects;
+      const warmth = Math.max(p.warm, warmFx, fx ? this.heatS * 0.9 : 0);
+      const ICE = [226, 246, 255];
+      // poplach: entita prejde do červenej a pulzuje
+      this.alarmS += (this.alarm - this.alarmS) * (1 - Math.exp(-dt * 2));
+      const alarm = this.alarmS * (0.62 + 0.38 * Math.abs(Math.sin(t * 2.4)));
+      const mixc = (i) => {
+        const v = this.accent[i] + (this.warn[i] - this.accent[i]) * warmth;
+        const c = v + (ICE[i] - v) * (fx ? 0.45 * this.coldS : 0);
+        return Math.round(c + (this.alertc[i] - c) * alarm);
+      };
+      const col = `${mixc(0)},${mixc(1)},${mixc(2)}`;
+      const S = Math.min(w, h);
+      const R = S * 0.25 * p.scale;
+      const cx = w / 2 + R * 0.2 * shake;
+      const cy = h / 2;
+      const px = S / 520;
+      const Rr = R * ringsScale;
+      const AL = (a, m) => clamp(a * m, 0, 1);
+      this.geo = { cx: w / 2, cy, R };
+
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1;
+      g.clearRect(0, 0, w, h);
+      g.globalCompositeOperation = 'lighter';
+
+      // žiara
+      let grad = g.createRadialGradient(cx, cy, 0, cx, cy, R * 2.1);
+      grad.addColorStop(0, `rgba(${col},${(0.2 * p.bright + voice * 0.12) * coreAlpha})`);
+      grad.addColorStop(0.45, `rgba(${col},${0.06 * p.bright * coreAlpha})`);
+      grad.addColorStop(1, `rgba(${col},0)`);
+      g.fillStyle = grad;
+      g.fillRect(cx - R * 2.1, cy - R * 2.1, R * 4.2, R * 4.2);
+
+      g.strokeStyle = `rgb(${col})`;
+      g.fillStyle = `rgb(${col})`;
+      g.lineCap = 'butt';
+
+      if (ringsAlpha > 0.004) {
+        // vonkajšie značky
+        g.lineWidth = 1 * px;
+        g.globalAlpha = AL(0.3, ringsAlpha);
+        g.beginPath();
+        for (let i = 0; i < 72; i++) {
+          const a = (i / 72) * Math.PI * 2;
+          const r0 = Rr * (i % 6 === 0 ? 1.82 : 1.87);
+          g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+          g.lineTo(cx + Math.cos(a) * Rr * 1.91, cy + Math.sin(a) * Rr * 1.91);
+        }
+        g.stroke();
+
+        // otáčavé oblúky
+        const a1 = t * 0.12 + this.ang * 0.25;
+        for (let i = 0; i < 3; i++) {
+          const a = a1 + (i * Math.PI * 2) / 3;
+          g.globalAlpha = AL(0.7, ringsAlpha);
+          g.lineWidth = 1.3 * px;
+          g.beginPath();
+          g.arc(cx, cy, Rr * 1.68, a, a + 1.25);
+          g.stroke();
+          g.lineWidth = 4 * px;
+          g.beginPath();
+          g.arc(cx, cy, Rr * 1.68, a + 1.33, a + 1.5);
+          g.stroke();
+        }
+        g.globalAlpha = AL(0.4, ringsAlpha);
+        g.lineWidth = 2.4 * px;
+        g.setLineDash([2 * px, 9 * px]);
+        g.beginPath();
+        g.arc(cx, cy, Rr * 1.52, -a1 * 1.6, -a1 * 1.6 + Math.PI * 2);
+        g.stroke();
+        g.setLineDash([]);
+      }
+
+      if (ringsAlpha > 0.5) this._weather(g, cx, cy, R, px, dt, t, col);
+
+      // obežné dráhy s uzlom
+      const orbits = [[0.5, 0.36, 0.55, 0], [-0.62, 0.3, -0.4, 2.1], [1.45, 0.22, 0.3, 4]];
+      let emojiAt = null;
+      if (ringsAlpha > 0.004) {
+        for (const [rot0, squash, speed, ph] of orbits) {
+          const rot = rot0 + yaw * 0.3;
+          g.globalAlpha = AL(0.26, ringsAlpha);
+          g.lineWidth = 1 * px;
+          g.beginPath();
+          g.ellipse(cx, cy, Rr * 1.36, Rr * 1.36 * squash, rot, 0, Math.PI * 2);
+          g.stroke();
+          const a = t * speed * (1 + p.band * 2) + ph;
+          const ex = Math.cos(a) * Rr * 1.36;
+          const ey = Math.sin(a) * Rr * 1.36 * squash;
+          const nx = cx + ex * Math.cos(rot) - ey * Math.sin(rot);
+          const ny = cy + ex * Math.sin(rot) + ey * Math.cos(rot);
+          if (this.emoji && !emojiAt) {
+            emojiAt = [nx, ny];
+            continue;
+          }
+          g.globalAlpha = AL(0.95, ringsAlpha);
+          g.beginPath();
+          g.arc(nx, ny, 2.6 * px, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+
+      // vlny pri počúvaní a odpovedi
+      if ((voice > 0.01 || this.phase === 'listening') && ringsAlpha > 0.3) {
+        for (let i = 0; i < 3; i++) {
+          const f = (t * 0.55 + i / 3) % 1;
+          g.globalAlpha = (1 - f) * (0.18 + voice * 0.5);
+          g.lineWidth = (1 + voice * 2) * px;
+          g.beginPath();
+          g.arc(cx, cy, R * (1.05 + f * 0.75), 0, Math.PI * 2);
+          g.stroke();
+        }
+      }
+
+      // guľa z bodov (pri otvorenom okne sa kreslí na plátno cez celú obrazovku)
+      let pg = g;
+      let mk = 1;
+      let mox = 0;
+      let moy = 0;
+      let rect = null;
+      let per = 0;
+      if (win) {
+        pg = win.g;
+        mk = win.k;
+        mox = win.ox;
+        moy = win.oy;
+        rect = win.rect;
+        per = 2 * (rect.w + rect.h);
+        pg.setTransform(1, 0, 0, 1, 0, 0);
+        pg.globalCompositeOperation = 'source-over';
+        pg.globalAlpha = 1;
+        pg.clearRect(0, 0, pg.canvas.width, pg.canvas.height);
+        pg.globalCompositeOperation = 'lighter';
+        pg.fillStyle = `rgb(${col})`;
+      }
+      const ang = this.ang + yaw;
+      const sa = Math.sin(ang);
+      const ca = Math.cos(ang);
+      const tilt = 0.38;
+      const st = Math.sin(tilt);
+      const ct = Math.cos(tilt);
+      const disp = p.disp + voice * 0.2 + (fx ? this.heatS * 0.05 : 0);
+      const bright = p.bright * brightMul;
+      const pts = this.pts;
+      const rnd = this.rnd;
+      for (let i = 0; i < this.n; i++) {
+        let x0 = pts[i * 3];
+        let y0 = pts[i * 3 + 1];
+        let z0 = pts[i * 3 + 2];
+        if (order > 0) {
+          // zoradenie do prstencov
+          const y = y0 + (Math.round(y0 * 4.5) / 4.5 - y0) * order;
+          const r0 = Math.hypot(x0, z0) || 1;
+          const r1 = Math.sqrt(Math.max(0, 1 - y * y));
+          x0 *= r1 / r0;
+          z0 *= r1 / r0;
+          y0 = y;
+        }
+        const nz = Math.sin(3.1 * x0 + t * 0.9) * Math.sin(2.3 * y0 + t * 1.3) * Math.sin(2.7 * z0 - t * 0.7);
+        const rr = R * (1 + disp * nz + p.band * 0.07 * Math.sin(9 * y0 - t * 7));
+        const x1 = x0 * ca + z0 * sa;
+        const z1 = -x0 * sa + z0 * ca;
+        const y2 = y0 * ct - z1 * st;
+        const z2 = y0 * st + z1 * ct;
+        const persp = 1 + z2 * 0.22;
+        const depth = (z2 + 1) / 2;
+        let sx = cx + x1 * rr * persp;
+        let sy = cy + y2 * rr * persp;
+        let size = (0.9 + depth * 1.5) * px;
+        let a = (0.16 + 0.84 * depth * depth) * bright;
+        if (wave) {
+          // vlna od miesta dotyku
+          const d = Math.acos(clamp(x1 * wave.u[0] + y2 * wave.u[1] + z2 * wave.u[2], -1, 1));
+          const e = (d - wave.front) / 0.3;
+          const wv = Math.exp(-e * e) * wave.fade;
+          sx += (sx - cx) * 0.26 * wv;
+          sy += (sy - cy) * 0.26 * wv;
+          a += wv * 0.9;
+          size *= 1 + wv * 1.2;
+        }
+        if (win) {
+          sx = mox + sx * mk;
+          sy = moy + sy * mk;
+          size *= mk;
+          const m = eio(clamp(win.prog * 1.45 - rnd[i] * 0.45, 0, 1));
+          let d = ((i * 0.61803398875) % 1) * per;
+          let tx;
+          let ty;
+          if (d < rect.w) { tx = rect.x + d; ty = rect.y; }
+          else if ((d -= rect.w) < rect.h) { tx = rect.x + rect.w; ty = rect.y + d; }
+          else if ((d -= rect.h) < rect.w) { tx = rect.x + rect.w - d; ty = rect.y + rect.h; }
+          else { d -= rect.w; tx = rect.x; ty = rect.y + rect.h - d; }
+          sx += (tx - sx) * m;
+          sy += (ty - sy) * m;
+          a += (0.95 - a) * m;
+          size += (2.1 * win.dpr - size) * m;
+          a *= 1 - body * 0.85;
+        }
+        if (a < 0.01) continue;
+        pg.globalAlpha = a > 1 ? 1 : a;
+        pg.fillRect(sx - size / 2, sy - size / 2, size, size);
+      }
+
+      // jadro
+      if (coreAlpha > 0.004) {
+        const core = R * (0.42 + voice * 0.22);
+        grad = g.createRadialGradient(cx, cy, 0, cx, cy, core);
+        grad.addColorStop(0, `rgba(255,255,255,${clamp(0.5 * p.bright * coreAlpha * coreBoost, 0, 1)})`);
+        grad.addColorStop(0.3, `rgba(${col},${clamp(0.42 * p.bright * coreAlpha * coreBoost, 0, 1)})`);
+        grad.addColorStop(1, `rgba(${col},0)`);
+        g.globalAlpha = 1;
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(cx, cy, core, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      g.globalCompositeOperation = 'lighter';
+      if (ringsAlpha > 0.5) this._fire(g, cx, cy, R, px, dt, t);
+
+      // emoji počasia obieha po prvej dráhe (voliteľné)
+      if (emojiAt) {
+        g.globalCompositeOperation = 'source-over';
+        g.globalAlpha = ringsAlpha;
+        g.font = `${Math.round(R * 0.3)}px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = '#fff';
+        g.fillText(this.emoji, emojiAt[0], emojiAt[1]);
+      }
+    }
+  }
+
+  /* ---------- karta ---------- */
+  class HudCard extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' });
+      this._watch = new Map();
+      this._last = {};
+      this._minute = [];
+      this._built = false;
+      this._phase = 'idle';
+      this._run = 0;
+      this._subs = [];
+      this._cams = [];
+    }
+
+    static getStubConfig() {
+      return { lines: [] };
+    }
+
+    setConfig(config) {
+      if (!config || typeof config !== 'object') throw new Error('hud-card: chýba konfigurácia');
+      if (config.lines != null && !Array.isArray(config.lines)) throw new Error('hud-card: "lines" musí byť zoznam viet');
+      this._config = config;
+      this._built = false;
+      if (this._hass) {
+        this._build();
+        this._update(true);
+      }
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      if (!this._config) return;
+      if (!this._built) this._build();
+      this._update(false);
+      if (this._camLive && this._camLive.setHass) this._camLive.setHass(hass);
+    }
+
+    getCardSize() {
+      return 12;
+    }
+
+    connectedCallback() {
+      // zmena veľkosti karty alebo množstva údajov → prepočet mierky (mimo samotného pozorovateľa, aby sa necyklil)
+      this._ro = new ResizeObserver(() => {
+        if (this._rq) return;
+        this._rq = requestAnimationFrame(() => {
+          this._rq = 0;
+          this._resize();
+        });
+      });
+      this._ro.observe(this);
+      if (this._infoEl) this._ro.observe(this._infoEl);
+      this._timer = setInterval(() => this._onTick(), 1000);
+      this._syncColors();
+      this._resize();
+      this._loop();
+    }
+
+    disconnectedCallback() {
+      if (this._ro) this._ro.disconnect();
+      this._ro = null;
+      cancelAnimationFrame(this._rq);
+      this._rq = 0;
+      clearInterval(this._timer);
+      clearTimeout(this._panelTimer);
+      cancelAnimationFrame(this._raf);
+      this._raf = null;
+      this._abort();
+      this._closeCam(false);
+    }
+
+    /* Farby entity. Home Assistant kartu postaví skôr, než ju vloží do stránky, a vtedy prehliadač
+       jej štýly ešte nepozná. Preto sa farba berie z nastavení a po vložení do stránky sa prečíta znova. */
+    _syncColors() {
+      const orb = this._orb;
+      if (!orb) return;
+      const c = this._config || {};
+      const cs = this.isConnected ? getComputedStyle(this) : null;
+      const pick = (name, cfg, def) => (cs && Orb.rgb(cs.getPropertyValue(name))) || Orb.rgb(cfg) || def;
+      orb.accent = pick('--hud-accent', c.accent, [54, 227, 255]);
+      orb.warn = pick('--hud-warn', c.warn, [255, 181, 71]);
+      orb.alertc = pick('--hud-alert', c.alert, [255, 77, 94]);
+    }
+
+    get _lang() {
+      return (this._hass && this._hass.locale && this._hass.locale.language) || 'sk';
+    }
+    get _t() {
+      return /^(sk|cs)/.test(this._lang) ? TEXT.sk : TEXT.en;
+    }
+
+    _bind(id, fn) {
+      if (!id) return;
+      if (!this._watch.has(id)) this._watch.set(id, []);
+      this._watch.get(id).push(fn);
+    }
+
+    _update(force) {
+      const states = this._hass.states;
+      for (const [id, fns] of this._watch) {
+        const st = states[id];
+        if (!force && id in this._last && this._last[id] === st) continue;
+        this._last[id] = st;
+        for (const fn of fns) {
+          try {
+            fn(st);
+          } catch (e) {
+            console.error('hud-card', id, e);
+          }
+        }
+      }
+    }
+
+    _resize() {
+      const hud = this._hud;
+      if (!hud) return;
+      const w = this.clientWidth;
+      if (!w) return;
+      // režim posúvania mení výšku karty, preto sa pred meraním dostupnej výšky vypne
+      if (this.hasAttribute('scroll')) {
+        this.removeAttribute('scroll');
+        hud.classList.remove('scroll');
+      }
+      const h = this.clientHeight || 740;
+      const stack = w < 640 || w / h < 0.9;
+      hud.classList.toggle('stack', stack);
+      const setU = (v) => hud.style.setProperty('--u', `${v.toFixed(4)}px`);
+      let scroll = false;
+      if (!stack) {
+        // dva stĺpce: mierku určuje výška, na užších obrazovkách šírka
+        setU(Math.max(0.6, Math.min(h / 740, w / 860)));
+        this._balanceChips();
+      } else {
+        // jeden stĺpec: začne sa od šírky a zmenšuje sa, kým sa všetko nezmestí na výšku
+        const uw = Math.min(w / 420, 2.2);
+        let u = uw;
+        setU(u);
+        this._balanceChips();
+        let need = hud.scrollHeight;
+        for (let i = 0; i < 4 && need > h + 1; i++) {
+          u *= (h / need) * 0.992;
+          setU(u);
+          need = hud.scrollHeight;
+        }
+        if (need > h + 1 || u < Math.max(0.78, uw * 0.7)) {
+          scroll = true;
+          setU(Math.min(uw, 1.4));
+        } else if (u > 1.15) {
+          // veľká obrazovka na výšku: písmo je už dosť veľké, voľné miesto dostane entita
+          setU(Math.max(1.15, u * 0.88));
+        }
+      }
+      this.toggleAttribute('scroll', scroll);
+      hud.classList.toggle('scroll', scroll);
+      if (this._orb) this._orb.resize();
+      this._camDirty = true;
+    }
+
+    /* čipy, ktoré sa nezmestia do jedného riadku, sa rozdelia do rovnako dlhých riadkov (5 → 3 + 2, nie 4 + 1) */
+    _balanceChips() {
+      for (const box of this.shadowRoot.querySelectorAll('.chips')) {
+        box.classList.remove('bal');
+        const kids = Array.from(box.children);
+        if (kids.length < 3) continue;
+        const rows = new Set(kids.map((k) => k.offsetTop)).size;
+        if (rows < 2) continue;
+        box.classList.add('bal');
+        let cols = Math.ceil(kids.length / rows);
+        box.style.setProperty('--cols', String(cols));
+        while (cols > 1 && box.scrollWidth > box.clientWidth + 1) box.style.setProperty('--cols', String(--cols));
+        if (box.scrollWidth > box.clientWidth + 1) box.classList.remove('bal');
+      }
+    }
+
+    _onTick() {
+      if (!this._built || document.hidden) return;
+      const now = new Date();
+      const m = now.getMinutes();
+      if (m !== this._lastMinute) {
+        this._lastMinute = m;
+        for (const fn of this._minute) fn(now);
+      }
+    }
+
+    _loop() {
+      let last = performance.now();
+      let acc = 0;
+      const step = (now) => {
+        if (!this.isConnected) return;
+        this._raf = requestAnimationFrame(step);
+        const dt = Math.min(0.1, (now - last) / 1000);
+        last = now;
+        if (!this._orb || document.hidden) return;
+        acc += dt;
+        const camActive = this._camLayer && !this._camLayer.hidden;
+        const calm = this._config && this._config.animations === false && this._phase === 'idle' && !this._orb.busy && !camActive;
+        const interval = calm ? 1 / 4 : 1 / 31;
+        if (acc < interval) return;
+        this._camStep(now);
+        this._orb.frame(calm ? acc * 0.25 : acc);
+        acc = 0;
+      };
+      cancelAnimationFrame(this._raf);
+      this._raf = requestAnimationFrame(step);
+    }
+
+    /* ---------- formátovanie ---------- */
+    _num(v, decimals) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return null;
+      const d = decimals != null ? decimals : Number.isInteger(n) || Math.abs(n) >= 100 ? 0 : 1;
+      return new Intl.NumberFormat(this._lang, { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
+    }
+
+    _stateText(st) {
+      if (unavailable(st)) return '—';
+      const n = Number(st.state);
+      if (st.state !== '' && Number.isFinite(n)) {
+        let unit = st.attributes.unit_of_measurement || '';
+        let v = n;
+        let dec = Number.isInteger(n) ? 0 : 1;
+        if (unit === 'W' && Math.abs(n) >= 1000) {
+          v = n / 1000;
+          unit = 'kW';
+          dec = 2;
+        } else if (unit === 'W') dec = 0;
+        return `${this._num(v, dec)}${unit ? ' ' + unit : ''}`;
+      }
+      try {
+        if (this._hass.formatEntityState) return this._hass.formatEntityState(st);
+      } catch (e) { /* staršia verzia HA */ }
+      return st.state;
+    }
+
+    _ref(id, attr, filter) {
+      const st = this._hass.states[id];
+      if (!st) return '?';
+      let out;
+      if (attr) {
+        const raw = st.attributes[attr];
+        if (raw == null || raw === '') out = '—';
+        else if (typeof raw === 'number') out = this._num(raw, Number.isInteger(raw) ? 0 : 1);
+        else out = String(raw);
+      } else out = this._stateText(st);
+      if (filter === 'lower') out = out.toLowerCase();
+      else if (filter === 'plug') out = isActive(st) ? '⚡' : '';
+      else if (filter === 'map') {
+        const raw = attr ? st.attributes[attr] : st.state;
+        const map = this._config.translate || {};
+        out = raw != null && map[raw] != null ? String(map[raw]) : out.toLowerCase();
+      } else if (filter === 'days' || filter === 'time') {
+        const src = attr ? st.attributes[attr] : st.state;
+        const d = new Date(String(src).replace(' ', 'T'));
+        if (Number.isNaN(d.getTime())) return out;
+        if (filter === 'time') return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const day = new Date(d);
+        day.setHours(0, 0, 0, 0);
+        const n = Math.round((day - today) / 86400000);
+        out = n >= 0 ? this._dayText(n) : d.toLocaleDateString(this._lang, { day: 'numeric', month: 'numeric' });
+      }
+      return out;
+    }
+
+    _dayText(n) {
+      return n === 0 ? this._t.today : n === 1 ? this._t.tomorrow : this._t.inDays(n);
+    }
+
+    _level(id) {
+      const th = (this._config.thresholds || {})[id];
+      const st = this._hass.states[id];
+      const n = Number(st && st.state);
+      if (!th || unavailable(st) || !Number.isFinite(n)) return '';
+      if ((th.alert_below != null && n <= th.alert_below) || (th.alert_above != null && n >= th.alert_above)) return 'alert';
+      if ((th.warn_below != null && n <= th.warn_below) || (th.warn_above != null && n >= th.warn_above)) return 'warn';
+      return '';
+    }
+
+    async _loadCountdowns(cfg, box) {
+      if (!this._hass.callApi || !cfg.entity) return;
+      const items = (cfg.items || []).map((x) => (typeof x === 'string' ? { match: x, name: x } : { match: x.match || x.name, name: x.name || x.match })).filter((x) => x.match);
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(start.getTime() + (Number(cfg.days) || 365) * 86400000);
+      let events;
+      try {
+        events = await this._hass.callApi('GET', `calendars/${cfg.entity}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
+      } catch (e) {
+        console.warn('hud-card: kalendár', cfg.entity, e);
+        return;
+      }
+      const now = new Date();
+      const m = /^(\d{1,2}):(\d{2})/.exec(String(cfg.drop_today_from || ''));
+      const dropToday = !!m && now.getHours() * 60 + now.getMinutes() >= Number(m[1]) * 60 + Number(m[2]);
+      const rows = [];
+      for (const it of items) {
+        let best = null;
+        for (const ev of events || []) {
+          if (String(ev.summary || '').trim().toLowerCase() !== String(it.match).toLowerCase()) continue;
+          const s = ev.start || {};
+          const d = s.date ? new Date(`${s.date}T00:00:00`) : new Date(s.dateTime || s);
+          if (Number.isNaN(d.getTime())) continue;
+          d.setHours(0, 0, 0, 0);
+          const n = Math.round((d - start) / 86400000);
+          if (n < 0 || (n === 0 && dropToday)) continue;
+          if (best == null || n < best) best = n;
+        }
+        if (best != null) rows.push({ name: it.name, n: best });
+      }
+      rows.sort((a, b) => a.n - b.n);
+      box.textContent = '';
+      for (const r of rows) {
+        const chip = el('div', 'chip' + (r.n <= 1 ? ' soon' : ''));
+        chip.append(el('span', 'k', r.name), el('span', 'v', this._dayText(r.n)));
+        box.append(chip);
+      }
+    }
+
+    /* ---------- stavba ---------- */
+    _build() {
+      const c = this._config;
+      const root = this.shadowRoot;
+      this._abort();
+      this._watch.clear();
+      this._last = {};
+      this._minute = [];
+      root.textContent = '';
+
+      if (c.height) this.style.setProperty('--hud-height', c.height);
+      else this.style.removeProperty('--hud-height');
+      for (const [k, v] of [['accent', '--hud-accent'], ['warn', '--hud-warn'], ['alert', '--hud-alert'], ['background', '--hud-bg'], ['text', '--hud-text']]) {
+        if (c[k]) this.style.setProperty(v, c[k]);
+        else this.style.removeProperty(v);
+      }
+
+      const style = el('style');
+      style.textContent = CSS;
+      const hud = el('div', 'hud p-idle');
+      hud.tabIndex = 0;
+      hud.setAttribute('role', 'button');
+      this._hud = hud;
+
+      // horná lišta: stavová hláška (ťuknutím sa otvorí prehľad)
+      const top = el('header', 'top');
+      const status = el('button', 'status l-ok');
+      status.type = 'button';
+      this._statusTxt = el('span', 'txt');
+      status.append(el('span', 'dot'), this._statusTxt);
+      top.append(status);
+      this._statusEl = status;
+      this._alerts = (c.alerts || []).map(asEnt).filter((a) => a.entity);
+      this._alertTop = null;
+      for (const a of this._alerts) this._bind(a.entity, () => this._refreshStatus());
+      status.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._openPanel();
+      });
+
+      // ľavá časť: deň, čas, dátum, vety
+      const info = el('section', 'info');
+      this._infoEl = info;
+      if (this._ro) this._ro.observe(info);
+      const clock = el('div', 'clock');
+      const day = el('div', 'day');
+      const time = el('div', 'time');
+      const date = el('div', 'date');
+      clock.append(day, time, date);
+      info.append(clock);
+      this._minute.push((now) => {
+        day.textContent = `${c.day_prefix ? c.day_prefix + ' ' : ''}${now.toLocaleDateString(this._lang, { weekday: 'long' })}`;
+        time.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        date.textContent = c.date_style === 'numeric'
+          ? `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`
+          : now.toLocaleDateString(this._lang, { day: 'numeric', month: 'long', year: 'numeric' });
+      });
+
+      const lines = (c.lines || []).filter((l) => typeof l === 'string' && l.trim());
+      if (lines.length) {
+        const box = el('div', 'lines');
+        const RE = /\{([a-z_]+\.[a-z0-9_]+)(?::([A-Za-z0-9_]+))?(?:\|([a-z]+))?\}/g;
+        for (const src of lines) {
+          const row = el('div', 'line');
+          let pos = 0;
+          let m;
+          RE.lastIndex = 0;
+          while ((m = RE.exec(src))) {
+            if (m.index > pos) row.append(document.createTextNode(src.slice(pos, m.index)));
+            const b = el('b');
+            const [, id, attr, filter] = m;
+            const paint = () => {
+              b.textContent = this._ref(id, attr, filter);
+              b.className = attr || filter === 'plug' ? (filter === 'plug' ? 'warn' : '') : this._level(id);
+            };
+            this._bind(id, paint);
+            if (filter === 'days') this._minute.push(paint);
+            row.append(b);
+            pos = m.index + m[0].length;
+          }
+          if (pos < src.length) row.append(document.createTextNode(src.slice(pos)));
+          box.append(row);
+        }
+        info.append(box);
+      }
+
+      if (c.countdowns && c.countdowns.entity) {
+        const box = el('div', 'chips count');
+        info.append(box);
+        let first = true;
+        this._minute.push((now) => {
+          if (first || now.getMinutes() === 0) this._loadCountdowns(c.countdowns, box);
+          first = false;
+        });
+      }
+
+      const chipCfg = (c.chips || []).map(asEnt).filter((x) => x.entity);
+      if (chipCfg.length) {
+        const chips = el('div', 'chips');
+        for (const cfg of chipCfg) {
+          const chip = el('div', 'chip');
+          const k = el('span', 'k');
+          const v = el('span', 'v');
+          chip.append(k, v);
+          this._bind(cfg.entity, (st) => {
+            k.textContent = cfg.name || (st && st.attributes.friendly_name) || cfg.entity;
+            v.textContent = cfg.attribute ? this._ref(cfg.entity, cfg.attribute) : this._stateText(st);
+          });
+          chips.append(chip);
+        }
+        info.append(chips);
+      }
+
+      // pravá časť: entita a rozhovor
+      const stage = el('section', 'stage');
+      const wrap = el('div', 'orbwrap');
+      const canvas = el('canvas');
+      wrap.append(canvas);
+      const talk = el('div', 'talk');
+      this._phaseEl = el('div', 'phase');
+      this._heardEl = el('div', 'heard');
+      this._replyEl = el('div', 'reply hint');
+      talk.append(this._phaseEl, this._heardEl, this._replyEl);
+      stage.append(wrap, talk);
+
+      const main = el('div', 'main');
+      main.append(info, stage);
+      hud.append(top, main);
+      root.append(style, hud);
+
+      this._orb = new Orb(canvas);
+      this._syncColors();
+
+      this._orb.effects = c.weather_effects !== false;
+      if (c.weather) {
+        const icons = Object.assign({}, WEATHER_ICONS, c.weather_icons || {});
+        const warm = Number(c.weather_warm != null ? c.weather_warm : 25);
+        const hot = Math.max(warm + 1, Number(c.weather_hot != null ? c.weather_hot : 32));
+        const coldAt = Number(c.weather_cold != null ? c.weather_cold : 0);
+        const setTemp = (v) => {
+          const n = Number(v);
+          const ok = v != null && v !== '' && Number.isFinite(n);
+          this._orb.heat = ok && n >= warm ? 0.4 + 0.6 * clamp((n - warm) / (hot - warm), 0, 1) : 0;
+          this._orb.cold = ok && n <= coldAt ? 0.4 + 0.6 * clamp((coldAt - n) / 10, 0, 1) : 0;
+        };
+        this._bind(c.weather, (st) => {
+          if (unavailable(st)) this._orb.setWeather(null, '');
+          else this._orb.setWeather(st.state, c.weather_emoji === true ? icons[st.state] || '' : '');
+          if (!c.weather_temp) setTemp(st && st.attributes.temperature);
+        });
+        if (c.weather_temp) this._bind(c.weather_temp, (st) => setTemp(unavailable(st) ? null : st.state));
+      }
+
+      // kamery: na povel aj automaticky podľa spúšťačov
+      this._fly = el('canvas', 'fly');
+      this._fly.hidden = true;
+      hud.append(this._fly);
+      this._camAnim = null;
+      this._camProg = 0;
+      this._camGeo = null;
+      this._camLayer = el('div', 'camlayer');
+      this._camLayer.hidden = true;
+      this._camLayer.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._closeCam();
+      });
+      hud.append(this._camLayer);
+
+      // prehľad stavu domu
+      clearTimeout(this._panelTimer);
+      this._panel = el('div', 'panel');
+      this._panel.hidden = true;
+      this._panel.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._closePanel();
+      });
+      hud.append(this._panel);
+      this._minute.push(() => this._panel && !this._panel.hidden && this._renderPanel());
+      this._cams = (c.cameras || []).map(asEnt).filter((x) => x.entity).map((x, i) => Object.assign({ number: i + 1 }, x));
+      for (const cam of this._cams) {
+        const triggers = [].concat(cam.trigger || []).filter(Boolean);
+        for (const id of triggers) {
+          let prev;
+          this._bind(id, (st) => {
+            const on = !!st && st.state === 'on';
+            if (on && prev === false) this._openCam(cam, cam.title);
+            prev = on;
+          });
+        }
+      }
+
+      hud.addEventListener('click', (e) => {
+        this._touch(e);
+        this._tap();
+      });
+      hud.addEventListener('keydown', (e) => {
+        if (e.target !== hud) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          this._touch(null);
+          this._tap();
+        }
+      });
+
+      this._built = true;
+      this._lastMinute = -1;
+      this._setPhase('idle');
+      this._showHint();
+      this._refreshStatus();
+      this._resize();
+      this._onTick();
+      this._orb.frame(0.016);
+    }
+
+    /* ---------- stavová hláška ---------- */
+    /* Každá sledovaná entita má úroveň: info (len oznam), warn (upozornenie), alert (poplach).
+       Hláška hore ukáže, čo je práve aktívne, a zafarbí sa podľa najvyššej úrovne. */
+    _alertRows() {
+      const t = this._t;
+      const rows = [];
+      for (const a of this._alerts || []) {
+        const st = this._hass.states[a.entity];
+        const dom = String(a.entity).split('.')[0];
+        const dc = st && st.attributes.device_class;
+        const level = LEVELS[a.level] ? a.level : dom === 'alarm_control_panel' || dom === 'siren' || SAFETY.has(dc) ? 'alert' : CALM.has(dom) ? 'info' : 'warn';
+        const label = a.label || (st && st.attributes.friendly_name) || a.name || a.entity;
+        const row = { level, label, active: false, text: a.name || label, since: st && st.last_changed, state: '' };
+        if (!st) row.state = t.missing;
+        else if (unavailable(st)) {
+          // výpadok senzora: pri poplachových sa hlási, inde len na požiadanie
+          const mode = a.unavailable || (level === 'alert' ? 'warn' : 'ignore');
+          row.state = t.noSignal;
+          if (mode !== 'ignore') {
+            row.active = true;
+            row.level = LEVELS[mode] ? mode : 'warn';
+            row.text = `${label} ${t.noSignal}`;
+          }
+        } else {
+          row.active = a.when != null ? [].concat(a.when).map(String).includes(st.state) : isActive(st);
+          row.state = this._stateText(st);
+        }
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    _refreshStatus() {
+      if (!this._statusEl || !this._hass) return;
+      const t = this._t;
+      const act = this._alertRows().filter((r) => r.active).sort((x, y) => LEVELS[y.level] - LEVELS[x.level]);
+      const level = act.length ? act[0].level : 'ok';
+      const text = act.length
+        ? `${act.length > 1 ? `${t.count(act.length)}  ·  ` : ''}${act.map((r) => r.text).join('  ·  ')}`
+        : this._config.ok_text || t.ok;
+      this._statusEl.className = `status l-${level}`;
+      this._statusEl.setAttribute('aria-label', `${t.statusTitle}: ${text}`);
+      this._statusTxt.textContent = text;
+      this._hud.classList.toggle('l-alert', level === 'alert');
+      const rank = LEVELS[level] || 0;
+      if (this._orb) {
+        this._orb.alarm = level === 'alert' ? 1 : 0;
+        // pribudlo upozornenie alebo poplach: entita sa krátko rozvlní
+        if (this._alertTop != null && rank > this._alertTop && rank >= 2) this._orb.touch([0, 0, 1]);
+      }
+      this._alertTop = rank;
+      if (this._panel && !this._panel.hidden) this._renderPanel();
+    }
+
+    _since(iso) {
+      const d = new Date(iso);
+      if (!iso || Number.isNaN(d.getTime())) return '';
+      const min = Math.floor((Date.now() - d.getTime()) / 60000);
+      if (min < 1) return this._t.justNow;
+      if (min < 60) return `${min} min`;
+      const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      return d.toDateString() === new Date().toDateString() ? `${this._t.since} ${hm}` : `${this._t.since} ${d.getDate()}.${d.getMonth() + 1}. ${hm}`;
+    }
+
+    _renderPanel() {
+      const t = this._t;
+      const rows = this._alertRows();
+      const act = rows.filter((r) => r.active).sort((x, y) => LEVELS[y.level] - LEVELS[x.level]);
+      const box = el('div', 'pbox');
+      const head = el('div', 'phead');
+      head.append(el('span', 't', t.statusTitle), el('span', 's', act.length ? t.count(act.length) : t.allOk));
+      box.append(head);
+      const add = (r, on) => {
+        const row = el('div', on ? `prow on l-${r.level}` : 'prow');
+        row.append(el('span', 'd'), el('span', 'n', on ? r.text : r.label), el('span', 's', on ? this._since(r.since) : r.state));
+        box.append(row);
+      };
+      for (const r of act) add(r, true);
+      for (const r of rows) if (!r.active) add(r, false);
+      if (!rows.length) box.append(el('div', 'pnote', t.noWatch));
+      box.append(el('div', 'pfoot', t.closeHint));
+      this._panel.textContent = '';
+      this._panel.append(box);
+    }
+
+    _openPanel() {
+      if (!this._panel) return;
+      clearTimeout(this._panelTimer);
+      this._renderPanel();
+      this._panel.hidden = false;
+      this._panelTimer = setTimeout(() => this._closePanel(), 20000);
+    }
+
+    _closePanel() {
+      clearTimeout(this._panelTimer);
+      if (!this._panel) return;
+      this._panel.hidden = true;
+      this._panel.textContent = '';
+    }
+
+    /* ---------- rozhovor ---------- */
+    _setPhase(phase) {
+      this._phase = phase;
+      if (this._orb) this._orb.phase = phase;
+      const fail = this._mood === 'fail' && phase !== 'listening' && phase !== 'thinking';
+      if (this._hud) {
+        this._hud.className = this._hud.className.replace(/\bp-\w+/, `p-${phase}`);
+        this._hud.classList.toggle('m-fail', fail);
+      }
+      if (this._phaseEl) this._phaseEl.textContent = fail && phase !== 'error' ? this._t.deny : this._t[phase] || phase;
+    }
+
+    /* dotyk rozvlní guľu od miesta, kde sa jej prst dotkol */
+    _touch(e) {
+      const orb = this._orb;
+      if (!orb) return;
+      let ux = 0;
+      let uy = 0;
+      const r = orb.c.getBoundingClientRect();
+      if (e && r.width && (e.clientX || e.clientY)) {
+        const k = orb.c.width / r.width;
+        ux = ((e.clientX - r.left) * k - orb.geo.cx) / orb.geo.R;
+        uy = ((e.clientY - r.top) * k - orb.geo.cy) / orb.geo.R;
+      }
+      const l = Math.hypot(ux, uy);
+      if (l > 0.98) {
+        ux *= 0.98 / l;
+        uy *= 0.98 / l;
+      }
+      orb.touch([ux, uy, Math.sqrt(Math.max(0, 1 - ux * ux - uy * uy))]);
+    }
+
+    _showHint() {
+      if (this._mood) {
+        this._mood = null;
+        this._setPhase(this._phase);
+      }
+      this._heardEl.textContent = '';
+      this._replyEl.textContent = this._config.hint || this._t.hint;
+      this._replyEl.classList.add('hint');
+    }
+
+    _say(text, hint) {
+      this._replyEl.textContent = text;
+      this._replyEl.classList.toggle('hint', !!hint);
+    }
+
+    _idleSoon(ms) {
+      clearTimeout(this._idleTimer);
+      this._idleTimer = setTimeout(() => {
+        if (this._phase === 'idle' || this._phase === 'error') {
+          this._setPhase('idle');
+          this._showHint();
+        }
+      }, ms);
+    }
+
+    _tap() {
+      switch (this._phase) {
+        case 'listening':
+          return this._finishSpeaking();
+        case 'thinking':
+          this._abort();
+          this._setPhase('idle');
+          return this._showHint();
+        case 'speaking':
+          this._stopAudio();
+          return this._listen();
+        default:
+          return this._listen();
+      }
+    }
+
+    _openDialog() {
+      const a = this._config.assist || {};
+      const ev = new Event('hass-action', { bubbles: true, composed: true });
+      ev.detail = { config: { tap_action: { action: 'assist', start_listening: true, pipeline_id: a.pipeline || 'preferred' } }, action: 'tap' };
+      this.dispatchEvent(ev);
+    }
+
+    _fail(text, openDialog) {
+      this._abort();
+      this._mood = 'fail';
+      if (this._orb) this._orb.deny();
+      this._setPhase('error');
+      this._say(text);
+      this._idleSoon(6000);
+      if (openDialog) setTimeout(() => this._openDialog(), 900);
+    }
+
+    async _listen() {
+      const a = this._config.assist || {};
+      const conn = this._hass && this._hass.connection;
+      if (a.mode === 'dialog') return this._openDialog();
+      if (!Recorder.supported || !conn || !conn.socket) return this._fail(this._t.noMic, true);
+
+      clearTimeout(this._idleTimer);
+      this._abort();
+      const run = ++this._run;
+      this._speak = a.speak !== false;
+      if (this._speak) this._primeAudio();
+      this._mood = null;
+      this._setPhase('listening');
+      this._heardEl.textContent = '';
+      this._say(this._t.listenHint, true);
+
+      this._handler = null;
+      this._pending = [];
+      this._rec = new Recorder();
+      try {
+        await this._rec.start(
+          (pcm) => {
+            if (run !== this._run) return;
+            if (this._handler == null) {
+              if (this._pending.length < 40) this._pending.push(pcm);
+            } else this._send(pcm);
+          },
+          (level) => {
+            if (this._orb) this._orb.level = level;
+          },
+        );
+      } catch (e) {
+        if (run !== this._run) return;
+        console.warn('hud-card: mikrofón', e);
+        return this._fail(this._t.micDenied, true);
+      }
+      if (run !== this._run) return this._rec && this._rec.stop();
+
+      // 1. krok: iba rozpoznanie reči; text potom buď vybaví karta (kamery), alebo ide do Assistu
+      const msg = { type: 'assist_pipeline/run', start_stage: 'stt', end_stage: 'stt', input: { sample_rate: 16000 } };
+      if (a.pipeline) msg.pipeline = a.pipeline;
+      clearTimeout(this._guard);
+      this._guard = setTimeout(() => run === this._run && this._phase !== 'speaking' && this._fail(this._t.timeout), 45000);
+      await this._subscribe(msg, run);
+    }
+
+    async _subscribe(msg, run) {
+      const sub = { stage: msg.start_stage, unsub: null, ended: false, text: false };
+      try {
+        sub.unsub = await this._hass.connection.subscribeMessage((ev) => {
+          if (run === this._run) this._onPipeline(ev, run, sub);
+        }, msg);
+      } catch (e) {
+        if (run === this._run) this._fail((e && e.message) || this._t.timeout);
+        return false;
+      }
+      if (run !== this._run || sub.ended) {
+        sub.unsub();
+        return run === this._run;
+      }
+      this._subs.push(sub);
+      return true;
+    }
+
+    async _handleText(text, run) {
+      const said = String(text || '').trim();
+      if (!said) return this._fail(this._t.noText);
+      const local = this._localCommand(said);
+      if (local) {
+        clearTimeout(this._guard);
+        this._continue = false;
+        if (!local.ok) {
+          this._mood = 'fail';
+          this._orb.deny();
+        } else if (!local.opened) this._orb.confirm();
+        this._say(local.text);
+        return this._done();
+      }
+      const a = this._config.assist || {};
+      const fresh = this._convTime && Date.now() - this._convTime < 300000;
+      const msg = { type: 'assist_pipeline/run', start_stage: 'intent', end_stage: this._speak ? 'tts' : 'intent', input: { text: said } };
+      if (a.pipeline) msg.pipeline = a.pipeline;
+      if (fresh && this._convId) msg.conversation_id = this._convId;
+      await this._subscribe(msg, run);
+    }
+
+    /* ---------- povely, ktoré vybaví karta sama ---------- */
+    _localCommand(text) {
+      const n = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (/\b(stav dom|co sa deje|co je nove|upozorneni|hlaseni)/.test(n)) {
+        this._openPanel();
+        return { ok: true, text: this._statusTxt.textContent };
+      }
+      if (!this._cams.length) return null;
+      const aboutCam = /kamer/.test(n);
+      const show = /\b(ukaz|zobraz|pozri|pust)/.test(n);
+      if (this._camOpen && (/\b(zavri|zatvor|skry|schovaj|vypni|zrus)/.test(n)) && (aboutCam || /obraz|okno/.test(n) || n.split(/\s+/).length <= 2)) {
+        this._closeCam();
+        return { ok: true, text: this._t.camClosed };
+      }
+      if (!aboutCam && !show) return null;
+      for (const cam of this._cams) {
+        for (const alias of [].concat(cam.aliases || [])) {
+          const a = String(alias).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          if (a && n.includes(a)) {
+            this._openCam(cam);
+            return { ok: true, opened: true, text: cam.name || `${this._t.cam} ${cam.number}` };
+          }
+        }
+      }
+      if (!aboutCam) return null;
+      let num = null;
+      const digit = /\b(\d{1,2})\b/.exec(n);
+      if (digit) num = Number(digit[1]);
+      else {
+        const words = [[/\b(jedn|prv)/, 1], [/\b(dva|dve|dvoj|druh)/, 2], [/\b(tri|troj|tret)/, 3], [/\b(styr|stvor|stvrt)/, 4], [/\b(pat|piat)/, 5],
+          [/\b(sest|siest)/, 6], [/\b(sedem|sedm|siedm)/, 7], [/\b(osem|osm)/, 8], [/\b(devat|deviat)/, 9]];
+        for (const [re, v] of words) if (re.test(n)) { num = v; break; }
+      }
+      if (num == null) {
+        this._openGrid();
+        return { ok: true, opened: true, text: this._t.allCams };
+      }
+      const cam = this._cams.find((x) => Number(x.number) === num);
+      if (!cam) return { ok: false, text: this._t.noCam(num) };
+      this._openCam(cam);
+      return { ok: true, opened: true, text: cam.name || `${this._t.cam} ${cam.number}` };
+    }
+
+    /* ---------- kamery ---------- */
+    _camShell(title, label) {
+      const layer = this._camLayer;
+      clearTimeout(this._camTimer);
+      clearTimeout(this._gridTimer);
+      clearTimeout(this._camHide);
+      const token = (this._camToken = {});
+      this._camLive = null;
+      let frame = layer.querySelector('.camframe');
+      if (layer.hidden || !frame) {
+        layer.textContent = '';
+        frame = el('div', 'camframe');
+        layer.append(el('div', 'camdim'), frame);
+      } else frame.textContent = '';
+      const head = el('div', 'camhead');
+      head.append(el('span', 't', title), el('span', 'n', label || ''));
+      frame.append(head);
+      this._camOpen = true;
+
+      const instant = this._config.animations === false || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      layer.classList.toggle('instant', !!instant);
+      if (layer.hidden || !layer.classList.contains('open')) {
+        // okno vychádza z entity: body odletia z gule a zoradia sa do jeho obrysu
+        layer.hidden = false;
+        if (instant) {
+          this._camAnim = null;
+          this._camProg = 1;
+          layer.classList.add('open');
+        } else {
+          this._camAnim = { dir: 1, t0: performance.now() - (this._camProg || 0) * 1200 };
+          requestAnimationFrame(() => requestAnimationFrame(() => this._camToken === token && layer.classList.add('open')));
+        }
+      }
+      this._camDirty = true;
+
+      const secs = Math.max(5, Number(this._config.camera_seconds) || 30);
+      const bar = el('div', 'cambar');
+      const fill = el('i');
+      bar.append(fill);
+      requestAnimationFrame(() => {
+        fill.style.transition = `transform ${secs}s linear`;
+        fill.style.transform = 'scaleX(0)';
+      });
+      this._camTimer = setTimeout(() => this._camToken === token && this._closeCam(), secs * 1000);
+      return { frame, bar, token };
+    }
+
+    async _openCam(cam, title) {
+      const name = cam.name || `${this._t.cam} ${cam.number}`;
+      const { frame, bar, token } = this._camShell(title || name, title ? name : '');
+      const body = el('div', 'cambody');
+      frame.append(body, bar);
+      let live = null;
+      if (window.loadCardHelpers) {
+        try {
+          const helpers = await window.loadCardHelpers();
+          const card = helpers.createCardElement({
+            type: 'picture-entity', entity: cam.entity, camera_image: cam.entity, camera_view: 'live', fit_mode: 'contain',
+            show_name: false, show_state: false, tap_action: { action: 'none' }, hold_action: { action: 'none' },
+          });
+          card.hass = this._hass;
+          live = { node: card, setHass: (h) => (card.hass = h) };
+        } catch (e) {
+          console.warn('hud-card: živý obraz cez kartu HA zlyhal, použijem MJPEG', e);
+        }
+      }
+      if (this._camToken !== token) return;
+      if (!live) {
+        const st = this._hass.states[cam.entity];
+        const img = el('img');
+        img.alt = name;
+        const tok = st && st.attributes.access_token;
+        const path = `/api/camera_proxy_stream/${cam.entity}${tok ? `?token=${tok}` : ''}`;
+        img.src = this._hass.hassUrl ? this._hass.hassUrl(path) : path;
+        live = { node: img, setHass() {} };
+      }
+      body.append(live.node);
+      this._camLive = live;
+    }
+
+    _openGrid() {
+      const { frame, bar, token } = this._camShell(this._t.allCams, '');
+      const grid = el('div', 'camgrid');
+      const imgs = [];
+      for (const cam of this._cams) {
+        const tile = el('button', 'camtile');
+        const img = el('img');
+        img.alt = '';
+        tile.append(img, el('span', '', cam.name || `${this._t.cam} ${cam.number}`));
+        tile.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._openCam(cam);
+        });
+        imgs.push([cam, img]);
+        grid.append(tile);
+      }
+      frame.append(grid, bar);
+      const load = () => {
+        if (this._camToken !== token) return;
+        for (const [cam, img] of imgs) {
+          const st = this._hass.states[cam.entity];
+          const pic = st && st.attributes.entity_picture;
+          if (!pic) continue;
+          const url = this._hass.hassUrl ? this._hass.hassUrl(pic) : pic;
+          img.src = `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`;
+        }
+        this._gridTimer = setTimeout(load, 3000);
+      };
+      load();
+    }
+
+    _closeCam(animate) {
+      clearTimeout(this._camTimer);
+      clearTimeout(this._gridTimer);
+      clearTimeout(this._camHide);
+      this._camToken = null;
+      this._camOpen = false;
+      const layer = this._camLayer;
+      const finish = () => {
+        this._camLive = null;
+        this._camAnim = null;
+        this._camProg = 0;
+        if (this._orb) this._orb.win = null;
+        if (this._fly) this._fly.hidden = true;
+        if (layer) {
+          layer.hidden = true;
+          layer.classList.remove('open');
+          layer.textContent = '';
+        }
+      };
+      if (!layer || layer.hidden || animate === false || layer.classList.contains('instant')) return finish();
+      // zatvorenie: okno zhasne a body sa vrátia do gule
+      const prog = this._camProg != null ? this._camProg : 1;
+      layer.classList.remove('open');
+      this._camAnim = { dir: -1, t0: performance.now() - (1 - prog) * 1000 };
+      this._camHide = setTimeout(finish, prog * 1000 + 80);
+    }
+
+    /* krok prechodu okna; volá sa pred každým vykreslením entity */
+    _camStep(now) {
+      const layer = this._camLayer;
+      const orb = this._orb;
+      if (!layer || layer.hidden || layer.classList.contains('instant')) {
+        if (orb.win) orb.win = null;
+        return;
+      }
+      const an = this._camAnim;
+      if (an) {
+        const x = an.dir > 0 ? (now - an.t0) / 1200 : 1 - (now - an.t0) / 1000;
+        this._camProg = clamp(x, 0, 1);
+        if (an.dir > 0 && x >= 1) this._camAnim = null;
+      }
+      const fly = this._fly;
+      const frame = layer.querySelector('.camframe');
+      if (!frame) return;
+      if (fly.hidden || this._camDirty || an || !this._camGeo) {
+        fly.hidden = false;
+        const fr = fly.getBoundingClientRect();
+        if (!fr.width || !fr.height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.4e6 / (fr.width * fr.height)));
+        const W = Math.round(fr.width * dpr);
+        const H = Math.round(fr.height * dpr);
+        if (fly.width !== W || fly.height !== H) {
+          fly.width = W;
+          fly.height = H;
+        }
+        const wr = frame.getBoundingClientRect();
+        const or = orb.c.getBoundingClientRect();
+        this._camGeo = {
+          dpr,
+          rect: { x: (wr.left - fr.left) * dpr, y: (wr.top - fr.top) * dpr, w: wr.width * dpr, h: wr.height * dpr },
+          ox: (or.left - fr.left) * dpr,
+          oy: (or.top - fr.top) * dpr,
+          k: (dpr * or.width) / Math.max(1, orb.c.width),
+          g: fly.getContext('2d'),
+        };
+        this._camDirty = false;
+      }
+      orb.win = Object.assign({ prog: this._camProg || 0 }, this._camGeo);
+    }
+
+    _send(pcm) {
+      const sock = this._hass.connection.socket;
+      if (!sock || sock.readyState !== 1 || this._handler == null) return;
+      const data = new Uint8Array(1 + pcm.length * 2);
+      data[0] = this._handler;
+      data.set(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.length * 2), 1);
+      sock.send(data);
+    }
+
+    _stopRecorder(sendEnd) {
+      if (this._rec) {
+        this._rec.stop();
+        this._rec = null;
+      }
+      if (this._orb) this._orb.level = 0;
+      if (sendEnd && this._handler != null) {
+        const sock = this._hass.connection.socket;
+        if (sock && sock.readyState === 1) sock.send(new Uint8Array([this._handler]));
+      }
+      this._handler = null;
+      this._pending = [];
+    }
+
+    _finishSpeaking() {
+      this._stopRecorder(true);
+      this._setPhase('thinking');
+      this._say('', true);
+    }
+
+    _onPipeline(ev, run, sub) {
+      const d = ev.data || {};
+      switch (ev.type) {
+        case 'run-start':
+          if (sub.stage !== 'stt') {
+            this._ttsUrl = d.tts_output && d.tts_output.url;
+            break;
+          }
+          this._handler = d.runner_data ? d.runner_data.stt_binary_handler_id : null;
+          if (this._phase === 'listening') {
+            for (const pcm of this._pending) this._send(pcm);
+            this._pending = [];
+          } else this._stopRecorder(true);
+          break;
+        case 'stt-vad-end':
+          if (this._phase === 'listening') this._finishSpeaking();
+          break;
+        case 'stt-end':
+          this._handler = null;
+          this._stopRecorder(false);
+          sub.text = true;
+          this._heardEl.textContent = d.stt_output && d.stt_output.text ? `„${d.stt_output.text}“` : '';
+          this._setPhase('thinking');
+          this._say('', true);
+          this._handleText(d.stt_output && d.stt_output.text, run);
+          break;
+        case 'intent-end': {
+          const out = d.intent_output || {};
+          const speech = out.response && out.response.speech && out.response.speech.plain && out.response.speech.plain.speech;
+          this._convId = out.conversation_id || null;
+          this._convTime = Date.now();
+          this._continue = !!out.continue_conversation;
+          if (out.response && out.response.response_type === 'error') {
+            this._mood = 'fail';
+            this._orb.deny();
+            this._setPhase('idle');
+          } else {
+            this._orb.confirm();
+            this._setPhase('accept');
+          }
+          this._say(speech || '');
+          if (!this._speak) setTimeout(() => run === this._run && this._phase !== 'listening' && this._done(), 1400);
+          break;
+        }
+        case 'tts-end': {
+          const url = (d.tts_output && d.tts_output.url) || this._ttsUrl;
+          if (url) this._play(url, run);
+          else this._done();
+          break;
+        }
+        case 'run-end':
+          sub.ended = true;
+          if (sub.unsub) sub.unsub();
+          this._subs = this._subs.filter((x) => x !== sub);
+          if (sub.stage === 'stt') {
+            if (!sub.text) this._fail(this._t.noText);
+            break;
+          }
+          clearTimeout(this._guard);
+          if (this._phase === 'thinking' || (this._speak && (this._phase === 'accept' || this._phase === 'idle'))) this._done();
+          break;
+        case 'error':
+          this._fail(d.code === 'stt-no-text-recognized' ? this._t.noText : d.code === 'timeout' ? this._t.timeout : d.message || d.code || this._t.error);
+          break;
+        default:
+          break;
+      }
+    }
+
+    _primeAudio() {
+      // odomkne prehrávanie zvuku, kým ešte platí ťuknutie používateľa
+      if (!this._audio) this._audio = new Audio();
+      try {
+        this._audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+        const p = this._audio.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) { /* ignore */ }
+    }
+
+    _play(url, run) {
+      const full = /^https?:/.test(url) ? url : this._hass.hassUrl ? this._hass.hassUrl(url) : url;
+      const audio = this._audio || (this._audio = new Audio());
+      const end = () => {
+        audio.onended = audio.onerror = null;
+        if (run === this._run && this._phase === 'speaking') this._done();
+      };
+      audio.onended = end;
+      audio.onerror = end;
+      audio.src = full;
+      this._setPhase('speaking');
+      const p = audio.play();
+      if (p && p.catch) p.catch(end);
+    }
+
+    _stopAudio() {
+      if (!this._audio) return;
+      this._audio.onended = this._audio.onerror = null;
+      try {
+        this._audio.pause();
+      } catch (e) { /* ignore */ }
+    }
+
+    _done() {
+      this._stopRecorder(false);
+      if (this._continue) {
+        this._continue = false;
+        return this._listen();
+      }
+      this._setPhase('idle');
+      this._idleSoon(15000);
+    }
+
+    _abort() {
+      this._run++;
+      clearTimeout(this._guard);
+      if (this._rec || this._handler != null) this._stopRecorder(true);
+      for (const sub of this._subs) {
+        try {
+          if (sub.unsub) sub.unsub();
+        } catch (e) { /* ignore */ }
+      }
+      this._subs = [];
+      this._stopAudio();
+      this._continue = false;
+    }
+  }
+
+  if (!customElements.get('hud-card')) {
+    customElements.define('hud-card', HudCard);
+    window.customCards = window.customCards || [];
+    window.customCards.push({
+      type: 'hud-card',
+      name: 'HUD Card',
+      description: 'Animovaná AI entita s časom a údajmi o dome; ťuknutím hovoríš s Assistom.',
+    });
+    console.info(`%c HUD-CARD %c v${VERSION} `, 'background:#36e3ff;color:#03080d;font-weight:700', 'background:#03080d;color:#36e3ff');
+  }
+})();

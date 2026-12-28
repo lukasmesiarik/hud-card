@@ -1,0 +1,28 @@
+name: Vydanie
+
+# Po zmene karty v hlavnej vetve vytvorí vydanie s číslom verzie zo súboru.
+on:
+  push:
+    branches: [main]
+    paths: [hud-card.js]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vydanie:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vytvor vydanie podľa verzie v súbore
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          verzia="v$(sed -n "s/.*const VERSION = '\([^']*\)'.*/\1/p" hud-card.js | head -1)"
+          if [ "$verzia" = "v" ]; then echo "V súbore chýba číslo verzie"; exit 1; fi
+          if gh release view "$verzia" >/dev/null 2>&1; then
+            echo "Vydanie $verzia už existuje, nič nerobím."
+            exit 0
+          fi
+          gh release create "$verzia" hud-card.js --title "HUD Card $verzia" --generate-notes

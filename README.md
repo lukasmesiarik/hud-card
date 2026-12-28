@@ -1,0 +1,72 @@
+# HUD Card
+
+Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dátum, vety s aktuálnymi údajmi o dome a hlasové ovládanie cez Assist. Ťuknutie kamkoľvek spustí počúvanie, odpoveď sa zobrazí a prečíta.
+
+## Čo vie
+
+- Hlas cez Assist (rozpoznanie reči, povel, hlasová odpoveď) priamo na obrazovke.
+- Kamery na povel („ukáž kameru 3“, „ukáž parkovisko“) aj automaticky podľa spúšťača.
+- Stavová hláška s tromi úrovňami (oznam, upozornenie, poplach). Ťuknutím sa otvorí prehľad Stav domu.
+- Entita reaguje na počasie, teplotu, dotyk, prijatý povel a poplach.
+- Rozloženie sa prispôsobí telefónu, tabletu aj monitoru.
+
+## Inštalácia cez Marketplace
+
+1. Nastavenia → Marketplace → **Add from link** (Pridať z odkazu).
+2. Zadaj `lukasmesiarik/hud-card`. Ak sa opýta na typ, vyber Dashboard.
+3. Nainštaluj a obnov stránku v prehliadači.
+4. Vytvor dashboard so zobrazením typu Panel (jedna karta) a vlož nastavenie karty.
+
+Marketplace pridá zdroj sám. Ak máš z ručnej inštalácie zdroj `/local/hud-card.js`, odstráň ho, inak by sa načítala stará verzia.
+
+## Mikrofón
+
+Prehliadač pustí mikrofón len na adrese HTTPS (napríklad Nabu Casa) alebo v aplikácii Home Assistant. Vo Fully Kiosk zapni Web Content Settings → Enable Microphone Access. Bez mikrofónu ťuknutie otvorí štandardné okno Assist.
+
+## Príklad nastavenia
+
+```yaml
+type: custom:hud-card
+accent: '#36e3ff'
+hint: Ťukni kamkoľvek a hovor
+day_prefix: Dnes je
+date_style: numeric
+
+assist:
+  mode: inline
+  speak: true
+
+alerts:
+  - entity: binary_sensor.vchodove_dvere
+    name: Vchodové dvere sú otvorené
+    label: Vchodové dvere
+  - entity: binary_sensor.zaplava_pivnica
+    name: Záplava v pivnici
+    label: Záplavový senzor
+
+lines:
+  - "Teraz je v dome {sensor.teplota_obyvacka}."
+  - "Vonku je {weather.domov|map} a {sensor.teplota_vonku}."
+
+translate:
+  cloudy: zamračené
+  sunny: slnečno
+
+weather: weather.domov
+weather_temp: sensor.teplota_vonku
+
+cameras:
+  - entity: camera.vchod
+    name: Kamera 1
+    aliases: [vchod, dver]
+
+chips:
+  - entity: sensor.teplota_obyvacka
+    name: Obývačka
+```
+
+Všetky nastavenia sú popísané v hlavičke súboru `hud-card.js`.
+
+## Vydania
+
+Číslo verzie je v súbore `hud-card.js` (`const VERSION`). Po každej zmene súboru v hlavnej vetve vytvorí GitHub Actions vydanie s týmto číslom, ak ešte neexistuje. Marketplace ho potom ponúkne ako aktualizáciu.
