@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.5.1  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.6.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -29,14 +29,24 @@
  *     mode: inline                  # inline = všetko na tejto obrazovke, dialog = okno Assist z HA
  *     pipeline: 01abc...            # ID asistenta; bez neho sa použije preferovaný
  *     speak: true                   # false = odpoveď len ako text
- *   alerts:                         # čo sleduje stavová hláška vľavo hore; ťuknutím na ňu sa otvorí prehľad
+ *   STAVOVÁ HLÁŠKA vľavo hore (ťuknutím sa otvorí prehľad Stav domu)
+ *   Čo sleduje, určujú štítky v Home Assistantovi. Entita so štítkom sa sleduje na danom stupni:
+ *       HUD oznam        (hud_oznam)         niečo beží alebo svieti · farba ostáva, po entite pomaly obieha lúč
+ *       HUD upozornenie  (hud_upozornenie)   žltá · lúč obieha rýchlejšie
+ *       HUD výstraha     (hud_vystraha)      oranžová · maják s rozpadom
+ *       HUD poplach      (hud_poplach)       červená · maják s rozpadom naplno, okraje obrazovky pulzujú
+ *   Hlási sa stav zapnuté, otvorené, odomknuté alebo spustené. Text hlášky je názov entity a jej stav.
+ *   status_labels: false            # štítky nečítať; alebo vlastné: { info: ..., notice: ..., serious: ..., alert: ... }
+ *   escalate_minutes: 30            # upozornenie, ktoré trvá tak dlho, prejde na výstrahu; 0 = nikdy
+ *   unrest: false                   # entita pri hlásení len zmení farbu, bez nepokoja
+ *   alerts:                         # voliteľné doplnenie k štítkom: vlastný text, iný stav, iný čas
  *     - entity: binary_sensor.x
  *       name: Dvere sú otvorené     # text hlášky, keď je entita aktívna
  *       label: Hlavný vchod         # názov v prehľade; bez neho sa berie názov entity
- *       when: 'on'                  # pri akom stave hlásiť (môže byť zoznam); bez neho: zapnuté, otvorené, odomknuté, spustené
- *       level: warn                 # info = oznam, warn = upozornenie, alert = poplach; bez neho podľa typu entity:
- *                                   #   alarm, dym, plyn, záplava = alert · svetlo, spínač, prehrávač = info · ostatné = warn
- *       unavailable: warn           # hlásiť aj výpadok senzora (pri poplachových je to predvolené); ignore = nehlásiť
+ *       when: 'on'                  # pri akom stave hlásiť (môže byť zoznam)
+ *       level: notice               # info / notice / serious / alert, ak entita nemá štítok; bez neho podľa typu entity
+ *       after: 10                   # po koľkých minútach prejde upozornenie na výstrahu (0 = nikdy)
+ *       unavailable: notice         # hlásiť aj výpadok senzora (pri výstrahe a poplachu je to predvolené); ignore = nehlásiť
  *   lines:                          # vety vľavo; do {zátvoriek} sa doplní hodnota
  *     - "V dome je {climate.x:current_temperature} °C."
  *     - "Vonku je {weather.x|lower} a {sensor.vonku}."
@@ -85,8 +95,8 @@
  *   povel prijatý    → body sa zoradia do prstencov a entita sa roztočí
  *   nerozumie        → entita sa zavrtí zo strany na stranu a zoranžovie
  *   okno kamery      → body odletia z gule a vytvoria obrys okna; pri zatvorení sa vrátia
- *   nové upozornenie → entita sa krátko rozvlní
- *   poplach          → entita sčervenie a pulzuje, kým poplach trvá
+ *   nové hlásenie    → entita sa krátko rozvlní
+ *   trvajúce hlásenie → nepokoj podľa stupňa (pozri STAVOVÁ HLÁŠKA)
  *
  * ROZLOŽENIE
  *   Široká obrazovka (tablet na šírku, monitor, rozložený telefón): údaje vľavo, entita vpravo.
@@ -95,7 +105,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.5.1';
+  const VERSION = '2.6.0';
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -111,11 +121,20 @@
   };
   const env = (age, rise, hold, fall) => (age < 0 ? 0 : age < rise ? age / rise : age < rise + hold ? 1 : clamp(1 - (age - rise - hold) / fall, 0, 1));
   const asEnt = (x) => (typeof x === 'string' ? { entity: x } : x || {});
-  const ACTIVE = new Set(['on', 'open', 'opening', 'unlocked', 'triggered', 'home', 'playing']);
+  const ACTIVE = new Set(['on', 'open', 'opening', 'unlocked', 'jammed', 'triggered', 'home', 'playing', 'error']);
   const unavailable = (st) => !st || st.state === 'unavailable' || st.state === 'unknown';
   const isActive = (st) => !unavailable(st) && ACTIVE.has(st.state);
-  // úrovne stavovej hlášky a ich predvoľba podľa typu entity
-  const LEVELS = { info: 1, warn: 2, alert: 3 };
+  // stupne stavovej hlášky: oznam, upozornenie, výstraha, poplach
+  const LEVELS = { info: 1, notice: 2, serious: 3, alert: 4 };
+  const LEVEL_ALIAS = {
+    info: 'info', oznam: 'info', notice: 'notice', upozornenie: 'notice', warn: 'notice', warning: 'notice',
+    serious: 'serious', vystraha: 'serious', 'výstraha': 'serious', alert: 'alert', poplach: 'alert', alarm: 'alert',
+  };
+  // štítky Home Assistanta, ktorými sa entite určuje stupeň
+  const LEVEL_LABELS = { info: 'hud_oznam', notice: 'hud_upozornenie', serious: 'hud_vystraha', alert: 'hud_poplach' };
+  // nepokoj entity podľa stupňa: sila pohybu, sila zafarbenia, spôsob (D maják, C rozpad)
+  const UNREST = { info: [0.18, 0, 'D'], notice: [0.38, 0.97, 'D'], serious: [0.68, 0.99, 'CD'], alert: [1, 1, 'CD'] };
+  // predvoľba stupňa podľa typu entity, keď nemá štítok ani nastavenie
   const SAFETY = new Set(['moisture', 'smoke', 'gas', 'carbon_monoxide', 'safety', 'problem', 'tamper', 'heat']);
   const CALM = new Set(['light', 'switch', 'media_player', 'fan', 'input_boolean']);
 
@@ -157,7 +176,7 @@
   const MIX = (v, p) => `color-mix(in srgb, var(${v}) ${p}%, transparent)`;
   const CSS = `
 :host{display:block;height:var(--hud-height,calc(100dvh - var(--header-height,56px)));
-  --hud-accent:#36e3ff;--hud-warn:#ffb547;--hud-alert:#ff4d5e;--hud-bg:#03080d;--hud-text:#c9f6ff;--u:1px;
+  --hud-accent:#36e3ff;--hud-warn:#ffb547;--hud-l2:#ffd24a;--hud-l3:#ff8a3a;--hud-alert:#ff4d5e;--hud-bg:#03080d;--hud-text:#c9f6ff;--u:1px;
   --sab:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
   --f-label:"Roboto Condensed","sans-serif-condensed","Arial Narrow",Roboto,sans-serif;
   --f-num:Roboto,"Helvetica Neue",system-ui,sans-serif}
@@ -173,7 +192,7 @@
   background-size:${U(40)} ${U(40)}}
 .hud::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s linear;
   box-shadow:inset 0 0 ${U(150)} ${MIX('--hud-alert', 36)}}
-.hud.l-alert::after{opacity:1}
+.hud.l-alert::after{opacity:1;animation:edge 1.15s ease-in-out infinite}
 .hud:focus-visible{box-shadow:inset 0 0 0 ${U(2)} var(--hud-text)}
 .hud>*{position:relative}
 
@@ -187,8 +206,10 @@
 .status .dot{width:${U(7)};height:${U(7)};border-radius:50%;flex:none;background:var(--hud-accent);box-shadow:0 0 ${U(8)} var(--hud-accent)}
 .status .txt{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .status.l-info{color:${MIX('--hud-text', 90)}}
-.status.l-warn{color:var(--hud-warn)}
-.status.l-warn .dot{background:var(--hud-warn);box-shadow:0 0 ${U(10)} var(--hud-warn)}
+.status.l-notice{color:var(--hud-l2)}
+.status.l-notice .dot{background:var(--hud-l2);box-shadow:0 0 ${U(10)} var(--hud-l2)}
+.status.l-serious{color:var(--hud-l3)}
+.status.l-serious .dot{background:var(--hud-l3);box-shadow:0 0 ${U(11)} var(--hud-l3)}
 .status.l-alert{color:var(--hud-alert);font-weight:500}
 .status.l-alert .dot{background:var(--hud-alert);box-shadow:0 0 ${U(12)} var(--hud-alert);animation:blink 1s steps(2) infinite}
 
@@ -251,8 +272,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .prow.on .n{color:var(--hud-text);font-weight:400}
 .prow.on .s{color:${MIX('--hud-text', 72)}}
 .prow.on.l-info .d{background:var(--hud-accent);box-shadow:0 0 ${U(8)} var(--hud-accent)}
-.prow.on.l-warn .d{background:var(--hud-warn);box-shadow:0 0 ${U(8)} var(--hud-warn)}
-.prow.on.l-warn .n{color:var(--hud-warn)}
+.prow.on.l-notice .d{background:var(--hud-l2);box-shadow:0 0 ${U(8)} var(--hud-l2)}
+.prow.on.l-notice .n{color:var(--hud-l2)}
+.prow.on.l-serious .d{background:var(--hud-l3);box-shadow:0 0 ${U(9)} var(--hud-l3)}
+.prow.on.l-serious .n{color:var(--hud-l3)}
 .prow.on.l-alert .d{background:var(--hud-alert);box-shadow:0 0 ${U(10)} var(--hud-alert);animation:blink 1s steps(2) infinite}
 .prow.on.l-alert .n{color:var(--hud-alert);font-weight:500}
 .pnote{padding:${U(10)} 0;border-top:1px solid ${MIX('--hud-accent', 14)};font-size:${U(15)};font-weight:300;color:${MIX('--hud-text', 62)}}
@@ -309,7 +332,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .scroll>.camlayer,.scroll>canvas.fly,.scroll>.panel{position:fixed}
 
 @keyframes blink{50%{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.status.l-alert .dot,.prow.on.l-alert .d{animation:none}}
+@keyframes edge{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.status.l-alert .dot,.prow.on.l-alert .d,.hud.l-alert::after{animation:none}}
 `;
 
   /* ---------- nahrávanie mikrofónu → 16 kHz, 16-bit mono ---------- */
@@ -436,9 +460,17 @@ registerProcessor('hud-rec',HudRec);`;
       this.p = Object.assign({}, TARGET.idle);
       this.accent = [54, 227, 255];
       this.warn = [255, 181, 71];
-      this.alertc = [255, 77, 94];
-      this.alarm = 0;
-      this.alarmS = 0;
+      // nepokoj pri hlásení: sila pohybu 0..1, sila zafarbenia 0..1, farba a spôsob
+      this.mood = 0;
+      this.moodS = 0;
+      this.tint = 0;
+      this.tintS = 0;
+      this.moodKind = 'D'; // písmená sa dajú spojiť: A tep · B chvenie · C rozpad · D maják
+      this.sweepA = 0;
+      this.pingPh = 0;
+      this.moodCol = [255, 77, 94];
+      this.moodColS = [255, 77, 94];
+      this.flare = { t0: -9, u: [0, 1, 0] };
       this.weather = null;
       this.emoji = '';
       this.effects = true;
@@ -782,6 +814,65 @@ registerProcessor('hud-rec',HudRec);`;
         ringsAlpha *= 1 - eo(win.prog * 1.6);
         coreAlpha *= 1 - eo(win.prog * 1.4);
       }
+      // nepokoj pri hlásení
+      this.moodS += (this.mood - this.moodS) * (1 - Math.exp(-dt * 2.2));
+      this.tintS += (this.tint - this.tintS) * (1 - Math.exp(-dt * 2.6));
+      for (let i = 0; i < 3; i++) this.moodColS[i] += (this.moodCol[i] - this.moodColS[i]) * (1 - Math.exp(-dt * 3));
+      const m = this.moodS > 0.004 ? this.moodS : 0;
+      const kind = this.moodKind;
+      let beat = 0;
+      let ping = -1;
+      let jx = 0;
+      let jy = 0;
+      let ringJit = 0;
+      let dispAdd = 0;
+      let flareU = null;
+      let flareK = 0;
+      let sweep = null;
+      let dv = 0;
+      if (m) {
+        if (kind.includes('A')) {
+          // tep: dvojitý úder ako srdce, s rastúcou naliehavosťou rýchlejší
+          const ph = (t * (0.8 + 0.85 * m)) % 1;
+          const gs = (x) => Math.exp(-Math.pow(x / 0.055, 2));
+          beat = clamp(gs(ph - 0.1) + 0.6 * gs(ph - 0.3), 0, 1);
+          ping = (ph + 0.9) % 1;
+          ringsScale *= 1 + 0.045 * m * beat;
+          coreBoost *= 1 + 1.6 * m * beat;
+          brightMul *= 1 + 0.3 * m * beat;
+        }
+        if (kind.includes('B')) {
+          // chvenie: povrch sa ježí, celá entita sa trasie a preblikáva
+          dispAdd = 0.11 * m;
+          spinAdd += 1.2 * m;
+          jx = Math.sin(t * 43) * Math.sin(t * 17.3) * 0.045 * m;
+          jy = Math.sin(t * 37) * Math.sin(t * 13.1) * 0.045 * m;
+          ringJit = Math.sin(t * 29) * Math.sin(t * 7.7) * 0.12 * m;
+          brightMul *= 1 - 0.32 * m * Math.max(0, Math.sin(t * 21) * Math.sin(t * 5.3));
+        }
+        if (kind.includes('C')) {
+          // rozpad: z povrchu vyšľahujú výbežky, prstence sa rozchádzajú
+          spinAdd += 0.45 * m;
+          dispAdd = 0.04 * m;
+          if (t - this.flare.t0 > 2.3 - 1.1 * m) {
+            const fa = Math.random() * 6.283;
+            const fz = Math.random() * 1.2 - 0.2;
+            const fr = Math.sqrt(Math.max(0, 1 - fz * fz));
+            this.flare = { t0: t, u: [Math.cos(fa) * fr, Math.sin(fa) * fr, fz] };
+          }
+          flareU = this.flare.u;
+          flareK = env(t - this.flare.t0, 0.18, 0.25, 0.9) * m;
+        }
+        if (kind.includes('D')) {
+          // maják: po guli obieha lúč a od nej sa šíria kruhy; s naliehavosťou zrýchľuje
+          spinAdd += 0.7 * m;
+          this.sweepA = (this.sweepA + (0.9 + 2.6 * m) * dt) % 6.2832;
+          this.pingPh = (this.pingPh + (0.3 + 0.65 * m) * dt) % 1;
+          sweep = this.sweepA;
+          ping = this.pingPh;
+          dv = clamp(0.3 + 0.7 * m, 0, 1) * Math.min(1, m * 8);
+        }
+      }
       this.ang += (p.spin + spinAdd) * dt;
 
       this.heatS += (this.heat - this.heatS) * (1 - Math.exp(-dt * 1.5));
@@ -789,23 +880,22 @@ registerProcessor('hud-rec',HudRec);`;
       const fx = this.effects;
       const warmth = Math.max(p.warm, warmFx, fx ? this.heatS * 0.9 : 0);
       const ICE = [226, 246, 255];
-      // poplach: entita prejde do červenej a pulzuje
-      this.alarmS += (this.alarm - this.alarmS) * (1 - Math.exp(-dt * 2));
-      const alarm = this.alarmS * (0.62 + 0.38 * Math.abs(Math.sin(t * 2.4)));
+      // zafarbenie podľa naliehavosti hlásenia
+      const tint = clamp(this.tintS * (0.9 + 0.1 * (kind.includes('A') ? beat : Math.abs(Math.sin(t * 2.4)))), 0, 1);
       const mixc = (i) => {
         const v = this.accent[i] + (this.warn[i] - this.accent[i]) * warmth;
         const c = v + (ICE[i] - v) * (fx ? 0.45 * this.coldS : 0);
-        return Math.round(c + (this.alertc[i] - c) * alarm);
+        return Math.round(c + (this.moodColS[i] - c) * tint);
       };
       const col = `${mixc(0)},${mixc(1)},${mixc(2)}`;
       const S = Math.min(w, h);
-      const R = S * 0.25 * p.scale;
-      const cx = w / 2 + R * 0.2 * shake;
-      const cy = h / 2;
+      const R = S * 0.25 * p.scale * (1 + 0.075 * m * beat);
+      const cx = w / 2 + R * (0.2 * shake + jx);
+      const cy = h / 2 + R * jy;
       const px = S / 520;
       const Rr = R * ringsScale;
-      const AL = (a, m) => clamp(a * m, 0, 1);
-      this.geo = { cx: w / 2, cy, R };
+      const AL = (a, k) => clamp(a * k, 0, 1);
+      this.geo = { cx: w / 2, cy: h / 2, R };
 
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalCompositeOperation = 'source-over';
@@ -840,25 +930,63 @@ registerProcessor('hud-rec',HudRec);`;
 
         // otáčavé oblúky
         const a1 = t * 0.12 + this.ang * 0.25;
+        const brk = kind.includes('C') ? m : 0;
         for (let i = 0; i < 3; i++) {
-          const a = a1 + (i * Math.PI * 2) / 3;
+          // pri rozpade sa oblúky rozchádzajú: každý inou rýchlosťou a v inej vzdialenosti
+          const a = a1 * (1 + brk * (i - 1) * 2.4) + (i * Math.PI * 2) / 3 + ringJit * (i - 1);
+          const ra = Rr * 1.68 * (1 + brk * 0.07 * Math.sin(t * 2.6 + i * 2.1));
           g.globalAlpha = AL(0.7, ringsAlpha);
           g.lineWidth = 1.3 * px;
           g.beginPath();
-          g.arc(cx, cy, Rr * 1.68, a, a + 1.25);
+          g.arc(cx, cy, ra, a, a + 1.25);
           g.stroke();
           g.lineWidth = 4 * px;
           g.beginPath();
-          g.arc(cx, cy, Rr * 1.68, a + 1.33, a + 1.5);
+          g.arc(cx, cy, ra, a + 1.33, a + 1.5);
           g.stroke();
         }
         g.globalAlpha = AL(0.4, ringsAlpha);
         g.lineWidth = 2.4 * px;
         g.setLineDash([2 * px, 9 * px]);
         g.beginPath();
-        g.arc(cx, cy, Rr * 1.52, -a1 * 1.6, -a1 * 1.6 + Math.PI * 2);
+        g.arc(cx, cy, Rr * 1.52, -a1 * 1.6 + ringJit * 2, -a1 * 1.6 + ringJit * 2 + Math.PI * 2);
         g.stroke();
         g.setLineDash([]);
+      }
+
+      if (m && ringsAlpha > 0.3) {
+        if (ping >= 0) {
+          // kruhy šíriace sa od entity
+          const n = sweep != null ? 2 : 1;
+          for (let i = 0; i < n; i++) {
+            const f = (ping + i / n) % 1;
+            g.globalAlpha = (1 - f) * (1 - f) * 0.55 * (sweep != null ? dv : m) * ringsAlpha;
+            g.lineWidth = (1 + 2.2 * (1 - f)) * px;
+            g.beginPath();
+            g.arc(cx, cy, R * (1.02 + f * (sweep != null ? 1.25 : 1)), 0, Math.PI * 2);
+            g.stroke();
+          }
+        }
+        if (sweep != null) {
+          // lúč majáka so stopou
+          const span = 0.95;
+          const steps = 16;
+          for (let i = 0; i < steps; i++) {
+            const a0 = sweep - (i / steps) * span;
+            g.globalAlpha = 0.15 * dv * (1 - i / steps) * ringsAlpha;
+            g.beginPath();
+            g.moveTo(cx, cy);
+            g.arc(cx, cy, Rr * 1.5, a0 - span / steps, a0);
+            g.closePath();
+            g.fill();
+          }
+          g.globalAlpha = 0.7 * dv * ringsAlpha;
+          g.lineWidth = 1.6 * px;
+          g.beginPath();
+          g.moveTo(cx, cy);
+          g.lineTo(cx + Math.cos(sweep) * Rr * 1.52, cy + Math.sin(sweep) * Rr * 1.52);
+          g.stroke();
+        }
       }
 
       if (ringsAlpha > 0.5) this._weather(g, cx, cy, R, px, dt, t, col);
@@ -929,7 +1057,7 @@ registerProcessor('hud-rec',HudRec);`;
       const tilt = 0.38;
       const st = Math.sin(tilt);
       const ct = Math.cos(tilt);
-      const disp = p.disp + voice * 0.2 + (fx ? this.heatS * 0.05 : 0);
+      const disp = p.disp + voice * 0.2 + (fx ? this.heatS * 0.05 : 0) + dispAdd;
       const bright = p.bright * brightMul;
       const pts = this.pts;
       const rnd = this.rnd;
@@ -947,17 +1075,37 @@ registerProcessor('hud-rec',HudRec);`;
           y0 = y;
         }
         const nz = Math.sin(3.1 * x0 + t * 0.9) * Math.sin(2.3 * y0 + t * 1.3) * Math.sin(2.7 * z0 - t * 0.7);
-        const rr = R * (1 + disp * nz + p.band * 0.07 * Math.sin(9 * y0 - t * 7));
+        let rr = R * (1 + disp * nz + p.band * 0.07 * Math.sin(9 * y0 - t * 7));
         const x1 = x0 * ca + z0 * sa;
         const z1 = -x0 * sa + z0 * ca;
         const y2 = y0 * ct - z1 * st;
         const z2 = y0 * st + z1 * ct;
         const persp = 1 + z2 * 0.22;
         const depth = (z2 + 1) / 2;
+        let lift = 0;
+        if (flareU) {
+          // výbežok v smere flareU a jednotlivé body, ktoré vyskakujú z povrchu
+          const fd = Math.acos(clamp(x1 * flareU[0] + y2 * flareU[1] + z2 * flareU[2], -1, 1));
+          lift = flareK * Math.exp(-Math.pow(fd / 0.42, 2));
+          rr *= 1 + lift * (0.3 + 0.55 * rnd[i]);
+          if (rnd[i] < 0.07) rr *= 1 + 0.3 * m * Math.pow(Math.max(0, Math.sin(t * (2.5 + 40 * rnd[i]) + i)), 6);
+        }
         let sx = cx + x1 * rr * persp;
         let sy = cy + y2 * rr * persp;
         let size = (0.9 + depth * 1.5) * px;
-        let a = (0.16 + 0.84 * depth * depth) * bright;
+        let a = (0.16 + 0.84 * depth * depth) * bright + lift * 0.6;
+        if (jx || jy) {
+          const jit = m * R * 0.03 * rnd[i];
+          sx += Math.sin(t * 50 + i * 12.9898) * jit;
+          sy += Math.cos(t * 47 + i * 78.233) * jit;
+        }
+        if (sweep != null) {
+          // body, cez ktoré práve prešiel lúč, sa rozsvietia a pomaly hasnú
+          const lag = (((sweep - Math.atan2(y2, x1)) % 6.2832) + 6.2832) % 6.2832;
+          const lit = Math.exp(-lag / 0.7) * dv;
+          a += 0.9 * lit;
+          size *= 1 + 0.9 * lit;
+        }
         if (wave) {
           // vlna od miesta dotyku
           const d = Math.acos(clamp(x1 * wave.u[0] + y2 * wave.u[1] + z2 * wave.u[2], -1, 1));
@@ -993,7 +1141,7 @@ registerProcessor('hud-rec',HudRec);`;
 
       // jadro
       if (coreAlpha > 0.004) {
-        const core = R * (0.42 + voice * 0.22);
+        const core = R * (0.42 + voice * 0.22 + 0.12 * m * beat);
         grad = g.createRadialGradient(cx, cy, 0, cx, cy, core);
         grad.addColorStop(0, `rgba(255,255,255,${clamp(0.5 * p.bright * coreAlpha * coreBoost, 0, 1)})`);
         grad.addColorStop(0.3, `rgba(${col},${clamp(0.42 * p.bright * coreAlpha * coreBoost, 0, 1)})`);
@@ -1055,6 +1203,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._hass = hass;
       if (!this._config) return;
       if (!this._built) this._build();
+      else if (hass.entities !== this._entsSeen) this._syncLabels();
       this._update(false);
       if (this._camLive && this._camLive.setHass) this._camLive.setHass(hass);
     }
@@ -1076,6 +1225,7 @@ registerProcessor('hud-rec',HudRec);`;
       if (this._infoEl) this._ro.observe(this._infoEl);
       this._timer = setInterval(() => this._onTick(), 1000);
       this._syncColors();
+      this._refreshStatus();
       this._resize();
       this._loop();
     }
@@ -1103,7 +1253,11 @@ registerProcessor('hud-rec',HudRec);`;
       const pick = (name, cfg, def) => (cs && Orb.rgb(cs.getPropertyValue(name))) || Orb.rgb(cfg) || def;
       orb.accent = pick('--hud-accent', c.accent, [54, 227, 255]);
       orb.warn = pick('--hud-warn', c.warn, [255, 181, 71]);
-      orb.alertc = pick('--hud-alert', c.alert, [255, 77, 94]);
+      this._lvCol = {
+        notice: pick('--hud-l2', c.notice, [255, 210, 74]),
+        serious: pick('--hud-l3', c.serious, [255, 138, 58]),
+        alert: pick('--hud-alert', c.alert, [255, 77, 94]),
+      };
     }
 
     get _lang() {
@@ -1133,6 +1287,16 @@ registerProcessor('hud-rec',HudRec);`;
           }
         }
       }
+      // sledované entity stavovej hlášky (z nastavenia aj zo štítkov)
+      let changed = force;
+      for (const a of this._alerts || []) {
+        const st = states[a.entity];
+        if (this._alertSeen.get(a.entity) !== st) {
+          this._alertSeen.set(a.entity, st);
+          changed = true;
+        }
+      }
+      if (changed) this._refreshStatus();
     }
 
     _resize() {
@@ -1353,7 +1517,7 @@ registerProcessor('hud-rec',HudRec);`;
 
       if (c.height) this.style.setProperty('--hud-height', c.height);
       else this.style.removeProperty('--hud-height');
-      for (const [k, v] of [['accent', '--hud-accent'], ['warn', '--hud-warn'], ['alert', '--hud-alert'], ['background', '--hud-bg'], ['text', '--hud-text']]) {
+      for (const [k, v] of [['accent', '--hud-accent'], ['warn', '--hud-warn'], ['notice', '--hud-l2'], ['serious', '--hud-l3'], ['alert', '--hud-alert'], ['background', '--hud-bg'], ['text', '--hud-text']]) {
         if (c[k]) this.style.setProperty(v, c[k]);
         else this.style.removeProperty(v);
       }
@@ -1373,9 +1537,12 @@ registerProcessor('hud-rec',HudRec);`;
       status.append(el('span', 'dot'), this._statusTxt);
       top.append(status);
       this._statusEl = status;
-      this._alerts = (c.alerts || []).map(asEnt).filter((a) => a.entity);
+      this._entsSeen = this._hass.entities;
+      this._labelLv = this._scanLabels();
+      this._alertSeen = new Map();
       this._alertTop = null;
-      for (const a of this._alerts) this._bind(a.entity, () => this._refreshStatus());
+      this._buildAlertList();
+      this._minute.push(() => this._refreshStatus());
       status.addEventListener('click', (e) => {
         e.stopPropagation();
         this._openPanel();
@@ -1558,29 +1725,91 @@ registerProcessor('hud-rec',HudRec);`;
     /* ---------- stavová hláška ---------- */
     /* Každá sledovaná entita má úroveň: info (len oznam), warn (upozornenie), alert (poplach).
        Hláška hore ukáže, čo je práve aktívne, a zafarbí sa podľa najvyššej úrovne. */
+    /* entity, ktorým štítok v Home Assistantovi určuje stupeň (pri viacerých štítkoch platí najvyšší) */
+    _scanLabels() {
+      const c = this._config;
+      const out = new Map();
+      if (c.status_labels === false) return out;
+      const byLabel = {};
+      const map = Object.assign({}, LEVEL_LABELS, c.status_labels || {});
+      for (const lv in map) if (LEVELS[lv] && map[lv]) byLabel[map[lv]] = lv;
+      const ents = (this._hass && this._hass.entities) || {};
+      for (const id in ents) {
+        const ls = ents[id] && ents[id].labels;
+        if (!ls || !ls.length) continue;
+        let best = null;
+        for (const l of ls) {
+          const lv = byLabel[l];
+          if (lv && (!best || LEVELS[lv] > LEVELS[best])) best = lv;
+        }
+        if (best) out.set(id, best);
+      }
+      return out;
+    }
+
+    /* zoznam sledovaných entít: najprv tie z nastavenia, potom ostatné so štítkom */
+    _buildAlertList() {
+      const list = (this._config.alerts || []).map(asEnt).filter((a) => a.entity);
+      const seen = new Set(list.map((a) => a.entity));
+      for (const id of this._labelLv.keys()) if (!seen.has(id)) list.push({ entity: id });
+      this._alerts = list;
+    }
+
+    /* štítky sa zmenili za behu (napríklad ich správca priradil ďalšej entite) */
+    _syncLabels() {
+      this._entsSeen = this._hass.entities;
+      const next = this._scanLabels();
+      const sig = (m) => Array.from(m).map((x) => x.join('=')).sort().join(',');
+      if (sig(next) === sig(this._labelLv || new Map())) return;
+      this._labelLv = next;
+      this._buildAlertList();
+      this._refreshStatus();
+    }
+
+    _dur(min) {
+      if (min < 60) return `${Math.floor(min)} min`;
+      if (min < 1440) return `${Math.floor(min / 60)} h`;
+      return `${Math.floor(min / 1440)} d`;
+    }
+
+    /* Každá sledovaná entita má stupeň: info (oznam), notice (upozornenie), serious (výstraha), alert (poplach).
+       Stupeň určí štítok, inak nastavenie, inak typ entity. Upozornenie, ktoré trvá, prejde po čase na výstrahu. */
     _alertRows() {
       const t = this._t;
+      const c = this._config;
+      const escMin = c.escalate_minutes != null ? Number(c.escalate_minutes) : 30;
       const rows = [];
       for (const a of this._alerts || []) {
         const st = this._hass.states[a.entity];
         const dom = String(a.entity).split('.')[0];
         const dc = st && st.attributes.device_class;
-        const level = LEVELS[a.level] ? a.level : dom === 'alarm_control_panel' || dom === 'siren' || SAFETY.has(dc) ? 'alert' : CALM.has(dom) ? 'info' : 'warn';
+        const level = this._labelLv.get(a.entity) || LEVEL_ALIAS[String(a.level || '').toLowerCase()]
+          || (dom === 'alarm_control_panel' || dom === 'siren' || SAFETY.has(dc) ? 'alert' : CALM.has(dom) ? 'info' : 'notice');
         const label = a.label || (st && st.attributes.friendly_name) || a.name || a.entity;
         const row = { level, label, active: false, text: a.name || label, since: st && st.last_changed, state: '' };
         if (!st) row.state = t.missing;
         else if (unavailable(st)) {
-          // výpadok senzora: pri poplachových sa hlási, inde len na požiadanie
-          const mode = a.unavailable || (level === 'alert' ? 'warn' : 'ignore');
+          // výpadok senzora: pri výstrahe a poplachu sa hlási ako upozornenie, inde len na požiadanie
+          const mode = String(a.unavailable || (LEVELS[level] >= 3 ? 'notice' : 'ignore')).toLowerCase();
           row.state = t.noSignal;
           if (mode !== 'ignore') {
             row.active = true;
-            row.level = LEVELS[mode] ? mode : 'warn';
+            row.level = LEVEL_ALIAS[mode] || 'notice';
             row.text = `${label} ${t.noSignal}`;
           }
         } else {
           row.active = a.when != null ? [].concat(a.when).map(String).includes(st.state) : isActive(st);
           row.state = this._stateText(st);
+          if (row.active && !a.name) row.text = `${label}: ${String(row.state).toLowerCase()}`;
+          if (row.active && row.level === 'notice') {
+            // stupňovanie po čase
+            const after = a.after != null ? Number(a.after) : escMin;
+            const min = (Date.now() - new Date(st.last_changed).getTime()) / 60000;
+            if (after > 0 && min >= after) {
+              row.level = 'serious';
+              row.dur = this._dur(min);
+            }
+          }
         }
         rows.push(row);
       }
@@ -1588,22 +1817,30 @@ registerProcessor('hud-rec',HudRec);`;
     }
 
     _refreshStatus() {
-      if (!this._statusEl || !this._hass) return;
+      if (!this._statusEl || !this._hass || !this._alerts) return;
       const t = this._t;
+      const c = this._config;
       const act = this._alertRows().filter((r) => r.active).sort((x, y) => LEVELS[y.level] - LEVELS[x.level]);
       const level = act.length ? act[0].level : 'ok';
       const text = act.length
-        ? `${act.length > 1 ? `${t.count(act.length)}  ·  ` : ''}${act.map((r) => r.text).join('  ·  ')}`
-        : this._config.ok_text || t.ok;
+        ? `${act.length > 1 ? `${t.count(act.length)}  ·  ` : ''}${act.map((r) => (r.dur ? `${r.text} ${r.dur}` : r.text)).join('  ·  ')}`
+        : c.ok_text || t.ok;
       this._statusEl.className = `status l-${level}`;
       this._statusEl.setAttribute('aria-label', `${t.statusTitle}: ${text}`);
       this._statusTxt.textContent = text;
       this._hud.classList.toggle('l-alert', level === 'alert');
       const rank = LEVELS[level] || 0;
-      if (this._orb) {
-        this._orb.alarm = level === 'alert' ? 1 : 0;
-        // pribudlo upozornenie alebo poplach: entita sa krátko rozvlní
-        if (this._alertTop != null && rank > this._alertTop && rank >= 2) this._orb.touch([0, 0, 1]);
+      const orb = this._orb;
+      if (orb) {
+        // nepokoj entity podľa najvyššieho stupňa
+        const un = UNREST[level];
+        const quiet = c.unrest === false || c.animations === false;
+        orb.mood = un && !quiet ? un[0] : 0;
+        orb.tint = un ? un[1] : 0;
+        if (un) orb.moodKind = un[2];
+        if (un && this._lvCol && this._lvCol[level]) orb.moodCol = this._lvCol[level];
+        // pribudlo upozornenie, výstraha alebo poplach: entita sa krátko rozvlní
+        if (this._alertTop != null && rank > this._alertTop && rank >= 2) orb.touch([0, 0, 1]);
       }
       this._alertTop = rank;
       if (this._panel && !this._panel.hidden) this._renderPanel();

@@ -10,6 +10,19 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 - Entita reaguje na počasie, teplotu, dotyk, prijatý povel a poplach.
 - Rozloženie sa prispôsobí telefónu, tabletu aj monitoru.
 
+## Stavová hláška
+
+Čo hláška sleduje a aké je to naliehavé, určujú štítky v Home Assistantovi. Entite stačí priradiť štítok, nastavenie karty sa nemení.
+
+| Štítok | Stupeň | Ako to vyzerá |
+|---|---|---|
+| `hud_oznam` | Oznam | Farba ostáva, po entite pomaly obieha lúč |
+| `hud_upozornenie` | Upozornenie | Žltá, lúč obieha rýchlejšie |
+| `hud_vystraha` | Výstraha | Oranžová, maják s rozpadom |
+| `hud_poplach` | Poplach | Červená, maják s rozpadom naplno, okraje obrazovky pulzujú |
+
+Hlási sa stav zapnuté, otvorené, odomknuté alebo spustené. Upozornenie, ktoré trvá 30 minút, prejde na výstrahu (`escalate_minutes`). Výpadok senzora so stupňom výstraha alebo poplach sa hlási ako upozornenie. Vlastný text hlášky, iný stav alebo iný čas sa dajú doplniť v nastavení `alerts`.
+
 ## Inštalácia cez Marketplace
 
 1. Nastavenia → Marketplace → **Add from link** (Pridať z odkazu).
