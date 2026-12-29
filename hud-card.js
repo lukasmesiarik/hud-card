@@ -87,7 +87,8 @@
  *     - entity: camera.x
  *       name: Kamera 1
  *       aliases: [parkovisk]        # začiatky slov, podľa ktorých ju nájde hlas ("ukáž parkovisko")
- *       trigger: binary_sensor.y    # keď sa zapne, kamera vyskočí sama (môže byť aj zoznam)
+ *       trigger: binary_sensor.y    # keď sa zapne, kamera vyskočí sama (môže byť aj zoznam); okno ostane aj po
+ *                                   # vypnutí spúšťača, ďalšie zapnutie počas zobrazenia len predĺži čas
  *       title: Vozidlo na parkovisku
  *
  * HLASOVÉ POVELY, KTORÉ VYBAVÍ KARTA SAMA (ostatné idú do Assistu)
@@ -113,7 +114,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.12.0';
+  const VERSION = '2.12.1';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -293,6 +294,10 @@
     serious: 'serious', vystraha: 'serious', 'výstraha': 'serious', alert: 'alert', poplach: 'alert', alarm: 'alert',
   };
   // štítky Home Assistanta, ktorými sa entite určuje stupeň
+  // Čo spúšťač kamery videl naposledy, po celý život stránky. Home Assistant po prerušenom spojení (tablet zaspal,
+  // reštart) stavia karty nanovo; nová karta tak nadviaže tam, kde stará skončila, a okno neotvorí dvakrát.
+  const HUD_TRIG = new Map();
+
   const LEVEL_LABELS = { info: 'hud_oznam', notice: 'hud_upozornenie', serious: 'hud_vystraha', alert: 'hud_poplach' };
   // nepokoj entity podľa stupňa: sila pohybu, sila zafarbenia, spôsob (D maják, C rozpad)
   const UNREST = { info: [0.18, 0, 'D'], notice: [0.38, 0.97, 'D'], serious: [0.68, 0.99, 'CD'], alert: [1, 1, 'CD'] };
@@ -2678,11 +2683,16 @@ registerProcessor('hud-rec',HudRec);`;
       for (const cam of this._cams) {
         const triggers = [].concat(cam.trigger || []).filter(Boolean);
         for (const id of triggers) {
-          let prev;
+          const key = `${cam.entity}|${id}`;
           this._bind(id, (st) => {
-            const on = !!st && st.state === 'on';
-            if (on && prev === false) this._openCam(cam, cam.title);
-            prev = on;
+            if (!st) return;
+            const on = st.state === 'on';
+            const prev = HUD_TRIG.get(key);
+            HUD_TRIG.set(key, on);
+            // okno sa otvorí pri zapnutí spúšťača, aj keď ho karta uvidí zapnutý hneď prvýkrát (tablet sa práve prebudil)
+            if (!on || prev === true) return;
+            if (this._camOpen && this._camCur === cam.entity) this._camExtend(cam, cam.title);
+            else this._openCam(cam, cam.title);
           });
         }
       }
@@ -3200,6 +3210,7 @@ registerProcessor('hud-rec',HudRec);`;
       head.append(el('span', 't', title), el('span', 'n', label || ''));
       frame.append(head);
       this._camOpen = true;
+      this._camCur = null;
 
       const instant = this._config.animations === false || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
       layer.classList.toggle('instant', !!instant);
@@ -3229,9 +3240,34 @@ registerProcessor('hud-rec',HudRec);`;
       return { frame, bar, token };
     }
 
+    /* tá istá kamera je už otvorená a spúšťač sa ozval znova: obraz beží ďalej, len sa nanovo odpočíta čas */
+    _camExtend(cam, title) {
+      const token = this._camToken;
+      const head = this._camLayer && this._camLayer.querySelector('.camhead');
+      if (head && title) {
+        // kamera otvorená hlasom dostane nadpis udalosti
+        head.querySelector('.t').textContent = title;
+        head.querySelector('.n').textContent = cam.name || `${this._t.cam} ${cam.number}`;
+      }
+      const secs = Math.max(5, Number(this._config.camera_seconds) || 30);
+      clearTimeout(this._camTimer);
+      const fill = this._camLayer && this._camLayer.querySelector('.cambar i');
+      if (fill) {
+        fill.style.transition = 'none';
+        fill.style.transform = 'scaleX(1)';
+        void fill.offsetWidth;
+        requestAnimationFrame(() => {
+          fill.style.transition = `transform ${secs}s linear`;
+          fill.style.transform = 'scaleX(0)';
+        });
+      }
+      this._camTimer = setTimeout(() => this._camToken === token && this._closeCam(), secs * 1000);
+    }
+
     async _openCam(cam, title) {
       const name = cam.name || `${this._t.cam} ${cam.number}`;
       const { frame, bar, token } = this._camShell(title || name, title ? name : '');
+      this._camCur = cam.entity;
       const body = el('div', 'cambody');
       frame.append(body, bar);
       let live = null;
@@ -3299,6 +3335,7 @@ registerProcessor('hud-rec',HudRec);`;
       clearTimeout(this._camHide);
       this._camToken = null;
       this._camOpen = false;
+      this._camCur = null;
       const layer = this._camLayer;
       const finish = () => {
         this._camLive = null;

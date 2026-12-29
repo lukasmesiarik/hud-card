@@ -109,6 +109,8 @@ cameras:
   - entity: camera.vchod
     name: Kamera 1
     aliases: [vchod, dver]
+    trigger: binary_sensor.zvoncek     # keď sa zapne, kamera vyskočí sama
+    title: Návšteva pri dverách
 
 chips:
   - entity: sensor.teplota_obyvacka
@@ -116,6 +118,8 @@ chips:
 ```
 
 Viac hodnôt spojených znakom `+` sa vo vete spriemeruje: `|avg0` zaokrúhli na celé číslo, `|avg` na jedno desatinné miesto. Nedostupné hodnoty sa vynechajú. `countdowns.title` je nadpis nad odpočtami v rovnakom štýle ako riadok s dňom.
+
+Kamera so spúšťačom (`trigger`) vyskočí, keď sa spúšťač zapne, a zavrie sa po `camera_seconds` alebo ťuknutím; vypnutie spúšťača ju nezavrie. Otvorí sa aj vtedy, keď karta uvidí spúšťač zapnutý hneď prvýkrát (tablet sa práve prebudil), a po obnovení spojenia sa neotvorí druhýkrát. Ďalšie zapnutie počas zobrazenia tej istej kamery obraz nepreruší, len nanovo odpočíta čas.
 
 Všetky nastavenia sú popísané v hlavičke súboru `hud-card.js`.
 
