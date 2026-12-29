@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.17.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.18.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -101,7 +101,8 @@
  *   weather_icons: { cloudy: ☁️ }   # vlastné emoji pre stavy počasia
  *   camera_seconds: 30              # po koľkých sekundách sa kamera sama zavrie
  *   cameras:                        # poradie = číslo kamery ("ukáž kameru 3")
- *     - entity: camera.x
+ *     - entity: camera.x              # otáčanie (PTZ) si karta nájde sama na zariadení kamery; ptz: false ho vypne,
+ *                                     # ptz: { preset: select.x, left: button.x, right:, up:, down:, stop: } ho zadá ručne
  *       name: Kamera 1
  *       aliases: [parkovisk]        # začiatky slov, podľa ktorých ju nájde hlas ("ukáž parkovisko")
  *       trigger: binary_sensor.y    # keď sa zapne, kamera vyskočí sama (môže byť aj zoznam); okno ostane aj po
@@ -132,11 +133,15 @@
  *
  * HLASOVÉ POVELY, KTORÉ VYBAVÍ KARTA SAMA (ostatné idú do Assistu)
  *   "ukáž kameru 3" / "kamera päť" / "ukáž parkovisko"   → živý obraz kamery
- *   "ukáž kamery"                                         → náhľad všetkých, ťuknutím vyberieš
+ *   "ukáž kamery"                                         → všetky kamery naživo v mriežke, ťuknutím vyberieš
+ *   "ukáž terasu" / "kamera na bazén" / "otoč kameru na dvor" → kamera s otáčaním sa natočí na uloženú predvoľbu
  *   "stav domu" / "čo sa deje" / "upozornenia"            → prehľad stavovej hlášky
  *   "aká je predpoveď" / "ako bude zajtra" / "bude v sobotu pršať" / "ako bude večer" / "predpoveď na týždeň"
  *                                                         → predpoveď z entity weather (text aj hlasom)
- *   Obraz kamery zavrieš ťuknutím, inak sa zavrie sám po camera_seconds.
+ *   Obraz kamery zavrieš ťuknutím alebo krížikom, inak sa zavrie sám po camera_seconds.
+ *   Živý obraz ide cez prehrávač Home Assistanta (WebRTC, záložne HLS); v hlavičke okna je napísané, čím práve ide.
+ *   V mriežke sa kamery pripájajú postupne; kde živý obraz do 10 s nenabehne, ukáže sa fotka a obnovuje sa.
+ *   Kamera s otáčaním má pod obrazom uložené predvoľby a šípky (držanie = pohyb, pustenie = stop).
  *
  * REAKCIE ENTITY
  *   dotyk            → od miesta dotyku prebehne po guli vlna
@@ -154,7 +159,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.17.0';
+  const VERSION = '2.18.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -385,7 +390,8 @@
       today: 'dnes', tomorrow: 'zajtra', inDays: (n) => `za ${n} ${n >= 2 && n <= 4 ? 'dni' : 'dní'}`,
       menuShown: 'Menu a horná lišta sú zobrazené.', menuHidden: 'Menu a horná lišta sú skryté.',
       menuShow: 'Zobraziť menu a lištu HA', menuHide: 'Skryť menu a lištu HA',
-      allCams: 'Všetky kamery', camClosed: 'Kamera zatvorená.', noCam: (n) => `Kameru ${n} tu nemám.`, cam: 'Kamera',
+      allCams: 'Všetky kamery', camClose: 'Zavrieť okno',
+      ptz: { left: 'Otočiť vľavo', right: 'Otočiť vpravo', up: 'Otočiť hore', down: 'Otočiť dole', zoom_in: 'Priblížiť', zoom_out: 'Oddialiť' }, camClosed: 'Kamera zatvorená.', noCam: (n) => `Kameru ${n} tu nemám.`, cam: 'Kamera',
       statusTitle: 'Stav domu', allOk: 'bez hlásení', count: (n) => (n === 1 ? '1 hlásenie' : `${n} ${n >= 2 && n <= 4 ? 'hlásenia' : 'hlásení'}`),
       noSignal: 'neodpovedá', missing: 'entita neexistuje', closeHint: 'Ťukni pre zatvorenie', justNow: 'práve teraz', since: 'od',
       noWatch: 'Karta zatiaľ nič nesleduje. Zariadenia doplníš v nastavení „alerts“.',
@@ -413,7 +419,8 @@
       today: 'today', tomorrow: 'tomorrow', inDays: (n) => `in ${n} days`,
       menuShown: 'The menu and header are shown.', menuHidden: 'The menu and header are hidden.',
       menuShow: 'Show the HA menu and header', menuHide: 'Hide the HA menu and header',
-      allCams: 'All cameras', camClosed: 'Camera closed.', noCam: (n) => `There is no camera ${n}.`, cam: 'Camera',
+      allCams: 'All cameras', camClose: 'Close window',
+      ptz: { left: 'Pan left', right: 'Pan right', up: 'Tilt up', down: 'Tilt down', zoom_in: 'Zoom in', zoom_out: 'Zoom out' }, camClosed: 'Camera closed.', noCam: (n) => `There is no camera ${n}.`, cam: 'Camera',
       statusTitle: 'Home status', allOk: 'nothing to report', count: (n) => (n === 1 ? '1 notice' : `${n} notices`),
       noSignal: 'not responding', missing: 'entity not found', closeHint: 'Tap to close', justNow: 'just now', since: 'since',
       noWatch: 'Nothing is being watched yet. Add devices under "alerts".',
@@ -575,6 +582,24 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .cambody img{object-fit:contain}
 .cambar{height:${U(3)};background:${MIX('--hud-accent', 18)}}
 .cambar i{display:block;height:100%;width:100%;background:var(--hud-accent);transform-origin:left}
+.camhead{position:relative;padding-right:${U(54)}}
+.camhead .k{font-size:${U(10)};letter-spacing:.22em;text-transform:uppercase;color:${MIX('--hud-text', 46)};white-space:nowrap}
+.camx{all:unset;cursor:pointer;position:absolute;right:0;top:0;bottom:0;width:${U(48)};display:grid;place-items:center;color:var(--hud-accent)}
+.camx svg{width:${U(17)};height:${U(17)}}
+.camx:focus-visible,.camptz button:focus-visible{outline:2px solid var(--hud-text);outline-offset:-2px}
+.camframe.hasptz{width:min(86%,${U(1040)},calc((94cqh - ${U(102)}) * 16 / 9))}
+.camptz{display:flex;align-items:center;gap:${U(10)};padding:${U(8)} ${U(10)};cursor:default}
+.camptz .ps{display:flex;gap:${U(6)};flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.camptz .ps::-webkit-scrollbar{display:none}
+.camptz .ar{display:flex;gap:${U(6)};flex:none}
+.camptz button{all:unset;cursor:pointer;box-sizing:border-box;flex:none;min-height:${U(40)};padding:0 ${U(14)};display:grid;place-items:center;border:1px solid ${MIX('--hud-accent', 42)};
+  font-family:var(--f-label);font-size:${U(13)};letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.camptz button.on,.camptz button:active{background:${MIX('--hud-accent', 22)};border-color:var(--hud-accent)}
+.camptz .ar button{width:${U(40)};padding:0}
+.camptz svg{width:${U(15)};height:${U(15)}}
+.camtile .live{position:absolute;inset:0;pointer-events:none}
+.camtile .live>*{display:block;width:100%;height:100%}
+.camtile.wait::after{content:'';position:absolute;right:${U(8)};top:${U(8)};width:${U(7)};height:${U(7)};border-radius:50%;background:var(--hud-accent);animation:blink 1.2s steps(2) infinite}
 .camgrid{display:grid;gap:${U(6)};padding:0 ${U(6)} ${U(6)};grid-template-columns:repeat(3,minmax(0,1fr))}
 .camtile{all:unset;cursor:pointer;position:relative;aspect-ratio:16/9;background:#000;overflow:hidden;border:1px solid ${MIX('--hud-accent', 35)}}
 .camtile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -668,6 +693,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .stack .ctitle{margin-top:${U(22)};font-size:${U(13.5)};letter-spacing:.16em}
 .stack .ctitle+.chips.count{margin-top:${U(8)}}
 .stack .camframe{width:min(96%,calc((94cqh - ${U(46)}) * 16 / 9))}
+.stack .camframe.hasptz{width:min(96%,calc((94cqh - ${U(198)}) * 16 / 9))}
+.stack .camptz{flex-wrap:wrap}
+.stack .camptz .ps{flex-basis:100%;flex-wrap:wrap;overflow:visible}
 .stack .camgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .stack .pbox{margin:calc(var(--it) + ${U(46)}) auto 0;width:min(94%,calc(100% - var(--il) - var(--ir)))}
 /* okno také malé, že by písmo nebolo čitateľné: stránka sa posúva */
@@ -2414,6 +2442,42 @@ registerProcessor('hud-rec',HudRec);`;
     const first = 2 * Math.asin(Math.min(0.9, (rd + 20 * u + rb) / (2 * Ro)));
     return { rd, rb, rf: rd + 12 * u, g: rd + 14 * u, hw: 78 * u, hh: 28 * u, row: 24 * u, col: [first, first + 2 * Math.asin(Math.min(0.9, (52 * u) / (2 * Ro)))] };
   };
+
+  /* ---------- kamery: čím obraz práve ide a ovládanie otáčania ---------- */
+  // prejde aj tieňové stromy vložených prvkov Home Assistanta
+  const deepAll = (root, sel, out = []) => {
+    if (!root) return out;
+    const scope = root.shadowRoot || root;
+    for (const n of scope.querySelectorAll('*')) {
+      if (n.matches(sel)) out.push(n);
+      if (n.shadowRoot) deepAll(n, sel, out);
+    }
+    return out;
+  };
+  /* Spôsob prenosu živého obrazu: 'WebRTC', 'HLS', 'MJPEG', alebo '' kým obraz nebeží. */
+  const camKind = (node) => {
+    if (!node) return '';
+    const shown = (n) => n.getClientRects().length > 0;
+    for (const v of deepAll(node, 'video')) {
+      if (!shown(v) || v.readyState < 2 || !v.videoWidth) continue;
+      const root = v.getRootNode();
+      const tag = root && root.host ? root.host.localName : '';
+      return /web-?rtc/.test(tag) ? 'WebRTC' : /hls/.test(tag) ? 'HLS' : 'video';
+    }
+    const imgs = node.localName === 'img' ? [node] : deepAll(node, 'img');
+    for (const i of imgs) if (shown(i) && i.naturalWidth > 0 && /camera_proxy_stream/.test(i.currentSrc || i.src || '')) return 'MJPEG';
+    return '';
+  };
+  const CAM_X = satIcon('<path d="M-7-7 7 7M7-7-7 7"/>', SAT_LINE);
+  const PTZ_ICON = {
+    left: satIcon('<path d="M4-8-4 0l8 8"/>', SAT_LINE),
+    right: satIcon('<path d="M-4-8 4 0l-8 8"/>', SAT_LINE),
+    up: satIcon('<path d="M-8 4 0-4l8 8"/>', SAT_LINE),
+    down: satIcon('<path d="M-8-4 0 4l8-8"/>', SAT_LINE),
+    zoom_in: satIcon('<path d="M-8 0h16M0-8v16"/>', SAT_LINE),
+    zoom_out: satIcon('<path d="M-8 0h16"/>', SAT_LINE),
+  };
+  const PTZ_KEYS = /^ptz_(preset|left|right|up|down|stop|zoom_in|zoom_out)$/;
 
   /* ---------- karta ---------- */
   class HudCard extends HTMLElement {
@@ -4613,6 +4677,8 @@ registerProcessor('hud-rec',HudRec);`;
           }
         }
       }
+      const preset = this._camPresetByVoice(words, aboutCam, show);
+      if (preset) return preset;
       if (!aboutCam) return null;
       let num = null;
       const digit = /\b(\d{1,2})\b/.exec(n);
@@ -4654,6 +4720,7 @@ registerProcessor('hud-rec',HudRec);`;
       clearTimeout(this._camTimer);
       clearTimeout(this._gridTimer);
       clearTimeout(this._camHide);
+      this._camQuiet();
       const token = (this._camToken = {});
       this._camLive = null;
       let frame = layer.querySelector('.camframe');
@@ -4662,8 +4729,18 @@ registerProcessor('hud-rec',HudRec);`;
         frame = el('div', 'camframe');
         layer.append(el('div', 'camdim'), frame);
       } else frame.textContent = '';
+      frame.classList.remove('hasptz');
       const head = el('div', 'camhead');
-      head.append(el('span', 't', title), el('span', 'n', label || ''));
+      // tlačidlo na zavretie: pre toho, kto okno nezavrie hlasom
+      const x = el('button', 'camx');
+      x.type = 'button';
+      x.setAttribute('aria-label', this._t.camClose);
+      x.innerHTML = CAM_X;
+      x.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._closeCam();
+      });
+      head.append(el('span', 't', title), el('span', 'k', ''), el('span', 'n', label || ''), x);
       frame.append(head);
       this._camOpen = true;
       this._camCur = null;
@@ -4720,75 +4797,261 @@ registerProcessor('hud-rec',HudRec);`;
       this._camTimer = setTimeout(() => this._camToken === token && this._closeCam(), secs * 1000);
     }
 
-    async _openCam(cam, title) {
-      const name = cam.name || `${this._t.cam} ${cam.number}`;
-      const { frame, bar, token } = this._camShell(title || name, title ? name : '');
-      this._camCur = cam.entity;
-      const body = el('div', 'cambody');
-      frame.append(body, bar);
-      let live = null;
+    /* Živý obraz kamery: prehrávač Home Assistanta (WebRTC, záložne HLS); mimo HA prúd MJPEG. */
+    async _camLiveNode(cam, fit) {
       if (window.loadCardHelpers) {
         try {
           const helpers = await window.loadCardHelpers();
-          const card = helpers.createCardElement({
-            type: 'picture-entity', entity: cam.entity, camera_image: cam.entity, camera_view: 'live', fit_mode: 'contain',
+          const cfg = {
+            type: 'picture-entity', entity: cam.entity, camera_image: cam.entity, camera_view: 'live', fit_mode: fit || 'contain',
             show_name: false, show_state: false, tap_action: { action: 'none' }, hold_action: { action: 'none' },
-          });
+          };
+          if (fit === 'cover') cfg.aspect_ratio = '16:9';
+          const card = helpers.createCardElement(cfg);
           card.hass = this._hass;
-          live = { node: card, setHass: (h) => (card.hass = h) };
+          return { node: card, setHass: (h) => (card.hass = h) };
         } catch (e) {
           console.warn('hud-card: živý obraz cez kartu HA zlyhal, použijem MJPEG', e);
         }
       }
+      const st = this._hass.states[cam.entity];
+      const img = el('img');
+      img.alt = cam.name || `${this._t.cam} ${cam.number}`;
+      const tok = st && st.attributes.access_token;
+      const path = `/api/camera_proxy_stream/${cam.entity}${tok ? `?token=${tok}` : ''}`;
+      img.src = this._hass.hassUrl ? this._hass.hassUrl(path) : path;
+      return { node: img, setHass() {} };
+    }
+
+    /* Sleduje, čím obraz ide, a píše to do hlavičky okna (pri mriežke aj koľko kamier beží naživo). */
+    _camWatch(token, lives, tiles) {
+      clearTimeout(this._camWatchT);
+      const t0 = performance.now();
+      const tick = () => {
+        if (this._camToken !== token) return;
+        const kinds = lives.map((l) => (l ? camKind(l.node) : ''));
+        this._camKinds = kinds;
+        if (tiles) tiles.forEach((t, i) => t.classList.toggle('wait', !kinds[i]));
+        const on = kinds.filter(Boolean);
+        let txt = '';
+        if (on.length) {
+          const count = {};
+          for (const k of on) count[k] = (count[k] || 0) + 1;
+          const top = Object.keys(count).sort((p, q) => count[q] - count[p])[0];
+          txt = lives.length > 1 ? `${on.length}/${lives.length} · ${top}` : top;
+        }
+        const k = this._camLayer && this._camLayer.querySelector('.camhead .k');
+        if (k && k.textContent !== txt) k.textContent = txt;
+        this._camWatchT = setTimeout(tick, performance.now() - t0 < 20000 ? 700 : 4000);
+      };
+      tick();
+    }
+
+    /* upratanie pri zavretí alebo výmene obsahu okna: koniec sledovania, zastavenie otáčania */
+    _camQuiet() {
+      clearTimeout(this._camWatchT);
+      this._camKinds = null;
+      this._ptzStop();
+    }
+
+    async _openCam(cam, title, preset) {
+      const name = cam.name || `${this._t.cam} ${cam.number}`;
+      const ptz = this._camPtz(cam);
+      const { frame, bar, token } = this._camShell(title || name, title ? name : '');
+      this._camCur = cam.entity;
+      frame.classList.toggle('hasptz', !!ptz);
+      const body = el('div', 'cambody');
+      frame.append(body);
+      if (ptz) frame.append(this._camPtzRow(cam, ptz));
+      frame.append(bar);
+      if (preset) this._camPreset(cam, ptz, preset);
+      const live = await this._camLiveNode(cam, 'contain');
       if (this._camToken !== token) return;
-      if (!live) {
-        const st = this._hass.states[cam.entity];
-        const img = el('img');
-        img.alt = name;
-        const tok = st && st.attributes.access_token;
-        const path = `/api/camera_proxy_stream/${cam.entity}${tok ? `?token=${tok}` : ''}`;
-        img.src = this._hass.hassUrl ? this._hass.hassUrl(path) : path;
-        live = { node: img, setHass() {} };
-      }
       body.append(live.node);
       this._camLive = live;
+      this._camWatch(token, [live]);
     }
 
     _openGrid() {
       const { frame, bar, token } = this._camShell(this._t.allCams, '');
       const grid = el('div', 'camgrid');
+      const lives = this._cams.map(() => null);
+      const tiles = [];
       const imgs = [];
-      for (const cam of this._cams) {
-        const tile = el('button', 'camtile');
+      this._cams.forEach((cam, i) => {
+        const tile = el('button', 'camtile wait');
+        tile.type = 'button';
+        const slot = el('div', 'live');
         const img = el('img');
         img.alt = '';
-        tile.append(img, el('span', '', cam.name || `${this._t.cam} ${cam.number}`));
+        img.hidden = true;
+        tile.append(slot, img, el('span', '', cam.name || `${this._t.cam} ${cam.number}`));
         tile.addEventListener('click', (e) => {
           e.stopPropagation();
           this._openCam(cam);
         });
-        imgs.push([cam, img]);
+        tiles.push(tile);
+        imgs.push(img);
         grid.append(tile);
-      }
+        // kamery sa pripájajú postupne, aby rekordér nedostal všetky žiadosti naraz
+        setTimeout(async () => {
+          if (this._camToken !== token) return;
+          const live = await this._camLiveNode(cam, 'cover');
+          if (this._camToken !== token) return;
+          slot.append(live.node);
+          lives[i] = live;
+        }, i * 300);
+      });
       frame.append(grid, bar);
-      const load = () => {
+      this._camLive = { setHass: (h) => lives.forEach((l) => l && l.setHass(h)) };
+      this._camWatch(token, lives, tiles);
+      // záloha: kde živý obraz do 10 s nenabehne, ukáže sa fotka a obnovuje sa, vždy len jedna naraz
+      let turn = 0;
+      const snap = () => {
         if (this._camToken !== token) return;
-        for (const [cam, img] of imgs) {
-          const st = this._hass.states[cam.entity];
+        const kinds = this._camKinds || [];
+        const dead = [];
+        this._cams.forEach((cam, i) => {
+          if (kinds[i]) imgs[i].hidden = true;
+          else dead.push(i);
+        });
+        if (dead.length) {
+          const i = dead[turn++ % dead.length];
+          const st = this._hass.states[this._cams[i].entity];
           const pic = st && st.attributes.entity_picture;
-          if (!pic) continue;
-          const url = this._hass.hassUrl ? this._hass.hassUrl(pic) : pic;
-          img.src = `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`;
+          if (pic) {
+            const url = this._hass.hassUrl ? this._hass.hassUrl(pic) : pic;
+            const next = new Image();
+            next.onload = () => {
+              if (this._camToken !== token || (this._camKinds || [])[i]) return;
+              imgs[i].src = next.src;
+              imgs[i].hidden = false;
+            };
+            next.src = /^data:/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`;
+          }
         }
-        this._gridTimer = setTimeout(load, 3000);
+        this._gridTimer = setTimeout(snap, dead.length ? Math.max(1200, 4000 / dead.length) : 4000);
       };
-      load();
+      this._gridTimer = setTimeout(snap, 10000);
+    }
+
+    /* ---------- otáčanie kamery (PTZ) ---------- */
+    /* Ovládanie otáčania: entity na tom istom zariadení ako kamera (integrácia ich označuje ptz_…), alebo zadané v nastavení. */
+    _camPtz(cam) {
+      if (cam.ptz === false || !this._hass) return null;
+      const out = Object.assign({}, cam.ptz || {});
+      const ents = this._hass.entities || {};
+      const me = ents[cam.entity];
+      if (me && me.device_id) {
+        for (const id in ents) {
+          const e = ents[id];
+          if (e.device_id !== me.device_id || e.hidden) continue;
+          const m = PTZ_KEYS.exec(e.translation_key || '');
+          if (m && !out[m[1]] && this._hass.states[id]) out[m[1]] = id;
+        }
+      }
+      const sel = out.preset && this._hass.states[out.preset];
+      out.presets = sel && sel.state !== 'unavailable' ? (sel.attributes.options || []).slice() : [];
+      out.moves = ['left', 'up', 'down', 'right', 'zoom_out', 'zoom_in'].filter((k) => out[k] && this._hass.states[out[k]] && this._hass.states[out[k]].state !== 'unavailable');
+      if (!out.stop) out.moves = [];
+      return out.presets.length || out.moves.length ? out : null;
+    }
+
+    _camPtzRow(cam, ptz) {
+      const row = el('div', 'camptz');
+      row.addEventListener('click', (e) => e.stopPropagation());
+      const ps = el('div', 'ps');
+      for (const p of ptz.presets) {
+        const b = el('button', '', p);
+        b.type = 'button';
+        b.dataset.preset = p;
+        b.addEventListener('click', () => this._camPreset(cam, ptz, p));
+        ps.append(b);
+      }
+      row.append(ps);
+      if (ptz.moves.length) {
+        const ar = el('div', 'ar');
+        for (const k of ptz.moves) {
+          const b = el('button');
+          b.type = 'button';
+          b.dataset.move = k;
+          b.setAttribute('aria-label', this._t.ptz[k]);
+          b.innerHTML = PTZ_ICON[k];
+          // držanie = pohyb, pustenie = stop
+          const go = (e) => {
+            e.preventDefault();
+            try { b.setPointerCapture(e.pointerId); } catch (err) { /* staršie prehliadače */ }
+            this._ptzStopId = ptz.stop;
+            this._hass.callService('button', 'press', { entity_id: ptz[k] });
+            this._camMark(null);
+            this._camExtend(cam);
+          };
+          const end = () => this._ptzStop();
+          b.addEventListener('pointerdown', go);
+          b.addEventListener('pointerup', end);
+          b.addEventListener('pointercancel', end);
+          b.addEventListener('lostpointercapture', end);
+          b.addEventListener('keydown', (e) => {
+            if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) go(e);
+          });
+          b.addEventListener('keyup', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') end();
+          });
+          ar.append(b);
+        }
+        row.append(ar);
+      }
+      return row;
+    }
+
+    _ptzStop() {
+      const id = this._ptzStopId;
+      this._ptzStopId = null;
+      if (id && this._hass) this._hass.callService('button', 'press', { entity_id: id });
+    }
+
+    /* zvýrazní zvolenú predvoľbu (null = žiadna, kamerou sa hýbalo ručne) */
+    _camMark(preset) {
+      const row = this._camLayer && this._camLayer.querySelector('.camptz');
+      if (row) for (const b of row.querySelectorAll('[data-preset]')) b.classList.toggle('on', b.dataset.preset === preset);
+    }
+
+    _camPreset(cam, ptz, preset) {
+      if (!ptz || !ptz.preset) return;
+      this._hass.callService('select', 'select_option', { entity_id: ptz.preset, option: preset });
+      this._camMark(preset);
+      if (this._camOpen && this._camCur === cam.entity && this._camTimer) this._camExtend(cam);
+    }
+
+    /* „ukáž terasu“, „kamera na bazén“, „otoč kameru na dvor“: názov uloženej predvoľby otvorí kameru a natočí ju. */
+    _camPresetByVoice(words, aboutCam, show) {
+      // „pusti …“ bez slova kamera patrí asistentovi (pusti bazénovú filtráciu)
+      if (!aboutCam && (!show || /^pust/.test(words[0]))) return null;
+      for (const cam of this._cams) {
+        const ptz = this._camPtz(cam);
+        if (!ptz || !ptz.presets.length) continue;
+        for (const p of ptz.presets) {
+          const full = hudNorm(p);
+          const stem = full.length > 4 ? full.slice(0, -1) : full;
+          const hit = words.find((w) => w.startsWith(stem));
+          if (!hit) continue;
+          // ďalšie slová vo vete („ukáž teplotu bazéna“) znamenajú, že veta kamere nepatrí
+          const extra = this._camExtraWords(words).filter((w) => w !== hit && !/^(otoc|natoc|posun|presun|nasmeruj)/.test(w));
+          if (extra.length) return null;
+          const name = cam.name || `${this._t.cam} ${cam.number}`;
+          if (this._camOpen && this._camCur === cam.entity) this._camPreset(cam, ptz, p);
+          else this._openCam(cam, null, p);
+          return { ok: true, opened: true, text: `${name} · ${p}` };
+        }
+      }
+      return null;
     }
 
     _closeCam(animate) {
       clearTimeout(this._camTimer);
       clearTimeout(this._gridTimer);
       clearTimeout(this._camHide);
+      this._camQuiet();
       this._camToken = null;
       this._camOpen = false;
       this._camCur = null;

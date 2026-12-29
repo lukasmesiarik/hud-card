@@ -5,7 +5,7 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 ## Čo vie
 
 - Hlas cez Assist (rozpoznanie reči, povel, hlasová odpoveď) priamo na obrazovke.
-- Kamery na povel („ukáž kameru 3“, „ukáž parkovisko“) aj automaticky podľa spúšťača.
+- Kamery na povel („ukáž kameru 3“, „ukáž parkovisko“, „ukáž kamery“) aj automaticky podľa spúšťača. Živý obraz ide cez prehrávač Home Assistanta, mriežka všetkých kamier je tiež naživo. Kamera s otáčaním má pod obrazom uložené predvoľby a šípky („ukáž terasu“, „kamera na bazén“).
 - Predpoveď počasia na povel („aká je predpoveď“, „ako bude zajtra“, „bude v sobotu pršať“, „ako bude večer“, „predpoveď na týždeň“). Dáta berie z entity `weather` cez `weather.get_forecasts`, odpoveď zobrazí a prečíta hlasom asistenta. Aktuálne počasie („aké je počasie“) ostáva na asistentovi.
 - Povely pre kamery a „stav domu“ vybaví karta sama. Vetu o inom zariadení, v ktorej sa slovo kamera len vyskytuje („zapni Kamera 1 Reflektor“), aj dlhší povel pri otvorenej kamere („vypni telku“) pustí asistentovi; obraz zavrie „zavri“ alebo „zavri kameru“.
 - Stavová hláška s tromi úrovňami (oznam, upozornenie, poplach). Ťuknutím sa otvorí prehľad Stav domu.
@@ -147,6 +147,12 @@ chips:
 ```
 
 Viac hodnôt spojených znakom `+` sa vo vete spriemeruje: `|avg0` zaokrúhli na celé číslo, `|avg` na jedno desatinné miesto. Nedostupné hodnoty sa vynechajú. `countdowns.title` je nadpis nad odpočtami v rovnakom štýle ako riadok s dňom.
+
+### Kamery
+
+Živý obraz beží cez prehrávač Home Assistanta: WebRTC (cez go2rtc), záložne HLS. V hlavičke okna je napísané, čím obraz práve ide; pri mriežke aj koľko kamier beží naživo (napr. `6/6 · WebRTC`). V mriežke sa kamery pripájajú postupne po 0,3 s, aby rekordér nedostal všetky žiadosti naraz. Kde živý obraz do 10 s nenabehne, ukáže sa fotka a obnovuje sa, vždy len jedna naraz. Okno zavrie ťuknutie do obrazu, krížik v hlavičke, „zavri“ alebo čas `camera_seconds`.
+
+Otáčanie (PTZ) si karta nájde sama: hľadá na zariadení kamery entity, ktoré integrácia označuje `ptz_preset`, `ptz_left`, `ptz_right`, `ptz_up`, `ptz_down`, `ptz_stop` (Reolink), prípadne `ptz_zoom_in` a `ptz_zoom_out`. Pod obrazom sú potom uložené predvoľby a šípky; držanie šípky kamerou hýbe, pustenie ju zastaví. Názov predvoľby funguje aj hlasom („ukáž terasu“, „kamera na bazén“, „otoč kameru na dvor“); názov zadaný v `aliases` má prednosť. `ptz: false` pri kamere otáčanie vypne, `ptz: { preset: select.x, left: button.x, right: …, up: …, down: …, stop: … }` ho zadá ručne.
 
 Kamera so spúšťačom (`trigger`) vyskočí, keď sa spúšťač zapne, a zavrie sa po `camera_seconds` alebo ťuknutím; vypnutie spúšťača ju nezavrie. Otvorí sa aj vtedy, keď karta uvidí spúšťač zapnutý hneď prvýkrát (tablet sa práve prebudil), a po obnovení spojenia sa neotvorí druhýkrát. Ďalšie zapnutie počas zobrazenia tej istej kamery obraz nepreruší, len nanovo odpočíta čas.
 
