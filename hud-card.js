@@ -30,6 +30,9 @@
  *                                   #   hlasom: „otvor mi menu“ / „zavri menu“ (po 2 min sa skryje samo);
  *                                   #   rozumie aj „zobraz bočné menu“, „skry bočné menu“
  *                                   #   dotykom: ťukni na stavovú hlášku vľavo hore, v prehľade je tlačidlo na menu
+ *   fullscreen: true                # telefón so stavovým riadkom, výrezom kamery alebo lištou gest: pozadie siaha až pod ne
+ *                                   #   a obsah dostane odstup (okraje hlási appka HA aj prehliadač); false = karta ostane medzi lištami
+ *   insets: { top: 30 }             # ručný odstup obsahu v px (top, right, bottom, left) pre zariadenie, ktoré okraje nehlási
  *   hint: Ťukni kamkoľvek a hovor   # text pod entitou v pokoji
  *   ok_text: Všetky systémy v poriadku
  *   day_prefix: Dnes je             # text pred názvom dňa
@@ -122,7 +125,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.13.2';
+  const VERSION = '2.14.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -379,18 +382,26 @@
   const U = (n) => `calc(var(--u) * ${n})`;
   const MIX = (v, p) => `color-mix(in srgb, var(${v}) ${p}%, transparent)`;
   const CSS = `
-:host{display:block;height:var(--hud-height,calc(100dvh - var(--header-height,56px)));
+:host{display:block;height:var(--hud-height,calc(100dvh - var(--header-height,56px) - var(--sat) - var(--sab)));
   --hud-accent:#ecd0aa;--hud-warn:#e8925d;--hud-l2:#ffc83d;--hud-l3:#f47f33;--hud-alert:#f04e53;--hud-bg:#2c231c;--hud-bg2:#43352a;--hud-text:#f6ecdd;--u:1px;
-  --sab:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
+  --sat:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--sab:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
+  --sal:var(--safe-area-inset-left,env(safe-area-inset-left,0px));--sar:var(--safe-area-inset-right,env(safe-area-inset-right,0px));
+  --it:var(--hud-inset-top,0px);--ib:var(--hud-inset-bottom,0px);--il:var(--hud-inset-left,0px);--ir:var(--hud-inset-right,0px);
   --f-label:"Roboto Condensed","sans-serif-condensed","Arial Narrow",Roboto,sans-serif;
   --f-num:Roboto,"Helvetica Neue",system-ui,sans-serif}
-:host([scroll]){height:auto;min-height:var(--hud-height,calc(100dvh - var(--header-height,56px)))}
+:host([scroll]){height:auto;min-height:var(--hud-height,calc(100dvh - var(--header-height,56px) - var(--sat) - var(--sab)))}
+/* celá obrazovka: pozadie siaha aj pod stavový riadok, výrez kamery a lištu gest; obsah ostáva medzi nimi */
+:host([full]){--it:max(var(--sat),var(--hud-inset-top,0px));--ib:max(var(--sab),var(--hud-inset-bottom,0px));
+  --il:max(var(--sal),var(--hud-inset-left,0px));--ir:max(var(--sar),var(--hud-inset-right,0px))}
+:host([full]) .hud{position:fixed;inset:0;height:auto}
+.ins{position:absolute;visibility:hidden;pointer-events:none;width:0;height:0;overflow:hidden;
+  padding:var(--it) var(--ir) var(--ib) var(--il);margin:var(--sat) var(--sar) var(--sab) var(--sal)}
 *{box-sizing:border-box}
 .hud{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden;cursor:pointer;color:var(--hud-text);
   background:radial-gradient(ellipse at var(--gx,68%) var(--gy,46%),${MIX('--hud-accent', 10)} 0,transparent 52%),
     radial-gradient(ellipse 120% 95% at 50% 42%,var(--hud-bg2) 0,var(--hud-bg) 78%);
   font-family:var(--f-num);font-size:${U(15)};line-height:1.3;
-  padding:${U(8)} ${U(26)} max(${U(24)},calc(var(--sab) + ${U(10)}));
+  padding:calc(var(--it) + ${U(8)}) max(${U(26)},calc(var(--ir) + ${U(12)})) max(${U(24)},calc(var(--ib) + ${U(10)})) max(${U(26)},calc(var(--il) + ${U(12)}));
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;outline:none}
 .hud::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s linear;
   box-shadow:inset 0 0 ${U(150)} ${MIX('--hud-alert', 36)}}
@@ -464,7 +475,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 /* prehľad stavu domu (po ťuknutí na hlášku) */
 .panel{position:absolute;inset:0;z-index:8;cursor:pointer;background:color-mix(in srgb,var(--hud-bg) 82%,transparent)}
 .panel[hidden]{display:none}
-.pbox{margin:${U(50)} 0 0 ${U(26)};width:min(92%,${U(540)});max-height:calc(100% - ${U(70)});overflow-y:auto;scrollbar-width:none;
+.pbox{margin:calc(var(--it) + ${U(50)}) 0 0 max(${U(26)},calc(var(--il) + ${U(12)}));width:min(92%,${U(540)});max-height:calc(100% - ${U(70)} - var(--it) - var(--ib));overflow-y:auto;scrollbar-width:none;
   border:1px solid ${MIX('--hud-accent', 45)};background:var(--hud-bg);box-shadow:0 0 ${U(46)} ${MIX('--hud-accent', 22)};padding:${U(14)} ${U(18)} ${U(4)}}
 .pbox::-webkit-scrollbar{display:none}
 .phead{display:flex;align-items:baseline;gap:${U(12)};padding-bottom:${U(10)};font-family:var(--f-label);text-transform:uppercase}
@@ -490,11 +501,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .pfoot{padding:${U(10)} 0 ${U(8)};border-top:1px solid ${MIX('--hud-accent', 14)};font-family:var(--f-label);font-size:${U(10.5)};letter-spacing:.2em;
   text-transform:uppercase;color:${MIX('--hud-text', 38)}}
 
-.camlayer{position:absolute;inset:0;z-index:6;display:grid;place-items:center;cursor:pointer}
+.camlayer{position:absolute;inset:0;z-index:6;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;cursor:pointer;
+  padding:var(--it) var(--ir) var(--ib) var(--il);container-type:size}
 .camlayer[hidden]{display:none}
 .camdim{position:absolute;inset:0;background:color-mix(in srgb,var(--hud-bg) 84%,transparent);opacity:0;transition:opacity 1s linear}
 .camlayer.open .camdim{opacity:1;transition-duration:1.2s}
-.camframe{position:relative;width:min(86%,${U(1040)});max-height:94%;display:flex;flex-direction:column;border:1px solid var(--hud-accent);
+.camframe{position:relative;width:min(86%,${U(1040)},calc((94cqh - ${U(46)}) * 16 / 9));max-height:94%;display:flex;flex-direction:column;border:1px solid var(--hud-accent);
   background:var(--hud-bg);box-shadow:0 0 ${U(50)} ${MIX('--hud-accent', 28)};opacity:0;transition:opacity .3s linear}
 .camlayer.open .camframe{opacity:1;transition:opacity .36s linear .84s}
 .camlayer.instant .camdim,.camlayer.instant .camframe{transition:none}
@@ -515,7 +527,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   text-transform:uppercase;background:color-mix(in srgb,var(--hud-bg) 75%,transparent)}
 
 /* úzka alebo vysoká obrazovka: entita hore, údaje pod ňou */
-.stack{--gx:50%;--gy:27%;padding:${U(6)} ${U(18)} max(${U(16)},calc(var(--sab) + ${U(8)}))}
+.stack{--gx:50%;--gy:27%;padding:calc(var(--it) + ${U(6)}) max(${U(18)},calc(var(--ir) + ${U(10)})) max(${U(16)},calc(var(--ib) + ${U(8)})) max(${U(18)},calc(var(--il) + ${U(10)}))}
 .stack .main{display:flex;flex-direction:column;gap:0;flex:1 0 auto;min-height:auto;max-width:${U(480)}}
 .stack .stage{order:-1;flex:1 0 auto}
 .stack .orbwrap{flex:1 0 ${U(196)}}
@@ -533,11 +545,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .stack .chips.count+.chips{margin-top:${U(12)}}
 .stack .ctitle{margin-top:${U(16)};font-size:${U(13.5)};letter-spacing:.16em}
 .stack .ctitle+.chips.count{margin-top:${U(8)}}
-.stack .camframe{width:96%}
+.stack .camframe{width:min(96%,calc((94cqh - ${U(46)}) * 16 / 9))}
 .stack .camgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.stack .pbox{margin:${U(46)} auto 0;width:94%}
-/* obsah sa nezmestí ani po zmenšení: stránka sa posúva */
-.scroll{height:auto;min-height:var(--hud-height,calc(100dvh - var(--header-height,56px)));overflow:visible}
+.stack .pbox{margin:calc(var(--it) + ${U(46)}) auto 0;width:min(94%,calc(100% - var(--il) - var(--ir)))}
+/* okno také malé, že by písmo nebolo čitateľné: stránka sa posúva */
+.scroll{height:auto;min-height:var(--hud-height,calc(100dvh - var(--header-height,56px) - var(--sat) - var(--sab)));overflow:visible}
 .scroll .orbwrap{flex:none;height:${U(300)}}
 .scroll>.camlayer,.scroll>canvas.fly,.scroll>.panel{position:fixed}
 
@@ -2161,8 +2173,7 @@ registerProcessor('hud-rec',HudRec);`;
           this._resize();
         });
       });
-      this._ro.observe(this);
-      if (this._infoEl) this._ro.observe(this._infoEl);
+      this._watchInfo();
       this._timer = setInterval(() => this._onTick(), 1000);
       this._syncColors();
       this._refreshStatus();
@@ -2354,45 +2365,118 @@ registerProcessor('hud-rec',HudRec);`;
       if (changed) this._refreshStatus();
     }
 
+    /* čo karta sleduje kvôli mierke: seba a časti s údajmi (pribudne riadok, zalomí sa veta → prepočet) */
+    _watchInfo() {
+      const ro = this._ro;
+      if (!ro) return;
+      ro.disconnect();
+      ro.observe(this);
+      if (this._hud) ro.observe(this._hud);
+      if (this._infoEl) {
+        ro.observe(this._infoEl);
+        for (const ch of this._infoEl.children) ro.observe(ch);
+      }
+    }
+
+    /* okraje v pixeloch: t/r/b/l = odstup obsahu vnútri karty, sat/sar/sab/sal = lišty systému a výrez kamery */
+    _insets() {
+      const z = { t: 0, r: 0, b: 0, l: 0, sat: 0, sar: 0, sab: 0, sal: 0 };
+      if (!this._insEl || !this._insEl.isConnected) return z;
+      const cs = getComputedStyle(this._insEl);
+      const n = (v) => parseFloat(v) || 0;
+      return { t: n(cs.paddingTop), r: n(cs.paddingRight), b: n(cs.paddingBottom), l: n(cs.paddingLeft),
+        sat: n(cs.marginTop), sar: n(cs.marginRight), sab: n(cs.marginBottom), sal: n(cs.marginLeft) };
+    }
+
+    /* Celá obrazovka: ak je karta na obrazovke sama (lišta aj menu HA sú skryté) a zariadenie má stavový riadok,
+       výrez kamery alebo lištu gest, pozadie sa roztiahne aj pod ne a obsah dostane odstup. Vráti true pri zmene. */
+    _fullSync() {
+      if (!this._hud || this.hasAttribute('scroll')) return false;
+      const c = this._config || {};
+      let full = false;
+      if (this.isConnected && !c.height && c.fullscreen !== false) {
+        const ins = this._insets();
+        if (ins.sat + ins.sab + ins.sal + ins.sar > 0.5) {
+          const r = this.getBoundingClientRect();
+          full = r.width > 0 && r.left <= ins.sal + 1.5 && r.right >= window.innerWidth - ins.sar - 1.5 && r.top + window.scrollY <= ins.sat + 1.5;
+        }
+      }
+      if (full === this.hasAttribute('full')) return false;
+      this.toggleAttribute('full', full);
+      return true;
+    }
+
+    /* Mierka: všetko sa má zmestiť na jednu obrazovku. Karta skúša mierku od najväčšej rozumnej nadol,
+       kým nič nepreteká. Posúvanie ostáva len pre okná, kde by písmo vyšlo nečitateľne malé. */
     _resize() {
       const hud = this._hud;
       if (!hud) return;
-      const w = this.clientWidth;
-      if (!w) return;
+      if (!this.clientWidth) return;
       // režim posúvania mení výšku karty, preto sa pred meraním dostupnej výšky vypne
       if (this.hasAttribute('scroll')) {
         this.removeAttribute('scroll');
         hud.classList.remove('scroll');
       }
-      const h = this.clientHeight || 740;
-      const stack = w < 640 || w / h < 0.9;
+      this._fullSync();
+      const ins = this._insets();
+      const H = hud.clientHeight || 740;
+      const w = Math.max(1, hud.clientWidth - ins.l - ins.r);
+      const h = Math.max(1, H - ins.t - ins.b);
+      // pod sebou: obrazovka na výšku; úzke okno naležato (malý telefón) ostáva v dvoch stĺpcoch
+      const stack = w / h < 0.9 || (w < 640 && w / h < 1.25);
       hud.classList.toggle('stack', stack);
+      const info = this._infoEl;
       const setU = (v) => hud.style.setProperty('--u', `${v.toFixed(4)}px`);
+      // O koľko pixelov obsah preteká. Meria sa samotné rozloženie, nie celá karta: okno kamery ani prehľad stavu
+      // ležia nad ním a mierku nesmú meniť.
+      const main = this._mainEl;
+      const stage = this._stageEl;
+      const over = () => {
+        if (!main || !info || !stage) return hud.scrollHeight - hud.clientHeight;
+        if (stack) return main.getBoundingClientRect().bottom - (hud.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(hud).paddingBottom) || 0));
+        return Math.max(info.scrollHeight - info.clientHeight, stage.scrollHeight - stage.clientHeight);
+      };
+      const shrink = (u) => {
+        for (let i = 0; i < 7; i++) {
+          const o = over();
+          if (o <= 1) break;
+          u *= (h / (h + o)) * 0.992;
+          setU(u);
+          this._balanceChips();
+        }
+        return u;
+      };
       let scroll = false;
+      let u;
       if (!stack) {
-        // dva stĺpce: mierku určuje výška, na užších obrazovkách šírka
-        setU(Math.max(0.6, Math.min(h / 740, w / 860)));
+        // dva stĺpce: šírka určuje strop (čas sa musí zmestiť do stĺpca), výška návrhovú mierku.
+        // Na nízkych obrazovkách sa písmo drží čo najbližšie k návrhovej veľkosti a ustupuje entita.
+        const uw = w / 860;
+        u = Math.min(uw, Math.max(h / 740, Math.min(1, h / 478)));
+        setU(u);
         this._balanceChips();
+        u = shrink(u);
+        if (over() > 1 && u < 0.4) scroll = true;
       } else {
         // jeden stĺpec: začne sa od šírky a zmenšuje sa, kým sa všetko nezmestí na výšku
         const uw = Math.min(w / 420, 2.2);
-        let u = uw;
+        u = uw;
         setU(u);
         this._balanceChips();
-        let need = hud.scrollHeight;
-        for (let i = 0; i < 4 && need > h + 1; i++) {
-          u *= (h / need) * 0.992;
-          setU(u);
-          need = hud.scrollHeight;
-        }
-        if (need > h + 1 || u < Math.max(0.78, uw * 0.7)) {
+        u = shrink(u);
+        if (over() > 1 || u < Math.min(0.5, uw)) {
           scroll = true;
-          setU(Math.min(uw, 1.4));
         } else if (u > 1.15) {
           // veľká obrazovka na výšku: písmo je už dosť veľké, voľné miesto dostane entita
           setU(Math.max(1.15, u * 0.88));
+          this._balanceChips();
+        }
+        if (scroll) {
+          setU(Math.min(uw, 1.4));
+          this._balanceChips();
         }
       }
+      if (scroll) this.removeAttribute('full');
       this.toggleAttribute('scroll', scroll);
       hud.classList.toggle('scroll', scroll);
       if (this._orb) this._orb.resize();
@@ -2417,6 +2501,7 @@ registerProcessor('hud-rec',HudRec);`;
 
     _onTick() {
       this._kioskSync();
+      if (this._fullSync()) this._resize();
       if (!this._built || document.hidden) return;
       const now = new Date();
       const m = now.getMinutes();
@@ -2591,6 +2676,12 @@ registerProcessor('hud-rec',HudRec);`;
 
       if (c.height) this.style.setProperty('--hud-height', c.height);
       else this.style.removeProperty('--hud-height');
+      // ručný odstup od okrajov obrazovky (pre prehliadač, ktorý výrez kamery ani lišty systému nehlási)
+      for (const side of ['top', 'right', 'bottom', 'left']) {
+        const v = c.insets && c.insets[side];
+        if (v || v === 0) this.style.setProperty('--hud-inset-' + side, typeof v === 'number' ? v + 'px' : String(v));
+        else this.style.removeProperty('--hud-inset-' + side);
+      }
       const pal = this._palette();
       for (const k of Object.keys(THEME_VARS)) this.style.setProperty(THEME_VARS[k], pal[k]);
 
@@ -2623,7 +2714,6 @@ registerProcessor('hud-rec',HudRec);`;
       // ľavá časť: deň, čas, dátum, vety
       const info = el('section', 'info');
       this._infoEl = info;
-      if (this._ro) this._ro.observe(info);
       const clock = el('div', 'clock');
       const day = el('div', 'day');
       const time = el('div', 'time');
@@ -2724,9 +2814,12 @@ registerProcessor('hud-rec',HudRec);`;
 
       const main = el('div', 'main');
       main.append(info, stage);
+      this._mainEl = main;
+      this._stageEl = stage;
       const space = el('canvas', 'space');
+      this._insEl = el('i', 'ins');
       hud.append(space, top, main);
-      root.append(style, hud);
+      root.append(style, hud, this._insEl);
 
       this._orb = new Orb(canvas);
       this._orb.spaceC = space;
@@ -2838,6 +2931,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._setPhase('idle');
       this._showHint();
       this._refreshStatus();
+      this._watchInfo();
       this._resize();
       this._onTick();
       this._orb.frame(0.016);

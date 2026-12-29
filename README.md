@@ -142,6 +142,17 @@ kiosk: true      # predvolené: skrýva všade
 
 V adrese `?nokiosk` skrývanie vypne a `?kiosk` zapne bez ohľadu na nastavenie.
 
+## Jedna obrazovka a okraje telefónu
+
+Karta sa vždy zmestí na jednu obrazovku. Mierku si vypočíta z veľkosti okna a z množstva údajov: skúša ju od najväčšej rozumnej nadol, kým nič nepreteká. Na nízkych obrazovkách (telefón naležato) drží písmo čo najväčšie a ustupuje entita. Posúvanie ostáva len pre okná, kde by písmo vyšlo nečitateľne malé (mierka pod 0,5).
+
+Telefón so stavovým riadkom, výrezom kamery v displeji alebo lištou gest: keď je karta na obrazovke sama (lišta aj menu HA sú skryté), pozadie siaha až pod tieto lišty a obsah dostane odstup. Stavová hláška karty je tak pod stavovým riadkom telefónu, pri otočení naležato vedľa výrezu kamery. Okraje hlási aplikácia Home Assistant aj prehliadač, netreba nič nastavovať. Keď je lišta HA zobrazená, karta sa zmestí medzi ňu a spodný okraj.
+
+```yaml
+fullscreen: true           # predvolené; false = karta ostane medzi lištami systému
+insets: { top: 30 }        # ručný odstup obsahu v px (top, right, bottom, left) pre zariadenie, ktoré okraje nehlási
+```
+
 ## Vydania
 
 Číslo verzie je v súbore `hud-card.js` (`const VERSION`). Po každej zmene súboru v hlavnej vetve vytvorí GitHub Actions vydanie s týmto číslom, ak ešte neexistuje. Marketplace ho potom ponúkne ako aktualizáciu.
