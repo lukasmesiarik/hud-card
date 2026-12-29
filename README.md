@@ -68,6 +68,23 @@ Marketplace pridá zdroj sám. Ak máš z ručnej inštalácie zdroj `/local/hud
 
 Prehliadač pustí mikrofón len na adrese HTTPS (napríklad Nabu Casa) alebo v aplikácii Home Assistant. Vo Fully Kiosk zapni Web Content Settings → Enable Microphone Access. Bez mikrofónu ťuknutie otvorí štandardné okno Assist.
 
+## Rozpoznávanie reči
+
+Reč rozpoznáva asistent nastavený v Home Assistantovi; karta mu posiela zvuk z mikrofónu (16 kHz). Čo karta robí pre čistý zvuk:
+
+- „Počúvam“ sa ukáže, až keď mikrofón naozaj nahráva. Dovtedy je na obrazovke „Zapínam mikrofón“. Kto začne hovoriť skôr, príde o začiatok vety a rozpoznanie ju skomolí.
+- Zvukový kontext vznikne pri prvom dotyku a medzi povelmi len spí, takže ďalšie povely nabehnú rýchlejšie.
+- Druhé ťuknutie počas zapínania mikrofónu povel zruší.
+
+Posledný povel sa dá skontrolovať: ťukni na stavovú hlášku vľavo hore. V prehľade je, čo karta rozpoznala, za koľko naskočil mikrofón, aký silný bol signál, a tlačidlo „Prehrať záznam mikrofónu“. Záznam je len v pamäti stránky (najviac 20 sekúnd zvuku a 10 minút), nikam sa neukladá.
+
+```yaml
+assist:
+  mic: raw        # prehliadač nepotláča ozvenu ani šum (skús, keď je záznam tlmený alebo „zožratý“)
+  # mic: { echo_cancellation: false, noise_suppression: false, auto_gain: true }   # to isté rozpísané
+  volume: 1.5     # zosilnenie na strane Home Assistanta, keď je signál slabý
+```
+
 ## Príklad nastavenia
 
 ```yaml
