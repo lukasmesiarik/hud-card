@@ -111,7 +111,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.9.1';
+  const VERSION = '2.10.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -352,6 +352,7 @@
   /* ---------- štýly (rozmery sú násobky --u, karta sa škáluje s obrazovkou) ---------- */
   const U = (n) => `calc(var(--u) * ${n})`;
   const MIX = (v, p) => `color-mix(in srgb, var(${v}) ${p}%, transparent)`;
+  const SH = (p) => `color-mix(in srgb, var(--hud-shade) ${p}%, transparent)`;
   const CSS = `
 :host{display:block;height:var(--hud-height,calc(100dvh - var(--header-height,56px)));
   --hud-accent:#ecd0aa;--hud-warn:#e8925d;--hud-l2:#ffc83d;--hud-l3:#f47f33;--hud-alert:#f04e53;--hud-bg:#2c231c;--hud-bg2:#43352a;--hud-text:#f6ecdd;--u:1px;
@@ -361,19 +362,29 @@
 :host([scroll]){height:auto;min-height:var(--hud-height,calc(100dvh - var(--header-height,56px)))}
 *{box-sizing:border-box}
 .hud{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden;cursor:pointer;color:var(--hud-text);
+  --hud-shade:color-mix(in srgb,var(--hud-bg) 32%,#000);
   background:radial-gradient(ellipse at var(--gx,68%) var(--gy,46%),${MIX('--hud-accent', 10)} 0,transparent 52%),
     radial-gradient(ellipse 120% 95% at 50% 42%,var(--hud-bg2) 0,var(--hud-bg) 78%);
   font-family:var(--f-num);font-size:${U(15)};line-height:1.3;
   padding:${U(8)} ${U(26)} max(${U(24)},calc(var(--sab) + ${U(10)}));
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;outline:none}
-.hud::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
-  background-image:linear-gradient(${MIX('--hud-accent', 4)} 1px,transparent 1px),linear-gradient(90deg,${MIX('--hud-accent', 4)} 1px,transparent 1px);
-  background-size:${U(40)} ${U(40)}}
 .hud::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s linear;
   box-shadow:inset 0 0 ${U(150)} ${MIX('--hud-alert', 36)}}
 .hud.l-alert::after{opacity:1;animation:edge 1.15s ease-in-out infinite}
 .hud:focus-visible{box-shadow:inset 0 0 0 ${U(2)} var(--hud-text)}
 .hud>*{position:relative}
+.hud>canvas.space{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* tieň za textami: písmo sa vznáša nad tkaninou priestoru, pod ním je mäkký tieň a pritmavené pozadie */
+.top,.info,.talk{text-shadow:0 ${U(1.5)} ${U(3)} ${SH(74)},0 0 ${U(12)} ${SH(70)},0 ${U(2)} ${U(30)} ${SH(60)}}
+.time{text-shadow:0 .025em .05em ${SH(64)},0 0 .13em ${SH(58)},0 .05em .5em ${SH(56)}}
+/* orezávané riadky by tieň písma odstrihli, preto ho dostávajú filtrom */
+.status .txt,.heard,.reply{text-shadow:none;filter:drop-shadow(0 ${U(1.5)} ${U(2.5)} ${SH(74)}) drop-shadow(0 0 ${U(9)} ${SH(58)})}
+.main{z-index:0}
+.main::before{content:"";position:absolute;z-index:-1;pointer-events:none;left:-9%;top:3%;width:62%;height:94%;
+  background:radial-gradient(ellipse closest-side at 46% 50%,${SH(50)} 0,${SH(34)} 48%,transparent 100%)}
+.talk{position:relative;isolation:isolate}
+.talk::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:${U(-16)} ${U(-40)} ${U(-22)};
+  background:radial-gradient(ellipse closest-side,${SH(48)} 0,${SH(30)} 50%,transparent 100%)}
 
 /* stavová hláška vľavo hore */
 .top{display:flex;align-items:center;flex:none;min-height:${U(34)};min-width:0}
@@ -393,7 +404,7 @@
 .status.l-alert .dot{background:var(--hud-alert);box-shadow:0 0 ${U(12)} var(--hud-alert);animation:blink 1s steps(2) infinite}
 
 .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:${U(10)};width:100%;max-width:${U(1560)};margin:0 auto}
-.info{display:flex;flex-direction:column;min-width:0;min-height:0;padding:${U(8)} 0 ${U(8)} ${U(6)};overflow-y:auto;scrollbar-width:none}
+.info{display:flex;flex-direction:column;min-width:0;min-height:0;padding:${U(8)} ${U(30)} ${U(8)} ${U(32)};margin:0 ${U(-30)} 0 ${U(-26)};overflow-y:auto;scrollbar-width:none}
 .info::-webkit-scrollbar{display:none}
 .info>:first-child{margin-top:auto}
 .info>:last-child{margin-bottom:auto}
@@ -489,10 +500,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 /* úzka alebo vysoká obrazovka: entita hore, údaje pod ňou */
 .stack{--gx:50%;--gy:27%;padding:${U(6)} ${U(18)} max(${U(16)},calc(var(--sab) + ${U(8)}))}
 .stack .main{display:flex;flex-direction:column;gap:0;flex:1 0 auto;min-height:auto;max-width:${U(480)}}
+.stack .main::before{left:-14%;width:128%;top:auto;bottom:${U(-18)};height:calc(var(--ih,46%) + ${U(70)});background:radial-gradient(ellipse closest-side,${SH(38)} 0,${SH(26)} 52%,transparent 100%)}
+.stack .talk::before{inset:${U(-10)} ${U(-30)} ${U(-34)};background:radial-gradient(ellipse closest-side,${SH(38)} 0,${SH(22)} 50%,transparent 100%)}
 .stack .stage{order:-1;flex:1 0 auto}
 .stack .orbwrap{flex:1 0 ${U(196)}}
 .stack .talk{min-height:${U(88)}}
-.stack .info{flex:none;overflow:visible;padding:${U(2)} 0 0}
+.stack .info{flex:none;overflow:visible;padding:${U(2)} 0 0;margin:0}
 .stack .info>:first-child{margin-top:0}
 .stack .info>:last-child{margin-bottom:0}
 .stack .clock{grid-template-areas:"time day" "time date";grid-template-columns:auto minmax(0,1fr);column-gap:${U(16)}}
@@ -629,6 +642,9 @@ registerProcessor('hud-rec',HudRec);`;
   };
 
   // slnko, mesiac a hviezdy podľa počasia: [viditeľnosť telesa 0..1, hviezdy 0..1, závoj 0..1 (teleso je len rozmazaná žiara)]
+  // tkanina priestoru: vzdialenosť pohľadu, dosah, rast rozstupu kruhov, sila čiar pri entite a v diaľke
+  const FAB = { d: 11, rMax: 36, grow: 0.15, a: 0.3, far: 0.1 };
+
   const WEATHER_SKY = {
     sunny: [1, 1, 0], 'clear-night': [1, 1, 0], partlycloudy: [0.8, 0.55, 0.22], cloudy: [0.5, 0, 0.65], fog: [0.45, 0, 0.8],
     rainy: [0.15, 0, 1], pouring: [0.06, 0, 1], hail: [0.1, 0, 1], lightning: [0.12, 0, 1], 'lightning-rainy': [0.06, 0, 1],
@@ -937,45 +953,118 @@ registerProcessor('hud-rec',HudRec);`;
     /* ---------- priestor: tkanina, telo gule, hviezdy, slnko a mesiac ---------- */
 
     /* Tkanina priestoru: sieť sústredných kruhov a lúčov v perspektíve, ktorá sa pod entitou prehýba do jamy. */
-    _fabric(g, cx, cy, R, px, col, alpha, pull) {
+    /* Tkanina priestoru na vlastnom plátne cez celú obrazovku: rovina v miernej perspektíve, ktorá sa pod
+       entitou prehýba do jamy. Prekresľuje sa len pri zmene (hlas, úder, farba, rozmer), v pokoji stojí. */
+    _space(S, rgb, alpha, pull) {
+      const sp = this.sp;
+      if (!sp) return;
+      // farba a hĺbka jamy sa berú po stupňoch, aby sa plátno neprekresľovalo pre nebadateľné zmeny
+      const col = rgb.split(',').map((v) => Math.min(255, Math.round(v / 6) * 6)).join(',');
+      const g = sp.g;
+      const W = sp.w;
+      const H = sp.h;
+      const R = S * 0.25 * sp.k;
+      const cx = sp.x + (this.c.width / 2) * sp.k;
+      const cy = sp.y + (this.c.height / 2) * sp.k;
+      const al = Math.round(clamp(alpha, 0, 1) * 50) / 50;
+      const pl = Math.round(pull * 70) / 70;
+      const sig = `${col}|${al}|${pl}|${Math.round(cx)}|${Math.round(cy)}|${Math.round(R)}|${W}|${H}`;
+      if (sig === this._spSig) return;
+      this._spSig = sig;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1;
+      g.clearRect(0, 0, W, H);
+      if (al <= 0 || R < 4) return;
       const q = 0.3;
       const y0 = cy + R * 0.58;
-      const D = R * 0.72 * pull;
+      const d = R * FAB.d;
+      const hy = y0 - q * d;
+      const D = R * 0.72 * pl;
       const r0 = R * 0.85;
-      const well = (r) => D / (1 + (r / r0) * (r / r0));
-      const ring = (k, n) => R * (0.3 + 1.66 * Math.pow(k / (n - 1), 1.3));
-      const grad = g.createRadialGradient(cx, y0 + D * 0.6, R * 0.25, cx, y0, R * 1.98);
-      grad.addColorStop(0, `rgba(${col},1)`);
-      grad.addColorStop(0.55, `rgba(${col},0.55)`);
-      grad.addColorStop(1, `rgba(${col},0)`);
-      g.globalCompositeOperation = 'lighter';
-      g.strokeStyle = grad;
-      g.lineWidth = 1 * px;
-      const K = 11;
-      const M = 28;
-      for (let front = 0; front < 2; front++) {
-        g.globalAlpha = alpha * (front ? 0.27 : 0.11);
-        g.beginPath();
-        for (let k = 0; k < K; k++) {
-          const r = ring(k, K);
-          const yy = y0 + well(r);
-          g.moveTo(cx + (front ? r : -r), yy);
-          g.ellipse(cx, yy, r, r * q, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
+      const r1 = R * 2.4;
+      // jama: strmý stred a dlhý dobeh, aby zakrivenie bolo cítiť aj ďaleko od entity
+      const well = (r) => D * (0.74 / (1 + (r / r0) * (r / r0)) + 0.26 / Math.sqrt(1 + (r / r1) * (r / r1)));
+      const sMin = 0.24;
+      const sMax = 4.5;
+      const mg = R * 0.5;
+      let pxv = 0;
+      let pyv = 0;
+      let pok = false;
+      let pvis = false;
+      let down = false;
+      const start = () => { pok = false; down = false; };
+      const vert = (X, Z, r) => {
+        const s = d / (d - Z);
+        const ok = s > sMin && s < sMax && Z < d;
+        const x = cx + X * s;
+        const y = hy + (y0 - hy + well(r)) * s;
+        const vis = ok && x > -mg && x < W + mg && y > -mg && y < H + mg;
+        if (ok && pok && (vis || pvis)) {
+          if (!down) g.moveTo(pxv, pyv);
+          g.lineTo(x, y);
+          down = true;
+        } else down = false;
+        pxv = x; pyv = y; pok = ok; pvis = vis;
+      };
+      // polomery kruhov: pri entite husto, ďalej s rastúcim rozstupom
+      const radii = [];
+      for (let r = 0.3; r < FAB.rMax; r += Math.max(0.11, r * FAB.grow)) radii.push(r * R);
+      g.beginPath();
+      for (const r of radii) {
+        const n = Math.round(clamp(40 + (r / R) * 14, 48, 200));
+        start();
+        for (let i = 0; i <= n; i++) {
+          const th = (i / n) * 6.2832;
+          vert(r * Math.cos(th), r * Math.sin(th), r);
         }
-        for (let i = 0; i < M; i++) {
-          const th = (i / M) * 6.2832 + 0.11;
-          const sn = Math.sin(th);
-          if ((sn > 0) !== !!front) continue;
+      }
+      // lúče: ďalej od entity sa zahusťujú, aby oká mriežky nerástli donekonečna
+      const levels = [[28, 0], [28, 2.6], [56, 6.5], [112, 15]];
+      for (const [cnt, from] of levels) {
+        if (from > FAB.rMax) break;
+        const first = radii.findIndex((r) => r >= from * R);
+        if (first < 0) break;
+        for (let i = 0; i < cnt; i++) {
+          // nové lúče padnú presne medzi tie doterajšie
+          const th = ((i + (from ? 0.5 : 0)) / cnt) * 6.2832 + 0.11;
           const cs = Math.cos(th);
-          for (let j = 0; j <= 9; j++) {
-            const r = ring(j, 10);
-            const x = cx + r * cs;
-            const y = y0 + r * sn * q + well(r);
-            if (j) g.lineTo(x, y);
-            else g.moveTo(x, y);
+          const sn = Math.sin(th);
+          start();
+          for (let j = first; j < radii.length; j++) {
+            const r = radii[j];
+            if (j > first && radii[j] - radii[j - 1] > R * 0.5) {
+              const rm = (r + radii[j - 1]) / 2;
+              vert(rm * cs, rm * sn, rm);
+            }
+            vert(r * cs, r * sn, r);
           }
         }
-        g.stroke();
+      }
+      // sila čiar: pri entite zreteľné, do diaľky slabnú na jemnú sieť
+      const grad = g.createRadialGradient(cx, y0, 0, cx, y0, R * 9);
+      grad.addColorStop(0, `rgba(${col},1)`);
+      grad.addColorStop(0.14, `rgba(${col},0.86)`);
+      grad.addColorStop(0.3, `rgba(${col},0.5)`);
+      grad.addColorStop(0.55, `rgba(${col},0.27)`);
+      grad.addColorStop(1, `rgba(${col},${FAB.far})`);
+      g.strokeStyle = grad;
+      g.lineWidth = Math.max(0.75, (S / 520) * sp.k);
+      g.lineJoin = 'round';
+      g.globalAlpha = al * FAB.a;
+      g.stroke();
+      // v diaľke sa rovina stráca v opare
+      const ya = hy + (y0 - hy) * sMin;
+      const yb = hy + (y0 - hy) * 0.6;
+      if (yb > 0) {
+        const fade = g.createLinearGradient(0, ya, 0, yb);
+        fade.addColorStop(0, 'rgba(0,0,0,0)');
+        fade.addColorStop(1, 'rgba(0,0,0,1)');
+        g.globalCompositeOperation = 'destination-in';
+        g.globalAlpha = 1;
+        g.fillStyle = fade;
+        g.fillRect(0, 0, W, H);
+        g.globalCompositeOperation = 'source-over';
       }
     }
 
@@ -1416,6 +1505,22 @@ registerProcessor('hud-rec',HudRec);`;
         this.c.width = w;
         this.c.height = h;
       }
+      this._cw = this.c.clientWidth;
+      this._ch = this.c.clientHeight;
+      // plátno priestoru leží za celou kartou; rozlíšenie je zhora ohraničené plochou
+      const sc = this.spaceC;
+      if (sc) {
+        const sr = sc.getBoundingClientRect();
+        const sd = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2e6 / Math.max(1, sr.width * sr.height)));
+        const sw = Math.max(1, Math.round(sr.width * sd));
+        const sh = Math.max(1, Math.round(sr.height * sd));
+        if (sc.width !== sw || sc.height !== sh) {
+          sc.width = sw;
+          sc.height = sh;
+        }
+        this.sp = { g: this._spG || (this._spG = sc.getContext('2d')), k: sd / dpr, x: (r.left - sr.left) * sd, y: (r.top - sr.top) * sd, w: sw, h: sh };
+        this._spSig = '';
+      }
     }
 
     /* reakcie: dotyk (vlna), prijatý povel (usporiadanie), nerozumie (zavrtenie) */
@@ -1439,6 +1544,7 @@ registerProcessor('hud-rec',HudRec);`;
       const g = this.g;
       const w = this.c.width;
       const h = this.c.height;
+      if ((this._geoN = (this._geoN || 0) + 1) % 20 === 0 && (this.c.clientWidth !== this._cw || this.c.clientHeight !== this._ch)) this.resize();
       if (w < 4 || h < 4) return;
       this.t += dt;
       const t = this.t;
@@ -1631,8 +1737,9 @@ registerProcessor('hud-rec',HudRec);`;
       g.fillStyle = grad;
       g.fillRect(cx - R * 2.1, cy - R * 2.1, R * 4.2, R * 4.2);
 
-      // tkanina priestoru sa pod entitou prehýba; pri hlase a údere sa jama prehĺbi
-      if (depthK > 0.004) this._fabric(g, cx, cy, R, px, col, depthK, 1 + 0.16 * voice + 0.22 * m * beat);
+      // tkanina priestoru (vlastné plátno za všetkým) sa pod entitou prehýba; pri hlase a údere sa jama prehĺbi,
+      // keď sa entita rozloží do okna, jama sa vyrovná
+      this._space(S, col, this.depth ? 0.4 + 0.6 * depthK : 0, (1 + 0.16 * voice + 0.22 * m * beat) * (0.3 + 0.7 * depthK));
 
       g.strokeStyle = `rgb(${col})`;
       g.fillStyle = `rgb(${col})`;
@@ -2154,6 +2261,7 @@ registerProcessor('hud-rec',HudRec);`;
       }
       this.toggleAttribute('scroll', scroll);
       hud.classList.toggle('scroll', scroll);
+      if (this._infoBox) hud.style.setProperty('--ih', `${this._infoBox.offsetHeight}px`);
       if (this._orb) this._orb.resize();
       this._camDirty = true;
     }
@@ -2447,10 +2555,13 @@ registerProcessor('hud-rec',HudRec);`;
 
       const main = el('div', 'main');
       main.append(info, stage);
-      hud.append(top, main);
+      this._infoBox = info;
+      const space = el('canvas', 'space');
+      hud.append(space, top, main);
       root.append(style, hud);
 
       this._orb = new Orb(canvas);
+      this._orb.spaceC = space;
       this._syncColors();
 
       this._orb.effects = c.weather_effects !== false;
