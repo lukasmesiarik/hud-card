@@ -10,6 +10,7 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 - Povely pre kamery a „stav domu“ vybaví karta sama. Vetu o inom zariadení, v ktorej sa slovo kamera len vyskytuje („zapni Kamera 1 Reflektor“), aj dlhší povel pri otvorenej kamere („vypni telku“) pustí asistentovi; obraz zavrie „zavri“ alebo „zavri kameru“.
 - Stavová hláška s tromi úrovňami (oznam, upozornenie, poplach). Ťuknutím sa otvorí prehľad Stav domu.
 - Entita reaguje na počasie, teplotu, dotyk, prijatý povel a poplach.
+- Satelitná funkcia: čo v dome práve beží (hudba, vysávač, sauna), obieha okolo entity ako satelit na vodítku, s obrázkom, popisom a základným ovládaním.
 - Rozloženie sa prispôsobí telefónu, tabletu aj monitoru.
 
 ## Entita v priestore
@@ -180,6 +181,33 @@ Telefón so stavovým riadkom, výrezom kamery v displeji alebo lištou gest: ke
 fullscreen: true           # predvolené; false = karta ostane medzi lištami systému
 insets: { top: 30 }        # ručný odstup obsahu v px (top, right, bottom, left) pre zariadenie, ktoré okraje nehlási
 ```
+
+## Satelitná funkcia
+
+Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Popis je vždy vodorovne a vlečie sa za satelitom. Ťuknutím na satelit sa rozbalia tlačidlá v dvoch radoch pozdĺž dráhy; kým sú rozbalené, obeh stojí, a po 12 sekundách bez dotyku sa zbalia. Ťuknutie mimo satelitu je hlas ako doteraz.
+
+Kým satelity bežia, entita im ustúpi: zmenší sa a posunie tak, aby sa celý obeh zmestil medzi údaje vľavo, okraj obrazovky a text rozhovoru pod entitou. Na tablete 1280 × 800 je to asi o štvrtinu. Keď posledný satelit zmizne, entita sa vráti. Na úzkej obrazovke (telefón na výšku, okno 4 : 3) stoja satelity v riadku pod entitou a tlačidlá sa rozbalia pod popisom.
+
+| Druh | Kedy sa ukáže | Čo ukazuje | Tlačidlá |
+| --- | --- | --- | --- |
+| Hudba | prehrávač Music Assistanta hrá (sám, bez štítku); pozastavený ostane 10 minút | obrázok, skladba, interpret, kde hrá | prehrať alebo pozastaviť, vypnúť, hlasitosť − a + |
+| Vysávač | `vacuum` so štítkom vysáva, vracia sa alebo stojí | miestnosť a priebeh | pauza alebo pokračovať, do doku |
+| Kúrenie | `climate` so štítkom nie je vypnuté (sauna) | teplota a cieľ | vypnúť |
+| Iné | entita so štítkom je zapnutá | názov a ako dlho beží | vypnúť |
+
+Štítok v Home Assistantovi je **HUD satelit** (`hud_satelit`). „Vypnúť“ pri hudbe zastaví prehrávanie a vypne prehrávač; prehrávač bez vypínania sa len zastaví. Skupina prehrávačov a jej členovia, ktorí hrajú tú istú frontu, sú jeden satelit. Naraz sa ukáže najviac šesť satelitov.
+
+```yaml
+satellites:                 # false = funkciu vypnúť; všetko ostatné je voliteľné
+  media: auto               # auto = prehrávače Music Assistanta · false · alebo zoznam entít
+  names: { vacuum.roborock_s8_maxv_ultra: Rudolf }   # meno do popisu („Rudolf vysáva“)
+  rooms: { Bedroom: Izba Laura }                      # preklad miestností z mapy vysávača
+  period: 240               # sekúnd na jeden obeh; 0 = satelity stoja
+  pause_minutes: 10
+  volume_step: 3
+```
+
+Pri `animations: false` alebo zmenšenom pohybe v systéme satelity neobiehajú a ukážu sa hneď.
 
 ## Vydania
 
