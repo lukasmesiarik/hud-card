@@ -129,7 +129,7 @@ Karta na svojom dashboarde skryje hornú lištu aj bočné menu Home Assistanta,
 
 Ako sa k menu a lište dostať:
 
-- Hlasom: „zobraz bočné menu“ ich vráti, „skry bočné menu“ ich skryje.
+- Hlasom: „otvor mi menu“ ich vráti, „zavri menu“ ich skryje. Karta rozumie aj „zobraz bočné menu“ a „skry bočné menu“.
 - Dotykom: ťukni na stavovú hlášku vľavo hore; v prehľade je dole tlačidlo „Zobraziť menu a lištu HA“.
 - Zobrazené menu sa po dvoch minútach skryje samo. Pri úprave dashboardu sa neskrýva.
 

@@ -27,7 +27,8 @@
  *                                   #   auto = len vo Fully Kiosk Browser alebo pod účtom „kiosk“
  *                                   #   [meno, meno] = len pre týchto používateľov
  *                                   #   v adrese: ?kiosk skrývanie zapne, ?nokiosk vypne; pri úprave dashboardu sa neskrýva
- *                                   #   hlasom: „zobraz bočné menu“ / „skry bočné menu“ (po 2 min sa skryje samo)
+ *                                   #   hlasom: „otvor mi menu“ / „zavri menu“ (po 2 min sa skryje samo);
+ *                                   #   rozumie aj „zobraz bočné menu“, „skry bočné menu“
  *                                   #   dotykom: ťukni na stavovú hlášku vľavo hore, v prehľade je tlačidlo na menu
  *   hint: Ťukni kamkoľvek a hovor   # text pod entitou v pokoji
  *   ok_text: Všetky systémy v poriadku
@@ -121,7 +122,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.13.1';
+  const VERSION = '2.13.2';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -348,7 +349,7 @@
       timeout: 'Asistent neodpovedal včas. Skús to znova.',
       noForecast: 'Predpoveď sa nepodarilo načítať.',
       today: 'dnes', tomorrow: 'zajtra', inDays: (n) => `za ${n} ${n >= 2 && n <= 4 ? 'dni' : 'dní'}`,
-      menuShown: 'Bočné menu je zobrazené.', menuHidden: 'Bočné menu je skryté.',
+      menuShown: 'Menu a horná lišta sú zobrazené.', menuHidden: 'Menu a horná lišta sú skryté.',
       menuShow: 'Zobraziť menu a lištu HA', menuHide: 'Skryť menu a lištu HA',
       allCams: 'Všetky kamery', camClosed: 'Kamera zatvorená.', noCam: (n) => `Kameru ${n} tu nemám.`, cam: 'Kamera',
       statusTitle: 'Stav domu', allOk: 'bez hlásení', count: (n) => (n === 1 ? '1 hlásenie' : `${n} ${n >= 2 && n <= 4 ? 'hlásenia' : 'hlásení'}`),
@@ -365,7 +366,7 @@
       micDenied: 'The browser blocked the microphone. Opening the Assist dialog.',
       timeout: 'The assistant did not answer in time. Try again.',
       today: 'today', tomorrow: 'tomorrow', inDays: (n) => `in ${n} days`,
-      menuShown: 'The side menu is shown.', menuHidden: 'The side menu is hidden.',
+      menuShown: 'The menu and header are shown.', menuHidden: 'The menu and header are hidden.',
       menuShow: 'Show the HA menu and header', menuHide: 'Hide the HA menu and header',
       allCams: 'All cameras', camClosed: 'Camera closed.', noCam: (n) => `There is no camera ${n}.`, cam: 'Camera',
       statusTitle: 'Home status', allOk: 'nothing to report', count: (n) => (n === 1 ? '1 notice' : `${n} notices`),
@@ -2262,7 +2263,7 @@ registerProcessor('hud-rec',HudRec);`;
       return (this._hass && this._hass.dockedSidebar === 'always_hidden') || (window.matchMedia && window.matchMedia('(max-width: 870px)').matches);
     }
 
-    /* povel „zobraz / skry bočné menu“ */
+    /* povel „otvor mi menu“ / „zavri menu“ */
     _kioskMenu(show, byVoice) {
       const toggle = (open) => this.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true, detail: { open } }));
       clearTimeout(this._kioskTimer);
@@ -2992,7 +2993,7 @@ registerProcessor('hud-rec',HudRec);`;
       for (const r of act) add(r, true);
       for (const r of rows) if (!r.active) add(r, false);
       if (!rows.length) box.append(el('div', 'pnote', t.noWatch));
-      // bočné menu a horná lišta HA bez hlasu: to isté ako povel „zobraz / skry bočné menu“
+      // bočné menu a horná lišta HA bez hlasu: to isté ako povel „otvor mi menu“ / „zavri menu“
       const hidden = !!this._kioskOn;
       const menu = el('button', 'pmenu', hidden ? t.menuShow : t.menuHide);
       menu.type = 'button';
@@ -3260,7 +3261,7 @@ registerProcessor('hud-rec',HudRec);`;
 
     _localCommand(text) {
       const n = hudNorm(text);
-      // bočné menu a horná lišta HA: „zobraz bočné menu“, „skry menu“
+      // bočné menu a horná lišta HA: „otvor mi menu“, „zavri menu“ (aj „zobraz bočné menu“, „skry menu“)
       if (HUD_MENU_RE.test(n) && n.split(' ').length <= 5) {
         const hide = HUD_MENU_HIDE_RE.test(n);
         if (hide || HUD_MENU_SHOW_RE.test(n)) {
