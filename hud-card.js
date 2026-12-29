@@ -22,11 +22,13 @@
  *   background: '#2c231c'           #   alert, background, background2, text
  *   animations: true                # false = entita sa hýbe len minimálne (šetrí tablet)
  *   height: 100vh                   # vlastná výška karty; inak sa dopočíta z výšky hornej lišty HA
- *   kiosk: auto                     # skryje hornú lištu a bočné menu HA, kým je karta na obrazovke
- *                                   #   auto (predvolené) = len vo Fully Kiosk Browser alebo pod účtom „kiosk“
- *                                   #   true = vždy · false = nikdy · [meno, meno] = len pre týchto používateľov
- *                                   #   v adrese: ?kiosk skrývanie zapne, ?nokiosk vypne
+ *   kiosk: true                     # skryje hornú lištu a bočné menu HA, kým je karta na obrazovke
+ *                                   #   true (predvolené) = všade · false = nikdy
+ *                                   #   auto = len vo Fully Kiosk Browser alebo pod účtom „kiosk“
+ *                                   #   [meno, meno] = len pre týchto používateľov
+ *                                   #   v adrese: ?kiosk skrývanie zapne, ?nokiosk vypne; pri úprave dashboardu sa neskrýva
  *                                   #   hlasom: „zobraz bočné menu“ / „skry bočné menu“ (po 2 min sa skryje samo)
+ *                                   #   dotykom: ťukni na stavovú hlášku vľavo hore, v prehľade je tlačidlo na menu
  *   hint: Ťukni kamkoľvek a hovor   # text pod entitou v pokoji
  *   ok_text: Všetky systémy v poriadku
  *   day_prefix: Dnes je             # text pred názvom dňa
@@ -119,7 +121,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.13.0';
+  const VERSION = '2.13.1';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -347,6 +349,7 @@
       noForecast: 'Predpoveď sa nepodarilo načítať.',
       today: 'dnes', tomorrow: 'zajtra', inDays: (n) => `za ${n} ${n >= 2 && n <= 4 ? 'dni' : 'dní'}`,
       menuShown: 'Bočné menu je zobrazené.', menuHidden: 'Bočné menu je skryté.',
+      menuShow: 'Zobraziť menu a lištu HA', menuHide: 'Skryť menu a lištu HA',
       allCams: 'Všetky kamery', camClosed: 'Kamera zatvorená.', noCam: (n) => `Kameru ${n} tu nemám.`, cam: 'Kamera',
       statusTitle: 'Stav domu', allOk: 'bez hlásení', count: (n) => (n === 1 ? '1 hlásenie' : `${n} ${n >= 2 && n <= 4 ? 'hlásenia' : 'hlásení'}`),
       noSignal: 'neodpovedá', missing: 'entita neexistuje', closeHint: 'Ťukni pre zatvorenie', justNow: 'práve teraz', since: 'od',
@@ -363,6 +366,7 @@
       timeout: 'The assistant did not answer in time. Try again.',
       today: 'today', tomorrow: 'tomorrow', inDays: (n) => `in ${n} days`,
       menuShown: 'The side menu is shown.', menuHidden: 'The side menu is hidden.',
+      menuShow: 'Show the HA menu and header', menuHide: 'Hide the HA menu and header',
       allCams: 'All cameras', camClosed: 'Camera closed.', noCam: (n) => `There is no camera ${n}.`, cam: 'Camera',
       statusTitle: 'Home status', allOk: 'nothing to report', count: (n) => (n === 1 ? '1 notice' : `${n} notices`),
       noSignal: 'not responding', missing: 'entity not found', closeHint: 'Tap to close', justNow: 'just now', since: 'since',
@@ -479,6 +483,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .prow.on.l-alert .d{background:var(--hud-alert);box-shadow:0 0 ${U(10)} var(--hud-alert);animation:blink 1s steps(2) infinite}
 .prow.on.l-alert .n{color:var(--hud-alert);font-weight:500}
 .pnote{padding:${U(10)} 0;border-top:1px solid ${MIX('--hud-accent', 14)};font-size:${U(15)};font-weight:300;color:${MIX('--hud-text', 62)}}
+.pend{position:sticky;bottom:${U(-4)};background:var(--hud-bg)}
+.pmenu{display:block;width:100%;margin:0;padding:${U(13)} 0;background:none;border:0;border-top:1px solid ${MIX('--hud-accent', 14)};font-family:var(--f-label);font-size:${U(12)};
+  letter-spacing:.2em;text-transform:uppercase;text-align:left;color:var(--hud-accent);cursor:pointer}
 .pfoot{padding:${U(10)} 0 ${U(8)};border-top:1px solid ${MIX('--hud-accent', 14)};font-family:var(--f-label);font-size:${U(10.5)};letter-spacing:.2em;
   text-transform:uppercase;color:${MIX('--hud-text', 38)}}
 
@@ -2193,15 +2200,17 @@ registerProcessor('hud-rec',HudRec);`;
        a pri odchode z dashboardu sa vrátia. */
     _kioskWanted() {
       const q = new URLSearchParams(window.location.search);
-      if (q.has('nokiosk')) return false;
+      if (q.has('nokiosk') || q.has('edit')) return false;   // pri úprave dashboardu lišta ostáva
+      const els = this._kioskEls();
+      if (els && els.root.lovelace && els.root.lovelace.editMode) return false;
       if (q.has('kiosk')) return true;
       const c = this._config ? this._config.kiosk : undefined;
       if (c === false || c === 'off') return false;
-      if (c === true || c === 'on') return true;
       const user = String((this._hass && this._hass.user && this._hass.user.name) || '').toLowerCase();
       if (Array.isArray(c)) return c.some((u) => String(u).toLowerCase() === user);
       if (c === 'fully') return !!window.fully;
-      return !!window.fully || user === 'kiosk';
+      if (c === 'auto') return !!window.fully || user === 'kiosk';
+      return true;   // predvolené: na každom zariadení a pod každým účtom
     }
 
     /* hui-root (koreň dashboardu) a jeho lišta: od karty nahor cez tieňové korene */
@@ -2983,7 +2992,19 @@ registerProcessor('hud-rec',HudRec);`;
       for (const r of act) add(r, true);
       for (const r of rows) if (!r.active) add(r, false);
       if (!rows.length) box.append(el('div', 'pnote', t.noWatch));
-      box.append(el('div', 'pfoot', t.closeHint));
+      // bočné menu a horná lišta HA bez hlasu: to isté ako povel „zobraz / skry bočné menu“
+      const hidden = !!this._kioskOn;
+      const menu = el('button', 'pmenu', hidden ? t.menuShow : t.menuHide);
+      menu.type = 'button';
+      menu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._closePanel();
+        this._kioskMenu(hidden, true);
+      });
+      // tlačidlo a pätička ostávajú na spodku okna viditeľné aj pri dlhom zozname
+      const end = el('div', 'pend');
+      end.append(menu, el('div', 'pfoot', t.closeHint));
+      box.append(end);
       this._panel.textContent = '';
       this._panel.append(box);
     }

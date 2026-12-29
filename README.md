@@ -125,17 +125,22 @@ Všetky nastavenia sú popísané v hlavičke súboru `hud-card.js`.
 
 ## Kiosk: bez hornej lišty a bočného menu
 
-Karta vie na svojom dashboarde skryť hornú lištu aj bočné menu Home Assistanta. Nič sa neukladá: platí to len v tomto načítaní stránky a pri odchode z dashboardu sa lišta aj menu vrátia. Netreba na to Browser Mod ani iný doplnok (bočné menu sa skrýva režimom kiosku, ktorý má Home Assistant od verzie 2026.1).
+Karta na svojom dashboarde skryje hornú lištu aj bočné menu Home Assistanta, na každom zariadení a pod každým účtom. Nič sa neukladá: platí to len v tomto načítaní stránky a pri odchode z dashboardu sa lišta aj menu vrátia. Netreba na to Browser Mod ani iný doplnok (bočné menu sa skrýva režimom kiosku, ktorý má Home Assistant od verzie 2026.1).
+
+Ako sa k menu a lište dostať:
+
+- Hlasom: „zobraz bočné menu“ ich vráti, „skry bočné menu“ ich skryje.
+- Dotykom: ťukni na stavovú hlášku vľavo hore; v prehľade je dole tlačidlo „Zobraziť menu a lištu HA“.
+- Zobrazené menu sa po dvoch minútach skryje samo. Pri úprave dashboardu sa neskrýva.
 
 ```yaml
-kiosk: auto      # predvolené: skrýva len vo Fully Kiosk Browser alebo pod účtom s menom „kiosk“
-# kiosk: true    # skrýva každému
+kiosk: true      # predvolené: skrýva všade
 # kiosk: false   # neskrýva nikdy
-# kiosk: [kiosk, tablet]   # skrýva len týmto používateľom
+# kiosk: auto    # len vo Fully Kiosk Browser alebo pod účtom s menom „kiosk“
+# kiosk: [kiosk, tablet]   # len týmto používateľom
 ```
 
-- V adrese: `?kiosk` skrývanie zapne, `?nokiosk` vypne (napríklad `…/dashboard-hud/hud?kiosk` ako úvodná stránka tabletu).
-- Hlasom: „zobraz bočné menu“ vráti menu aj lištu, „skry bočné menu“ ich skryje. Zobrazené menu sa po dvoch minútach skryje samo.
+V adrese `?nokiosk` skrývanie vypne a `?kiosk` zapne bez ohľadu na nastavenie.
 
 ## Vydania
 
