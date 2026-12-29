@@ -76,6 +76,9 @@
  *   weather_hot: 32                 # pri tejto teplote horí naplno
  *   weather_cold: 0                 # od tejto teploty nadol entita bledne do ľadova
  *   weather_emoji: false            # true = emoji počasia obieha okolo entity
+ *   sky: true                       # slnko (deň) a mesiac so skutočnou fázou (noc) na obežnej dráhe; false = vypnuté
+ *   sun: sun.sun                    # entita slnka pre deň/noc a výšku nad obzorom
+ *   depth: true                     # priestorové tieňovanie entity a tkanina, ktorá sa pod ňou prehýba; false = vypnuté
  *   weather_icons: { cloudy: ☁️ }   # vlastné emoji pre stavy počasia
  *   camera_seconds: 30              # po koľkých sekundách sa kamera sama zavrie
  *   cameras:                        # poradie = číslo kamery ("ukáž kameru 3")
@@ -108,7 +111,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.8.0';
+  const VERSION = '2.9.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -625,6 +628,29 @@ registerProcessor('hud-rec',HudRec);`;
     exceptional: { layers: [['wind', 70, 1.6]] },
   };
 
+  // slnko, mesiac a hviezdy podľa počasia: [viditeľnosť telesa 0..1, hviezdy 0..1, závoj 0..1 (teleso je len rozmazaná žiara)]
+  const WEATHER_SKY = {
+    sunny: [1, 1, 0], 'clear-night': [1, 1, 0], partlycloudy: [0.8, 0.55, 0.22], cloudy: [0.5, 0, 0.65], fog: [0.45, 0, 0.8],
+    rainy: [0.15, 0, 1], pouring: [0.06, 0, 1], hail: [0.1, 0, 1], lightning: [0.12, 0, 1], 'lightning-rainy': [0.06, 0, 1],
+    snowy: [0.2, 0, 1], 'snowy-rainy': [0.15, 0, 1], windy: [0.92, 0.8, 0], 'windy-variant': [0.55, 0.25, 0.5], exceptional: [0.3, 0, 0.8],
+  };
+  // fáza mesiaca z dátumu: 0 nov, 0.25 prvá štvrť, 0.5 spln, 0.75 posledná štvrť
+  const hudMoonPhase = (d) => {
+    const p = ((d.getTime() / 86400000 + 2440587.5 - 2451550.1) / 29.530588853) % 1;
+    return p < 0 ? p + 1 : p;
+  };
+  // stále rovnaké „náhodné“ čísla, aby povrch slnka a mesiaca vyzeral pri každom načítaní rovnako
+  const hudSeeded = (seed) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let v = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v;
+    return ((v ^ (v >>> 14)) >>> 0) / 4294967296;
+  };
+  // moria na privrátenej strane Mesiaca: [x, y (hore kladné), polomer x, polomer y] v polomeroch kotúča, sever hore
+  const HUD_MARIA = [[-0.55, 0.12, 0.3, 0.38], [-0.27, 0.48, 0.25, 0.22], [0.26, 0.4, 0.16, 0.16], [0.44, 0.12, 0.2, 0.17], [0.76, 0.26, 0.085, 0.1],
+    [0.66, -0.08, 0.12, 0.14], [0.47, -0.26, 0.075, 0.08], [-0.17, -0.36, 0.17, 0.15], [-0.52, -0.36, 0.095, 0.1], [0.02, 0.8, 0.42, 0.06],
+    [0.07, 0.2, 0.07, 0.06], [-0.4, -0.1, 0.16, 0.12]];
+
   class Orb {
     constructor(canvas) {
       this.c = canvas;
@@ -676,10 +702,34 @@ registerProcessor('hud-rec',HudRec);`;
       this.fxWave = this.fxOk = this.fxNo = null;
       this.win = null;
       this.geo = { cx: 0, cy: 0, R: 1 };
+      // priestor: farba tela gule, tieňovanie a tkanina; slnko/mesiac na obežnej dráhe
+      this.bg = [44, 35, 28];
+      this.depth = true;
+      this.sky = null;            // { night, low, phase, south } alebo null = bez telesa
+      this.skyVis = 1;
+      this.skyVeil = 0;
+      this.starK = 1;
+      this.skyVisS = 1;
+      this.skyVeilS = 0;
+      this.starKS = 1;
+      this.nightS = -1;
+      this.skyA = 0.9;
+      this._tex = {};
+      this._buf = new Float32Array(N * 4);
+      this._front = new Uint8Array(N);
+      const sr = hudSeeded(11);
+      this.stars = Array.from({ length: 84 }, () => ({ x: sr() * 2 - 1, y: sr() * 2 - 1, s: 0.3 + sr() * 0.7, ph: sr() * 6.283, b: 0.45 + 0.55 * sr() }));
     }
 
-    setWeather(state, emoji) {
+    setWeather(state, emoji, clouds) {
       this.emoji = emoji || '';
+      const skyDef = WEATHER_SKY[state] || [1, 1, 0];
+      let vis = skyDef[0];
+      // pokrytie oblohy z entity počasia spresní, ako veľmi teleso presvitá
+      if (Number.isFinite(clouds) && skyDef[2] <= 0.25) vis = Math.min(vis, clamp(1.05 - 0.6 * (clouds / 100), 0.45, 1));
+      this.skyVis = vis;
+      this.starK = skyDef[1];
+      this.skyVeil = skyDef[2];
       if (state === this.weather) return;
       this.weather = state;
       const def = WEATHER_FX[state];
@@ -708,6 +758,7 @@ registerProcessor('hud-rec',HudRec);`;
       };
       g.lineCap = 'round';
       for (const layer of fx.layers) {
+        if (this.sky && (layer.kind === 'sun' || layer.kind === 'stars')) continue;
         const sp = layer.speed;
         g.strokeStyle = g.fillStyle = `rgb(${col})`;
         switch (layer.kind) {
@@ -881,6 +932,446 @@ registerProcessor('hud-rec',HudRec);`;
         g.fill();
       }
       g.lineCap = 'butt';
+    }
+
+    /* ---------- priestor: tkanina, telo gule, hviezdy, slnko a mesiac ---------- */
+
+    /* Tkanina priestoru: sieť sústredných kruhov a lúčov v perspektíve, ktorá sa pod entitou prehýba do jamy. */
+    _fabric(g, cx, cy, R, px, col, alpha, pull) {
+      const q = 0.3;
+      const y0 = cy + R * 0.58;
+      const D = R * 0.72 * pull;
+      const r0 = R * 0.85;
+      const well = (r) => D / (1 + (r / r0) * (r / r0));
+      const ring = (k, n) => R * (0.3 + 1.66 * Math.pow(k / (n - 1), 1.3));
+      const grad = g.createRadialGradient(cx, y0 + D * 0.6, R * 0.25, cx, y0, R * 1.98);
+      grad.addColorStop(0, `rgba(${col},1)`);
+      grad.addColorStop(0.55, `rgba(${col},0.55)`);
+      grad.addColorStop(1, `rgba(${col},0)`);
+      g.globalCompositeOperation = 'lighter';
+      g.strokeStyle = grad;
+      g.lineWidth = 1 * px;
+      const K = 11;
+      const M = 28;
+      for (let front = 0; front < 2; front++) {
+        g.globalAlpha = alpha * (front ? 0.27 : 0.11);
+        g.beginPath();
+        for (let k = 0; k < K; k++) {
+          const r = ring(k, K);
+          const yy = y0 + well(r);
+          g.moveTo(cx + (front ? r : -r), yy);
+          g.ellipse(cx, yy, r, r * q, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
+        }
+        for (let i = 0; i < M; i++) {
+          const th = (i / M) * 6.2832 + 0.11;
+          const sn = Math.sin(th);
+          if ((sn > 0) !== !!front) continue;
+          const cs = Math.cos(th);
+          for (let j = 0; j <= 9; j++) {
+            const r = ring(j, 10);
+            const x = cx + r * cs;
+            const y = y0 + r * sn * q + well(r);
+            if (j) g.lineTo(x, y);
+            else g.moveTo(x, y);
+          }
+        }
+        g.stroke();
+      }
+    }
+
+    /* Telo gule: tmavý kotúč medzi zadnými a prednými bodmi, na odvrátenej strane hustejší, a svetlo na okraji. */
+    _bodyDisc(g, cx, cy, R, px, col, L, dirK, alpha) {
+      if (alpha < 0.01) return;
+      const b = this.bg;
+      const dark = `${Math.round(b[0] * 0.48)},${Math.round(b[1] * 0.48)},${Math.round(b[2] * 0.48)}`;
+      const lx = cx + L[0] * R * 0.5;
+      const ly = cy + L[1] * R * 0.5;
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1;
+      let grad = g.createRadialGradient(lx, ly, R * 0.05, cx, cy, R * 1.02);
+      grad.addColorStop(0, `rgba(${dark},${0.3 * alpha})`);
+      grad.addColorStop(0.55, `rgba(${dark},${0.56 * alpha})`);
+      grad.addColorStop(1, `rgba(${dark},${0.82 * alpha})`);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(cx, cy, R * 0.985, 0, 6.2832);
+      g.fill();
+      g.globalCompositeOperation = 'lighter';
+      // tenká atmosféra po celom obvode
+      g.strokeStyle = `rgb(${col})`;
+      g.globalAlpha = 0.14 * alpha;
+      g.lineWidth = 1.2 * px;
+      g.beginPath();
+      g.arc(cx, cy, R * 0.99, 0, 6.2832);
+      g.stroke();
+      if (dirK > 0.01) {
+        // odlesk na osvetlenej strane a tenký svetlý okraj smerom k svetlu
+        const face = 0.35 + 0.65 * clamp(L[2] * 0.5 + 0.5, 0, 1);
+        grad = g.createRadialGradient(lx, ly, 0, lx, ly, R * 0.95);
+        grad.addColorStop(0, `rgba(${col},${0.2 * dirK * face * alpha})`);
+        grad.addColorStop(1, `rgba(${col},0)`);
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(cx, cy, R * 0.985, 0, 6.2832);
+        g.fill();
+        const la = Math.atan2(L[1], L[0]);
+        const flat = Math.hypot(L[0], L[1]);
+        g.strokeStyle = `rgb(${col})`;
+        g.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+          g.globalAlpha = (0.42 - 0.12 * i) * dirK * alpha * (0.35 + 0.65 * flat);
+          g.lineWidth = (1.1 + 1.3 * i) * px;
+          g.beginPath();
+          g.arc(cx, cy, R * 0.99, la - 1.15 + 0.2 * i, la + 1.15 - 0.2 * i);
+          g.stroke();
+        }
+        g.lineCap = 'butt';
+      }
+      g.fillStyle = g.strokeStyle = `rgb(${col})`;
+      g.globalAlpha = 1;
+    }
+
+    /* Nočná obloha: hviezdy, ktorých svetlo entita ohýba, takže sa pri jej okraji zhusťujú a odsúvajú. */
+    _stars(g, cx, cy, R, px, t, k) {
+      const H = R * 1.96;
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = 'rgb(232,236,255)';
+      for (const s of this.stars) {
+        let dx = s.x * H;
+        let dy = s.y * H;
+        const r = Math.hypot(dx, dy) || 1;
+        if (r > H) continue;
+        const rl = r + (R * R * 0.42) / r;
+        if (rl > H) continue;
+        dx *= rl / r;
+        dy *= rl / r;
+        g.globalAlpha = k * s.b * (0.25 + 0.75 * Math.abs(Math.sin(t * 0.6 * s.s + s.ph))) * clamp((H - rl) / (H * 0.12), 0, 1);
+        const z = (0.8 + 1.5 * s.s) * px;
+        g.fillRect(cx + dx - z / 2, cy + dy - z / 2, z, z);
+      }
+    }
+
+    /* Teleso na obežnej dráhe: cez deň slnko, v noci mesiac; pri východe a západe sa prelínajú. */
+    _body(g, o, R, px, t, alpha) {
+      const sky = this.sky;
+      if (!sky) return;
+      const kz = 1 + 0.26 * (o.z / o.A);
+      const size = clamp(Math.ceil((R * 0.2 * 1.3 * 2) / 16) * 16, 48, 320);
+      const night = this.nightS;
+      if (night < 0.98) this._sun(g, o.x, o.y, R * 0.19 * kz, this.skyVisS * (1 - night) * alpha, this.skyVeilS, sky.low || 0, t, px, size);
+      if (night > 0.02) this._moon(g, o.x, o.y, R * 0.16 * kz, this.skyVisS * night * alpha, this.skyVeilS, sky.phase, sky.south, px, size);
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 1;
+    }
+
+    _sun(g, x, y, r, a, veil, low, t, px, size) {
+      if (a < 0.01) return;
+      const lo = (v) => Math.round(v * (1 - 0.4 * low));
+      const c = `255,${lo(214)},${lo(140)}`;
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 1;
+      // koróna; za oblakmi je väčšia a plochejšia
+      const cr = r * (3.4 + 2.4 * veil);
+      let grad = g.createRadialGradient(x, y, r * 0.6, x, y, cr);
+      grad.addColorStop(0, `rgba(${c},${0.55 * a * (1 - 0.4 * veil)})`);
+      grad.addColorStop(0.32, `rgba(${c},${0.17 * a})`);
+      grad.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(x, y, cr, 0, 6.2832);
+      g.fill();
+      const detail = clamp(a * (1 - veil) * 1.15, 0, 1);
+      if (detail > 0.05) {
+        // lúče koróny: pomaly sa otáčajú a dýchajú
+        g.fillStyle = `rgb(${c})`;
+        for (let i = 0; i < 12; i++) {
+          const an = (i / 12) * 6.2832 + t * 0.025 + (i % 2) * 0.13;
+          const len = r * (1.5 + 0.6 * Math.sin(t * 0.7 + i * 2.1) + (i % 3 === 0 ? 0.9 : 0));
+          g.globalAlpha = 0.11 * detail;
+          g.beginPath();
+          g.moveTo(x + Math.cos(an - 0.085) * r * 0.97, y + Math.sin(an - 0.085) * r * 0.97);
+          g.lineTo(x + Math.cos(an) * (r + len), y + Math.sin(an) * (r + len));
+          g.lineTo(x + Math.cos(an + 0.085) * r * 0.97, y + Math.sin(an + 0.085) * r * 0.97);
+          g.closePath();
+          g.fill();
+        }
+        // protuberancie: slučky plazmy nad okrajom, otáčajú sa s povrchom
+        g.strokeStyle = `rgb(255,${lo(128)},${lo(72)})`;
+        g.lineCap = 'round';
+        g.lineWidth = Math.max(0.8, r * 0.03);
+        for (let i = 0; i < 3; i++) {
+          const an = t * 0.04 + i * 2.25 + 0.6;
+          const sp = 0.11 + 0.035 * i;
+          const hh = r * (0.17 + 0.11 * Math.sin(t * 0.45 + i * 1.9));
+          g.globalAlpha = 0.5 * detail;
+          g.beginPath();
+          g.moveTo(x + Math.cos(an - sp) * r * 0.97, y + Math.sin(an - sp) * r * 0.97);
+          g.quadraticCurveTo(x + Math.cos(an) * (r + hh * 1.7), y + Math.sin(an) * (r + hh * 1.7), x + Math.cos(an + sp) * r * 0.97, y + Math.sin(an + sp) * r * 0.97);
+          g.stroke();
+        }
+        g.lineCap = 'butt';
+        // kotúč: okrajové stemnenie, granulácia a škvrny sa otáčajú, druhá vrstva proti nim – povrch vrie
+        const tex = this._sunTex(size, low);
+        g.globalCompositeOperation = 'source-over';
+        g.globalAlpha = detail;
+        g.save();
+        g.translate(x, y);
+        g.rotate(t * 0.04);
+        g.drawImage(tex, -r, -r, r * 2, r * 2);
+        g.restore();
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = 0.55 * detail;
+        g.save();
+        g.translate(x, y);
+        g.rotate(-t * 0.085);
+        g.drawImage(this._sunNoiseTex(size), -r, -r, r * 2, r * 2);
+        g.restore();
+      }
+      if (detail < 0.6) {
+        // za oblakmi alebo v hmle ostane len rozmazaný svetlý kotúč
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = 1;
+        grad = g.createRadialGradient(x, y, 0, x, y, r * 1.6);
+        grad.addColorStop(0, `rgba(255,${lo(248)},${lo(228)},${0.8 * a * (1 - detail)})`);
+        grad.addColorStop(0.55, `rgba(${c},${0.35 * a * (1 - detail)})`);
+        grad.addColorStop(1, `rgba(${c},0)`);
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(x, y, r * 1.6, 0, 6.2832);
+        g.fill();
+      }
+    }
+
+    _moon(g, x, y, r, a, veil, phase, south, px, size) {
+      if (a < 0.01) return;
+      const illum = 0.5 - 0.5 * Math.cos(6.2832 * phase);
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 1;
+      // svit okolo mesiaca rastie s osvetlenou časťou; v opare je väčší a plochejší
+      const hr = r * (2.8 + 2.6 * veil);
+      let grad = g.createRadialGradient(x, y, r * 0.7, x, y, hr);
+      grad.addColorStop(0, `rgba(214,222,250,${(0.08 + 0.24 * illum) * a})`);
+      grad.addColorStop(1, 'rgba(214,222,250,0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(x, y, hr, 0, 6.2832);
+      g.fill();
+      const detail = clamp(a * (1 - 0.85 * veil) * 1.15, 0, 1);
+      if (detail > 0.05) {
+        g.globalCompositeOperation = 'source-over';
+        g.globalAlpha = detail;
+        g.save();
+        g.translate(x, y);
+        if (south) g.rotate(Math.PI);
+        g.drawImage(this._moonTex(size, phase), -r, -r, r * 2, r * 2);
+        g.restore();
+      }
+      if (detail < 0.6) {
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = 1;
+        grad = g.createRadialGradient(x, y, 0, x, y, r * 1.5);
+        grad.addColorStop(0, `rgba(226,232,250,${0.6 * a * (0.25 + 0.75 * illum) * (1 - detail)})`);
+        grad.addColorStop(1, 'rgba(226,232,250,0)');
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(x, y, r * 1.5, 0, 6.2832);
+        g.fill();
+      }
+    }
+
+    /* Predkreslený kotúč Slnka: okrajové stemnenie, granulácia, škvrny s polotieňom. Pri nízkom slnku červenie. */
+    _sunTex(size, low) {
+      const key = `${size}|${low.toFixed(1)}`;
+      if (this._tex.sunKey === key) return this._tex.sun;
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const x = c.getContext('2d');
+      const r = size / 2;
+      const rnd = hudSeeded(7);
+      const lo = (v) => Math.round(v * (1 - 0.4 * low));
+      let grad = x.createRadialGradient(r, r, 0, r, r, r);
+      grad.addColorStop(0, `rgb(255,${lo(252)},${lo(232)})`);
+      grad.addColorStop(0.55, `rgb(255,${lo(238)},${lo(176)})`);
+      grad.addColorStop(0.86, `rgb(255,${lo(198)},${lo(100)})`);
+      grad.addColorStop(1, `rgb(238,${lo(130)},${lo(42)})`);
+      x.fillStyle = grad;
+      x.beginPath();
+      x.arc(r, r, r * 0.985, 0, 6.2832);
+      x.fill();
+      x.save();
+      x.clip();
+      for (let i = 0; i < 460; i++) {
+        const an = rnd() * 6.2832;
+        const d = Math.sqrt(rnd()) * r * 0.97;
+        x.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.075)' : `rgba(170,${lo(80)},0,0.075)`;
+        x.beginPath();
+        x.arc(r + Math.cos(an) * d, r + Math.sin(an) * d, r * (0.018 + 0.032 * rnd()), 0, 6.2832);
+        x.fill();
+      }
+      for (const [sx, sy, sr] of [[-0.34, 0.1, 0.05], [-0.22, 0.19, 0.028], [0.36, -0.2, 0.04], [0.47, -0.12, 0.022]]) {
+        const px0 = r + sx * r;
+        const py0 = r + sy * r;
+        grad = x.createRadialGradient(px0, py0, 0, px0, py0, sr * r * 2.3);
+        grad.addColorStop(0, 'rgba(110,48,0,0.6)');
+        grad.addColorStop(1, 'rgba(110,48,0,0)');
+        x.fillStyle = grad;
+        x.beginPath();
+        x.arc(px0, py0, sr * r * 2.3, 0, 6.2832);
+        x.fill();
+        x.fillStyle = 'rgba(46,16,0,0.88)';
+        x.beginPath();
+        x.ellipse(px0, py0, sr * r, sr * r * 0.8, 0.4, 0, 6.2832);
+        x.fill();
+      }
+      x.restore();
+      this._tex.sun = c;
+      this._tex.sunKey = key;
+      return c;
+    }
+
+    _sunNoiseTex(size) {
+      if (this._tex.noiseKey === size) return this._tex.noise;
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const x = c.getContext('2d');
+      const r = size / 2;
+      const rnd = hudSeeded(23);
+      x.beginPath();
+      x.arc(r, r, r * 0.97, 0, 6.2832);
+      x.clip();
+      for (let i = 0; i < 110; i++) {
+        const an = rnd() * 6.2832;
+        const d = Math.sqrt(rnd()) * r * 0.9;
+        const br = r * (0.06 + 0.1 * rnd());
+        const bx = r + Math.cos(an) * d;
+        const by = r + Math.sin(an) * d;
+        const grad = x.createRadialGradient(bx, by, 0, bx, by, br);
+        grad.addColorStop(0, 'rgba(255,246,214,0.2)');
+        grad.addColorStop(1, 'rgba(255,246,214,0)');
+        x.fillStyle = grad;
+        x.beginPath();
+        x.arc(bx, by, br, 0, 6.2832);
+        x.fill();
+      }
+      this._tex.noise = c;
+      this._tex.noiseKey = size;
+      return c;
+    }
+
+    /* Predkreslený kotúč Mesiaca: moria, jasné krátery s lúčmi, drobné krátery a skutočná fáza s popolavým svitom. */
+    _moonTex(size, phase) {
+      const sh = this.bg.map((v) => Math.round(v * 0.86));
+      const key = `${size}|${phase.toFixed(2)}|${sh.join(',')}`;
+      if (this._tex.moonKey === key) return this._tex.moon;
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const x = c.getContext('2d');
+      const r = size / 2;
+      const R0 = r * 0.985;
+      const rnd = hudSeeded(41);
+      let grad = x.createRadialGradient(r, r, 0, r, r, R0);
+      grad.addColorStop(0, '#f1ecdf');
+      grad.addColorStop(0.7, '#dcd6c7');
+      grad.addColorStop(1, '#b4ae9f');
+      x.fillStyle = grad;
+      x.beginPath();
+      x.arc(r, r, R0, 0, 6.2832);
+      x.fill();
+      x.save();
+      x.clip();
+      // zrno vrchovín
+      for (let i = 0; i < 380; i++) {
+        const an = rnd() * 6.2832;
+        const d = Math.sqrt(rnd()) * R0;
+        x.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(70,70,80,0.06)';
+        x.beginPath();
+        x.arc(r + Math.cos(an) * d, r + Math.sin(an) * d, R0 * (0.012 + 0.03 * rnd()), 0, 6.2832);
+        x.fill();
+      }
+      // moria
+      for (const [mx, my, rx, ry] of HUD_MARIA) {
+        x.save();
+        x.translate(r + mx * R0, r - my * R0);
+        x.scale(rx * R0, ry * R0);
+        grad = x.createRadialGradient(0, 0, 0, 0, 0, 1);
+        grad.addColorStop(0, 'rgba(66,68,78,0.5)');
+        grad.addColorStop(0.62, 'rgba(66,68,78,0.44)');
+        grad.addColorStop(1, 'rgba(66,68,78,0)');
+        x.fillStyle = grad;
+        x.beginPath();
+        x.arc(0, 0, 1, 0, 6.2832);
+        x.fill();
+        x.restore();
+      }
+      // drobné krátery: svetlý val a tmavé dno
+      for (let i = 0; i < 70; i++) {
+        const an = rnd() * 6.2832;
+        const d = Math.sqrt(rnd()) * R0 * 0.94;
+        const cr = R0 * (0.012 + 0.03 * rnd() * rnd());
+        const kx = r + Math.cos(an) * d;
+        const ky = r + Math.sin(an) * d;
+        x.fillStyle = 'rgba(60,60,70,0.22)';
+        x.beginPath();
+        x.arc(kx, ky, cr, 0, 6.2832);
+        x.fill();
+        x.strokeStyle = 'rgba(255,255,250,0.3)';
+        x.lineWidth = Math.max(0.6, cr * 0.35);
+        x.beginPath();
+        x.arc(kx, ky, cr, 3.6, 5.9);
+        x.stroke();
+      }
+      // jasné krátery s lúčmi: Tycho, Koperník, Kepler, Aristarchos
+      for (const [kx0, ky0, kr, rays, len] of [[-0.1, -0.68, 0.034, 11, 0.75], [-0.33, 0.16, 0.03, 8, 0.22], [-0.6, 0.13, 0.02, 6, 0.14], [-0.68, 0.4, 0.022, 0, 0]]) {
+        const kx = r + kx0 * R0;
+        const ky = r - ky0 * R0;
+        x.strokeStyle = 'rgba(255,255,248,0.13)';
+        x.lineWidth = Math.max(0.7, R0 * 0.012);
+        for (let i = 0; i < rays; i++) {
+          const an = (i / rays) * 6.2832 + rnd() * 0.5;
+          const ll = R0 * len * (0.45 + 0.55 * rnd());
+          x.beginPath();
+          x.moveTo(kx, ky);
+          x.lineTo(kx + Math.cos(an) * ll, ky + Math.sin(an) * ll);
+          x.stroke();
+        }
+        grad = x.createRadialGradient(kx, ky, 0, kx, ky, kr * R0 * 2.2);
+        grad.addColorStop(0, 'rgba(255,255,250,0.9)');
+        grad.addColorStop(0.4, 'rgba(255,255,250,0.5)');
+        grad.addColorStop(1, 'rgba(255,255,250,0)');
+        x.fillStyle = grad;
+        x.beginPath();
+        x.arc(kx, ky, kr * R0 * 2.2, 0, 6.2832);
+        x.fill();
+      }
+      // tmavé dná kráterov Plato a Grimaldi
+      for (const [kx0, ky0, rx, ry] of [[-0.13, 0.78, 0.05, 0.028], [-0.88, -0.08, 0.03, 0.06]]) {
+        x.fillStyle = 'rgba(58,60,70,0.55)';
+        x.beginPath();
+        x.ellipse(r + kx0 * R0, r - ky0 * R0, rx * R0, ry * R0, 0, 0, 6.2832);
+        x.fill();
+      }
+      x.restore();
+      // fáza: tieň ohraničuje okraj kotúča a elipsa terminátora; v tieni ostáva slabý popolavý svit
+      const cv = Math.cos(6.2832 * phase);
+      const waxing = phase < 0.5;
+      x.globalCompositeOperation = 'source-atop';
+      for (const [off, al] of [[0.1, 0.3], [0.05, 0.4], [0, 0.9]]) {
+        const cc = clamp(cv + off, -1, 1);
+        x.fillStyle = `rgba(${sh.join(',')},${al})`;
+        x.beginPath();
+        x.arc(r, r, R0 * 1.02, -Math.PI / 2, Math.PI / 2, waxing);
+        for (let i = 0; i <= 32; i++) {
+          const yy = R0 * 1.02 * (1 - (2 * i) / 32);
+          const half = Math.sqrt(Math.max(0, R0 * R0 * 1.0404 - yy * yy));
+          x.lineTo(r + (waxing ? cc : -cc) * half, r + yy);
+        }
+        x.closePath();
+        x.fill();
+      }
+      x.globalCompositeOperation = 'source-over';
+      this._tex.moon = c;
+      this._tex.moonKey = key;
+      return c;
     }
 
     static rgb(css) {
@@ -1074,6 +1565,41 @@ registerProcessor('hud-rec',HudRec);`;
       const AL = (a, k) => clamp(a * k, 0, 1);
       this.geo = { cx: w / 2, cy: h / 2, R };
 
+      // obloha: slnko alebo mesiac podľa dňa a noci, viditeľnosť podľa počasia
+      const sky = fx && this.sky ? this.sky : null;
+      const ks = 1 - Math.exp(-dt * 0.9);
+      this.skyVisS += (this.skyVis - this.skyVisS) * ks;
+      this.skyVeilS += (this.skyVeil - this.skyVeilS) * ks;
+      this.starKS += (this.starK - this.starKS) * ks;
+      if (sky) {
+        if (this.nightS < 0) this.nightS = sky.night ? 1 : 0;
+        this.nightS += ((sky.night ? 1 : 0) - this.nightS) * (1 - Math.exp(-dt * 0.5));
+        this.skyA = (this.skyA + dt * 0.15) % 6.2832;
+      }
+      const bodyIdx = sky ? (this.emoji ? 1 : 0) : -1;
+      // obežné dráhy sú kružnice naklonené v priestore; z > 0 je bližšie k divákovi
+      const orbs = [[0.5, 0.36, 0.55, 0], [-0.62, 0.3, -0.4, 2.1], [1.45, 0.22, 0.3, 4]].map(([rot0, squash, speed, ph], i) => {
+        const rot = rot0 + yaw * 0.3;
+        const A = Rr * 1.36;
+        const a = i === bodyIdx ? this.skyA : t * speed * (1 + p.band * 2) + ph;
+        const ex = Math.cos(a) * A;
+        const ey = Math.sin(a) * A * squash;
+        return { rot, squash, A, x: cx + ex * Math.cos(rot) - ey * Math.sin(rot), y: cy + ex * Math.sin(rot) + ey * Math.cos(rot), z: Math.sin(a) * A * Math.sqrt(1 - squash * squash) };
+      });
+      // svetlo: od slnka alebo mesiaca, bez oblohy zľava zhora spredu
+      let L = [-0.42, -0.52, 0.744];
+      let dirK = this.depth ? 0.55 : 0;
+      if (sky) {
+        const b = orbs[bodyIdx];
+        const d = Math.hypot(b.x - cx, b.y - cy, b.z) || 1;
+        L = [(b.x - cx) / d, (b.y - cy) / d, b.z / d];
+        const illum = 0.5 - 0.5 * Math.cos(6.2832 * sky.phase);
+        const power = 1 - this.nightS * (0.5 - 0.3 * illum);
+        if (this.depth) dirK = (0.3 + 0.45 * this.skyVisS) * power;
+      }
+      dirK *= 1 - 0.6 * tint;
+      const depthK = this.depth ? clamp(ringsAlpha, 0, 1) : 0;
+
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalCompositeOperation = 'source-over';
       g.globalAlpha = 1;
@@ -1087,6 +1613,9 @@ registerProcessor('hud-rec',HudRec);`;
       grad.addColorStop(1, `rgba(${col},0)`);
       g.fillStyle = grad;
       g.fillRect(cx - R * 2.1, cy - R * 2.1, R * 4.2, R * 4.2);
+
+      // tkanina priestoru sa pod entitou prehýba; pri hlase a údere sa jama prehĺbi
+      if (depthK > 0.004) this._fabric(g, cx, cy, R, px, col, depthK, 1 + 0.16 * voice + 0.22 * m * beat);
 
       g.strokeStyle = `rgb(${col})`;
       g.fillStyle = `rgb(${col})`;
@@ -1166,34 +1695,51 @@ registerProcessor('hud-rec',HudRec);`;
         }
       }
 
+      if (sky && this.nightS > 0.02 && this.starKS > 0.02 && ringsAlpha > 0.3) this._stars(g, cx, cy, R, px, t, this.nightS * this.starKS * ringsAlpha);
+      g.strokeStyle = g.fillStyle = `rgb(${col})`;
       if (ringsAlpha > 0.5) this._weather(g, cx, cy, R, px, dt, t, col);
 
-      // obežné dráhy s uzlom
-      const orbits = [[0.5, 0.36, 0.55, 0], [-0.62, 0.3, -0.4, 2.1], [1.45, 0.22, 0.3, 4]];
+      // obežné dráhy: zadná polovica a telesá za guľou sa kreslia pred ňou, predná polovica až po nej
       let emojiAt = null;
-      if (ringsAlpha > 0.004) {
-        for (const [rot0, squash, speed, ph] of orbits) {
-          const rot = rot0 + yaw * 0.3;
-          g.globalAlpha = AL(0.26, ringsAlpha);
+      const drawOrbits = (front) => {
+        if (ringsAlpha <= 0.004) return;
+        g.globalCompositeOperation = 'lighter';
+        g.lineCap = 'butt';
+        orbs.forEach((o, i) => {
+          g.strokeStyle = g.fillStyle = `rgb(${col})`;
+          g.globalAlpha = AL(front ? 0.32 : 0.15, ringsAlpha);
           g.lineWidth = 1 * px;
           g.beginPath();
-          g.ellipse(cx, cy, Rr * 1.36, Rr * 1.36 * squash, rot, 0, Math.PI * 2);
+          g.ellipse(cx, cy, o.A, o.A * o.squash, o.rot, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
           g.stroke();
-          const a = t * speed * (1 + p.band * 2) + ph;
-          const ex = Math.cos(a) * Rr * 1.36;
-          const ey = Math.sin(a) * Rr * 1.36 * squash;
-          const nx = cx + ex * Math.cos(rot) - ey * Math.sin(rot);
-          const ny = cy + ex * Math.sin(rot) + ey * Math.cos(rot);
-          if (this.emoji && !emojiAt) {
-            emojiAt = [nx, ny];
-            continue;
+          if ((o.z >= 0) !== front) return;
+          if (i === bodyIdx) {
+            if (!front && depthK > 0.5) {
+              // za guľou: teleso aj jeho žiaru zakrýva jej kotúč
+              g.save();
+              g.beginPath();
+              g.rect(0, 0, w, h);
+              g.arc(cx, cy, R * 0.985, 0, Math.PI * 2, true);
+              g.clip('evenodd');
+              this._body(g, o, R, px, t, ringsAlpha);
+              g.restore();
+            } else this._body(g, o, R, px, t, ringsAlpha);
+            g.globalCompositeOperation = 'lighter';
+            return;
           }
-          g.globalAlpha = AL(0.95, ringsAlpha);
+          if (this.emoji && i === 0) {
+            emojiAt = [o.x, o.y];
+            return;
+          }
+          const kz = 1 + 0.3 * (o.z / o.A);
+          g.globalAlpha = AL(front ? 0.95 : 0.5, ringsAlpha);
           g.beginPath();
-          g.arc(nx, ny, 2.6 * px, 0, Math.PI * 2);
+          g.arc(o.x, o.y, 2.6 * px * kz, 0, Math.PI * 2);
           g.fill();
-        }
-      }
+        });
+        g.strokeStyle = g.fillStyle = `rgb(${col})`;
+      };
+      drawOrbits(false);
 
       // vlny pri počúvaní a odpovedi
       if ((voice > 0.01 || this.phase === 'listening') && ringsAlpha > 0.3) {
@@ -1238,6 +1784,8 @@ registerProcessor('hud-rec',HudRec);`;
       const bright = p.bright * brightMul;
       const pts = this.pts;
       const rnd = this.rnd;
+      const buf = this._buf;
+      const frontFlag = this._front;
       for (let i = 0; i < this.n; i++) {
         let x0 = pts[i * 3];
         let y0 = pts[i * 3 + 1];
@@ -1271,6 +1819,18 @@ registerProcessor('hud-rec',HudRec);`;
         let sy = cy + y2 * rr * persp;
         let size = (0.9 + depth * 1.5) * px;
         let a = (0.16 + 0.84 * depth * depth) * bright + lift * 0.6;
+        if (dirK > 0) {
+          // svetlo zo smeru slnka alebo mesiaca: osvetlená pologuľa svieti, odvrátená tmavne, pri odraze sa bod zaleskne
+          const ndl = x1 * L[0] + y2 * L[1] + z2 * L[2];
+          const lit = clamp(ndl * 0.85 + 0.3, 0, 1);
+          a *= 1 - dirK + dirK * (0.22 + 0.98 * lit);
+          const spec = 2 * ndl * z2 - L[2];
+          if (spec > 0.82) {
+            const sk = (spec - 0.82) / 0.18;
+            a += 0.55 * sk * dirK;
+            size *= 1 + 0.6 * sk;
+          }
+        }
         if (jx || jy) {
           const jit = m * R * 0.03 * rnd[i];
           sx += Math.sin(t * 50 + i * 12.9898) * jit;
@@ -1311,9 +1871,37 @@ registerProcessor('hud-rec',HudRec);`;
           size += (2.1 * win.dpr - size) * m;
           a *= 1 - body * 0.85;
         }
+        if (!win && depthK > 0) {
+          // s telom gule: body sa odložia a nakreslia v dvoch priechodoch (zadné, telo, predné)
+          const o4 = i * 4;
+          buf[o4] = sx;
+          buf[o4 + 1] = sy;
+          buf[o4 + 2] = size;
+          buf[o4 + 3] = a;
+          frontFlag[i] = z2 >= 0 ? 1 : 0;
+          continue;
+        }
         if (a < 0.01) continue;
         pg.globalAlpha = a > 1 ? 1 : a;
         pg.fillRect(sx - size / 2, sy - size / 2, size, size);
+      }
+      if (!win && depthK > 0) {
+        const pass = (front) => {
+          g.globalCompositeOperation = 'lighter';
+          g.fillStyle = `rgb(${col})`;
+          for (let i = 0; i < this.n; i++) {
+            if (frontFlag[i] !== front) continue;
+            const o4 = i * 4;
+            const a = buf[o4 + 3];
+            if (a < 0.01) continue;
+            const size = buf[o4 + 2];
+            g.globalAlpha = a > 1 ? 1 : a;
+            g.fillRect(buf[o4] - size / 2, buf[o4 + 1] - size / 2, size, size);
+          }
+        };
+        pass(0);
+        this._bodyDisc(g, cx, cy, R, px, col, L, dirK, depthK * coreAlpha);
+        pass(1);
       }
 
       // jadro
@@ -1330,7 +1918,10 @@ registerProcessor('hud-rec',HudRec);`;
         g.fill();
       }
 
+      drawOrbits(true);
+
       g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 1;
       if (ringsAlpha > 0.5) this._fire(g, cx, cy, R, px, dt, t);
 
       // emoji počasia obieha po prvej dráhe (voliteľné)
@@ -1444,6 +2035,7 @@ registerProcessor('hud-rec',HudRec);`;
       const pal = this._palette();
       orb.accent = pick('--hud-accent', pal.accent, [54, 227, 255]);
       orb.warn = pick('--hud-warn', pal.warn, [255, 181, 71]);
+      orb.bg = pick('--hud-bg', pal.background, [44, 35, 28]);
       this._lvCol = {
         notice: pick('--hud-l2', pal.notice, [255, 210, 74]),
         serious: pick('--hud-l3', pal.serious, [255, 138, 58]),
@@ -1831,6 +2423,31 @@ registerProcessor('hud-rec',HudRec);`;
       this._syncColors();
 
       this._orb.effects = c.weather_effects !== false;
+      // priestor: tieňovanie a tkanina (depth), slnko a mesiac na obežnej dráhe (sky)
+      this._orb.depth = c.depth !== false;
+      this._orb.sky = null;
+      if (c.sky !== false && c.weather_effects !== false) {
+        const sunId = c.sun || 'sun.sun';
+        const skyUpdate = () => {
+          const st = this._hass && this._hass.states[sunId];
+          const now = new Date();
+          let night;
+          let elev = NaN;
+          if (!unavailable(st)) {
+            night = st.state === 'below_horizon';
+            elev = Number(st.attributes.elevation);
+          } else {
+            // bez entity slnka sa deň odhadne z hodín
+            const hh = now.getHours() + now.getMinutes() / 60;
+            night = hh < 6.5 || hh >= 18.5;
+          }
+          const lat = this._hass && this._hass.config ? Number(this._hass.config.latitude) : 48;
+          this._orb.sky = { night, low: night || !Number.isFinite(elev) ? 0 : clamp(1 - elev / 22, 0, 1), phase: hudMoonPhase(now), south: lat < 0 };
+        };
+        skyUpdate();
+        this._bind(sunId, skyUpdate);
+        this._minute.push(skyUpdate);
+      }
       if (c.weather) {
         const icons = Object.assign({}, WEATHER_ICONS, c.weather_icons || {});
         const warm = Number(c.weather_warm != null ? c.weather_warm : 25);
@@ -1844,7 +2461,7 @@ registerProcessor('hud-rec',HudRec);`;
         };
         this._bind(c.weather, (st) => {
           if (unavailable(st)) this._orb.setWeather(null, '');
-          else this._orb.setWeather(st.state, c.weather_emoji === true ? icons[st.state] || '' : '');
+          else this._orb.setWeather(st.state, c.weather_emoji === true ? icons[st.state] || '' : '', Number(st.attributes.cloud_coverage));
           if (!c.weather_temp) setTemp(st && st.attributes.temperature);
         });
         if (c.weather_temp) this._bind(c.weather_temp, (st) => setTemp(unavailable(st) ? null : st.state));
