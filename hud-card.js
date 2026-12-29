@@ -111,7 +111,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.10.0';
+  const VERSION = '2.11.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -352,7 +352,6 @@
   /* ---------- štýly (rozmery sú násobky --u, karta sa škáluje s obrazovkou) ---------- */
   const U = (n) => `calc(var(--u) * ${n})`;
   const MIX = (v, p) => `color-mix(in srgb, var(${v}) ${p}%, transparent)`;
-  const SH = (p) => `color-mix(in srgb, var(--hud-shade) ${p}%, transparent)`;
   const CSS = `
 :host{display:block;height:var(--hud-height,calc(100dvh - var(--header-height,56px)));
   --hud-accent:#ecd0aa;--hud-warn:#e8925d;--hud-l2:#ffc83d;--hud-l3:#f47f33;--hud-alert:#f04e53;--hud-bg:#2c231c;--hud-bg2:#43352a;--hud-text:#f6ecdd;--u:1px;
@@ -362,7 +361,6 @@
 :host([scroll]){height:auto;min-height:var(--hud-height,calc(100dvh - var(--header-height,56px)))}
 *{box-sizing:border-box}
 .hud{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden;cursor:pointer;color:var(--hud-text);
-  --hud-shade:color-mix(in srgb,var(--hud-bg) 32%,#000);
   background:radial-gradient(ellipse at var(--gx,68%) var(--gy,46%),${MIX('--hud-accent', 10)} 0,transparent 52%),
     radial-gradient(ellipse 120% 95% at 50% 42%,var(--hud-bg2) 0,var(--hud-bg) 78%);
   font-family:var(--f-num);font-size:${U(15)};line-height:1.3;
@@ -374,18 +372,6 @@
 .hud:focus-visible{box-shadow:inset 0 0 0 ${U(2)} var(--hud-text)}
 .hud>*{position:relative}
 .hud>canvas.space{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-/* tieň za textami: písmo sa vznáša nad tkaninou priestoru, pod ním je mäkký tieň a pritmavené pozadie */
-.top,.info,.talk{text-shadow:0 ${U(1.5)} ${U(3)} ${SH(74)},0 0 ${U(12)} ${SH(70)},0 ${U(2)} ${U(30)} ${SH(60)}}
-.time{text-shadow:0 .025em .05em ${SH(64)},0 0 .13em ${SH(58)},0 .05em .5em ${SH(56)}}
-/* orezávané riadky by tieň písma odstrihli, preto ho dostávajú filtrom */
-.status .txt,.heard,.reply{text-shadow:none;filter:drop-shadow(0 ${U(1.5)} ${U(2.5)} ${SH(74)}) drop-shadow(0 0 ${U(9)} ${SH(58)})}
-.main{z-index:0}
-.main::before{content:"";position:absolute;z-index:-1;pointer-events:none;left:-9%;top:3%;width:62%;height:94%;
-  background:radial-gradient(ellipse closest-side at 46% 50%,${SH(50)} 0,${SH(34)} 48%,transparent 100%)}
-.talk{position:relative;isolation:isolate}
-.talk::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:${U(-16)} ${U(-40)} ${U(-22)};
-  background:radial-gradient(ellipse closest-side,${SH(48)} 0,${SH(30)} 50%,transparent 100%)}
-
 /* stavová hláška vľavo hore */
 .top{display:flex;align-items:center;flex:none;min-height:${U(34)};min-width:0}
 .status{all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:${U(9)};min-width:0;max-width:100%;cursor:pointer;
@@ -404,7 +390,7 @@
 .status.l-alert .dot{background:var(--hud-alert);box-shadow:0 0 ${U(12)} var(--hud-alert);animation:blink 1s steps(2) infinite}
 
 .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:${U(10)};width:100%;max-width:${U(1560)};margin:0 auto}
-.info{display:flex;flex-direction:column;min-width:0;min-height:0;padding:${U(8)} ${U(30)} ${U(8)} ${U(32)};margin:0 ${U(-30)} 0 ${U(-26)};overflow-y:auto;scrollbar-width:none}
+.info{display:flex;flex-direction:column;min-width:0;min-height:0;padding:${U(8)} 0 ${U(8)} ${U(6)};overflow-y:auto;scrollbar-width:none}
 .info::-webkit-scrollbar{display:none}
 .info>:first-child{margin-top:auto}
 .info>:last-child{margin-bottom:auto}
@@ -500,12 +486,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 /* úzka alebo vysoká obrazovka: entita hore, údaje pod ňou */
 .stack{--gx:50%;--gy:27%;padding:${U(6)} ${U(18)} max(${U(16)},calc(var(--sab) + ${U(8)}))}
 .stack .main{display:flex;flex-direction:column;gap:0;flex:1 0 auto;min-height:auto;max-width:${U(480)}}
-.stack .main::before{left:-14%;width:128%;top:auto;bottom:${U(-18)};height:calc(var(--ih,46%) + ${U(70)});background:radial-gradient(ellipse closest-side,${SH(38)} 0,${SH(26)} 52%,transparent 100%)}
-.stack .talk::before{inset:${U(-10)} ${U(-30)} ${U(-34)};background:radial-gradient(ellipse closest-side,${SH(38)} 0,${SH(22)} 50%,transparent 100%)}
 .stack .stage{order:-1;flex:1 0 auto}
 .stack .orbwrap{flex:1 0 ${U(196)}}
 .stack .talk{min-height:${U(88)}}
-.stack .info{flex:none;overflow:visible;padding:${U(2)} 0 0;margin:0}
+.stack .info{flex:none;overflow:visible;padding:${U(2)} 0 0}
 .stack .info>:first-child{margin-top:0}
 .stack .info>:last-child{margin-bottom:0}
 .stack .clock{grid-template-areas:"time day" "time date";grid-template-columns:auto minmax(0,1fr);column-gap:${U(16)}}
@@ -643,7 +627,8 @@ registerProcessor('hud-rec',HudRec);`;
 
   // slnko, mesiac a hviezdy podľa počasia: [viditeľnosť telesa 0..1, hviezdy 0..1, závoj 0..1 (teleso je len rozmazaná žiara)]
   // tkanina priestoru: vzdialenosť pohľadu, dosah, rast rozstupu kruhov, sila čiar pri entite a v diaľke
-  const FAB = { d: 11, rMax: 36, grow: 0.15, a: 0.3, far: 0.1 };
+  // tieň tkaniny: kruh svetla okolo entity (od s0 do s1 polomerov sa plocha stmieva až po silu sA)
+  const FAB = { d: 11, rMax: 36, grow: 0.15, a: 0.3, far: 0.1, s0: 1.5, s1: 6.5, sA: 0.52 };
 
   const WEATHER_SKY = {
     sunny: [1, 1, 0], 'clear-night': [1, 1, 0], partlycloudy: [0.8, 0.55, 0.22], cloudy: [0.5, 0, 0.65], fog: [0.45, 0, 0.8],
@@ -954,7 +939,8 @@ registerProcessor('hud-rec',HudRec);`;
 
     /* Tkanina priestoru: sieť sústredných kruhov a lúčov v perspektíve, ktorá sa pod entitou prehýba do jamy. */
     /* Tkanina priestoru na vlastnom plátne cez celú obrazovku: rovina v miernej perspektíve, ktorá sa pod
-       entitou prehýba do jamy. Prekresľuje sa len pri zmene (hlas, úder, farba, rozmer), v pokoji stojí. */
+       entitou prehýba do jamy, a pod ňou tieň, ktorý sa od entity v kruhoch stupňuje do tmy.
+       Prekresľuje sa len pri zmene (hlas, úder, farba, rozmer), v pokoji stojí. */
     _space(S, rgb, alpha, pull) {
       const sp = this.sp;
       if (!sp) return;
@@ -968,7 +954,9 @@ registerProcessor('hud-rec',HudRec);`;
       const cy = sp.y + (this.c.height / 2) * sp.k;
       const al = Math.round(clamp(alpha, 0, 1) * 50) / 50;
       const pl = Math.round(pull * 70) / 70;
-      const sig = `${col}|${al}|${pl}|${Math.round(cx)}|${Math.round(cy)}|${Math.round(R)}|${W}|${H}`;
+      const b = this.bg;
+      const dark = `${Math.round(b[0] * 0.3)},${Math.round(b[1] * 0.3)},${Math.round(b[2] * 0.3)}`;
+      const sig = `${col}|${al}|${pl}|${Math.round(cx)}|${Math.round(cy)}|${Math.round(R)}|${W}|${H}|${dark}`;
       if (sig === this._spSig) return;
       this._spSig = sig;
       g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1066,6 +1054,19 @@ registerProcessor('hud-rec',HudRec);`;
         g.fillRect(0, 0, W, H);
         g.globalCompositeOperation = 'source-over';
       }
+      // tieň tkaniny: okolo entity ostáva kruh svetla, od neho sa plocha v kruhoch stmieva smerom k textom;
+      // kreslí sa pod čiary, takže mriežka v tme ostáva čitateľná
+      const shade = g.createRadialGradient(cx, cy, 0, cx, cy, R * FAB.s1);
+      for (let i = 0; i <= 16; i++) {
+        const u = clamp(((i / 16) * FAB.s1 - FAB.s0) / (FAB.s1 - FAB.s0), 0, 1);
+        shade.addColorStop(i / 16, `rgba(${dark},${(FAB.sA * Math.pow(u * u * (3 - 2 * u), 0.8)).toFixed(4)})`);
+      }
+      g.globalCompositeOperation = 'destination-over';
+      g.globalAlpha = al;
+      g.fillStyle = shade;
+      g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1;
     }
 
     /* Telo gule je plyn: vnútro len jemne tmavne (na odvrátenej strane viac), prelievajú sa v ňom svetlé chumáče
@@ -2261,7 +2262,6 @@ registerProcessor('hud-rec',HudRec);`;
       }
       this.toggleAttribute('scroll', scroll);
       hud.classList.toggle('scroll', scroll);
-      if (this._infoBox) hud.style.setProperty('--ih', `${this._infoBox.offsetHeight}px`);
       if (this._orb) this._orb.resize();
       this._camDirty = true;
     }
@@ -2555,7 +2555,6 @@ registerProcessor('hud-rec',HudRec);`;
 
       const main = el('div', 'main');
       main.append(info, stage);
-      this._infoBox = info;
       const space = el('canvas', 'space');
       hud.append(space, top, main);
       root.append(style, hud);

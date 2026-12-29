@@ -16,7 +16,9 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 
 Entita je plynná guľa z bodov osvetlená z jednej strany: body na privrátenej strane svietia, odvrátená tmavne a vnútro je len jemne pritmavené. Obežné dráhy idú poza guľu aj pred ňu.
 
-Pozadie tvorí **tkanina priestoru**: sieť kruhov a lúčov cez celú obrazovku, ktorá sa pod entitou prehýba do jamy a do diaľky sa stráca. Pri hlase a pri údere poplachu sa jama prehĺbi, pri hlásení sieť zmení farbu a keď sa entita rozloží do okna kamery, jama sa vyrovná. V pokoji sa sieť neprekresľuje. Texty majú pod sebou mäkký tieň a pritmavené pozadie, aby ostali čitateľné aj nad sieťou.
+Pozadie tvorí **tkanina priestoru**: sieť kruhov a lúčov cez celú obrazovku, ktorá sa pod entitou prehýba do jamy a do diaľky sa stráca. Pri hlase a pri údere poplachu sa jama prehĺbi, pri hlásení sieť zmení farbu a keď sa entita rozloží do okna kamery, jama sa vyrovná. V pokoji sa sieť neprekresľuje.
+
+K sieti patrí **tieň**: okolo entity ostáva kruh svetla a od neho sa plocha v kruhoch stmieva smerom k textom, takže texty ležia v rovnomernej tme a ostávajú čitateľné bez vlastných tieňov.
 
 Po jednej dráhe obieha **slnko** (cez deň) alebo **mesiac** (v noci) a entitu osvetľuje:
 
@@ -27,7 +29,7 @@ Po jednej dráhe obieha **slnko** (cez deň) alebo **mesiac** (v noci) a entitu 
 ```yaml
 sky: true        # slnko a mesiac; false = vypnuté
 sun: sun.sun     # entita slnka
-depth: true      # tieňovanie entity a tkanina priestoru v pozadí; false = bez siete, priesvitná guľa
+depth: true      # tieňovanie entity, tkanina priestoru a jej tieň; false = bez siete a tieňa, priesvitná guľa
 ```
 
 ## Farebnosť
