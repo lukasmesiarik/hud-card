@@ -12,6 +12,16 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 - Entita reaguje na počasie, teplotu, dotyk, prijatý povel a poplach.
 - Rozloženie sa prispôsobí telefónu, tabletu aj monitoru.
 
+## Farebnosť
+
+Predvolená paleta je `kasmir`: hlinené pozadie, kašmírové písmo a entita, žltá, oranžová a červená pre hlásenia. Iná paleta sa volí jedným riadkom:
+
+```yaml
+theme: kasmir        # kasmir | kasmir-tmavy | kasmir-taupe | kasmir-med | hud (pôvodná modrá)
+```
+
+Jednotlivé farby palety sa dajú prepísať voľbami `accent`, `warn`, `notice`, `serious`, `alert`, `background`, `background2` a `text`. Staršie nastavenia, ktoré výslovne uvádzali pôvodné farby `accent: '#36e3ff'` a `warn: '#ffb547'`, dostanú novú paletu samy; pôvodný vzhľad vráti `theme: hud`.
+
 ## Stavová hláška
 
 Čo hláška sleduje a aké je to naliehavé, určujú štítky v Home Assistantovi. Entite stačí priradiť štítok, nastavenie karty sa nemení.

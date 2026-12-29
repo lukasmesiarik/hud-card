@@ -17,8 +17,9 @@
  *
  * KONFIGURÁCIA (všetko okrem "type" je voliteľné)
  *   type: custom:hud-card
- *   accent: '#36e3ff'               # hlavná farba
- *   warn: '#ffb547'                 # farba upozornení a hodnôt
+ *   theme: kasmir                   # paleta: kasmir (predvolená), kasmir-tmavy, kasmir-taupe, kasmir-med, hud (pôvodná modrá)
+ *   accent: '#ecd0aa'               # jednotlivé farby palety sa dajú prepísať: accent, warn, notice, serious,
+ *   background: '#2c231c'           #   alert, background, background2, text
  *   animations: true                # false = entita sa hýbe len minimálne (šetrí tablet)
  *   height: 100vh                   # ak máš skrytú hornú lištu HA (kiosk); inak sa dopočíta
  *   hint: Ťukni kamkoľvek a hovor   # text pod entitou v pokoji
@@ -107,7 +108,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.7.0';
+  const VERSION = '2.8.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -294,6 +295,23 @@
   const SAFETY = new Set(['moisture', 'smoke', 'gas', 'carbon_monoxide', 'safety', 'problem', 'tamper', 'heat']);
   const CALM = new Set(['light', 'switch', 'media_player', 'fan', 'input_boolean']);
 
+  /* Farebné palety (theme). Jednotlivé farby sa dajú v nastavení prepísať:
+     accent, warn, notice, serious, alert, background, background2, text. */
+  const THEMES = {
+    // kašmír a zem (predvolená): hlinené pozadie, kašmírové písmo a entita
+    kasmir: { accent: '#ecd0aa', warn: '#e8925d', notice: '#ffc83d', serious: '#f47f33', alert: '#f04e53', background: '#2c231c', background2: '#43352a', text: '#f6ecdd' },
+    // tmavší a svetlejší odtieň tej istej palety, medená entita
+    'kasmir-tmavy': { accent: '#e6c8a0', warn: '#e08a55', notice: '#ffc83d', serious: '#f07a2e', alert: '#ee4a4f', background: '#1a1410', background2: '#2a2019', text: '#f2e6d6' },
+    'kasmir-taupe': { accent: '#f3dcb8', warn: '#f0a070', notice: '#ffd04a', serious: '#ff8a3d', alert: '#ff5a5f', background: '#4a3c31', background2: '#6b5747', text: '#fff6e8' },
+    'kasmir-med': { accent: '#e2a56b', warn: '#f0c56a', notice: '#ffd23f', serious: '#f4722b', alert: '#ee4a4f', background: '#1a1410', background2: '#2b1f17', text: '#f2e6d6' },
+    // pôvodný vzhľad: studená modrozelená na takmer čiernej
+    hud: { accent: '#36e3ff', warn: '#ffb547', notice: '#ffd24a', serious: '#ff8a3a', alert: '#ff4d5e', background: '#03080d', background2: '#03080d', text: '#c9f6ff' },
+  };
+  const THEME_VARS = { accent: '--hud-accent', warn: '--hud-warn', notice: '--hud-l2', serious: '--hud-l3', alert: '--hud-alert', background: '--hud-bg', background2: '--hud-bg2', text: '--hud-text' };
+  const DEFAULT_THEME = 'kasmir';
+  // farby pôvodnej palety, ktoré staršie nastavenia uvádzali výslovne; bez voľby theme sa berú ako nenastavené
+  const LEGACY_COLORS = { accent: '#36e3ff', warn: '#ffb547' };
+
   const TEXT = {
     sk: {
       ok: 'Všetky systémy v poriadku', attention: 'Pozor', hint: 'Ťukni kamkoľvek a hovor',
@@ -333,14 +351,15 @@
   const MIX = (v, p) => `color-mix(in srgb, var(${v}) ${p}%, transparent)`;
   const CSS = `
 :host{display:block;height:var(--hud-height,calc(100dvh - var(--header-height,56px)));
-  --hud-accent:#36e3ff;--hud-warn:#ffb547;--hud-l2:#ffd24a;--hud-l3:#ff8a3a;--hud-alert:#ff4d5e;--hud-bg:#03080d;--hud-text:#c9f6ff;--u:1px;
+  --hud-accent:#ecd0aa;--hud-warn:#e8925d;--hud-l2:#ffc83d;--hud-l3:#f47f33;--hud-alert:#f04e53;--hud-bg:#2c231c;--hud-bg2:#43352a;--hud-text:#f6ecdd;--u:1px;
   --sab:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
   --f-label:"Roboto Condensed","sans-serif-condensed","Arial Narrow",Roboto,sans-serif;
   --f-num:Roboto,"Helvetica Neue",system-ui,sans-serif}
 :host([scroll]){height:auto;min-height:var(--hud-height,calc(100dvh - var(--header-height,56px)))}
 *{box-sizing:border-box}
 .hud{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden;cursor:pointer;color:var(--hud-text);
-  background:radial-gradient(ellipse at var(--gx,68%) var(--gy,46%),${MIX('--hud-accent', 10)} 0,transparent 52%),var(--hud-bg);
+  background:radial-gradient(ellipse at var(--gx,68%) var(--gy,46%),${MIX('--hud-accent', 10)} 0,transparent 52%),
+    radial-gradient(ellipse 120% 95% at 50% 42%,var(--hud-bg2) 0,var(--hud-bg) 78%);
   font-family:var(--f-num);font-size:${U(15)};line-height:1.3;
   padding:${U(8)} ${U(26)} max(${U(24)},calc(var(--sab) + ${U(10)}));
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;outline:none}
@@ -616,8 +635,8 @@ registerProcessor('hud-rec',HudRec);`;
       this.lv = 0;
       this.phase = 'idle';
       this.p = Object.assign({}, TARGET.idle);
-      this.accent = [54, 227, 255];
-      this.warn = [255, 181, 71];
+      this.accent = [236, 208, 170];
+      this.warn = [232, 146, 93];
       // nepokoj pri hlásení: sila pohybu 0..1, sila zafarbenia 0..1, farba a spôsob
       this.mood = 0;
       this.moodS = 0;
@@ -1401,6 +1420,19 @@ registerProcessor('hud-rec',HudRec);`;
       this._closeCam(false);
     }
 
+    /* Paleta: téma + jednotlivé farby z nastavenia. */
+    _palette() {
+      const c = this._config || {};
+      const base = THEMES[c.theme] || THEMES[DEFAULT_THEME];
+      const pal = {};
+      for (const k of Object.keys(THEME_VARS)) {
+        const own = c[k] && !(!c.theme && LEGACY_COLORS[k] && String(c[k]).toLowerCase() === LEGACY_COLORS[k]) ? c[k] : null;
+        pal[k] = own || base[k];
+      }
+      if (c.background && !c.background2) pal.background2 = c.background;
+      return pal;
+    }
+
     /* Farby entity. Home Assistant kartu postaví skôr, než ju vloží do stránky, a vtedy prehliadač
        jej štýly ešte nepozná. Preto sa farba berie z nastavení a po vložení do stránky sa prečíta znova. */
     _syncColors() {
@@ -1409,12 +1441,13 @@ registerProcessor('hud-rec',HudRec);`;
       const c = this._config || {};
       const cs = this.isConnected ? getComputedStyle(this) : null;
       const pick = (name, cfg, def) => (cs && Orb.rgb(cs.getPropertyValue(name))) || Orb.rgb(cfg) || def;
-      orb.accent = pick('--hud-accent', c.accent, [54, 227, 255]);
-      orb.warn = pick('--hud-warn', c.warn, [255, 181, 71]);
+      const pal = this._palette();
+      orb.accent = pick('--hud-accent', pal.accent, [54, 227, 255]);
+      orb.warn = pick('--hud-warn', pal.warn, [255, 181, 71]);
       this._lvCol = {
-        notice: pick('--hud-l2', c.notice, [255, 210, 74]),
-        serious: pick('--hud-l3', c.serious, [255, 138, 58]),
-        alert: pick('--hud-alert', c.alert, [255, 77, 94]),
+        notice: pick('--hud-l2', pal.notice, [255, 210, 74]),
+        serious: pick('--hud-l3', pal.serious, [255, 138, 58]),
+        alert: pick('--hud-alert', pal.alert, [255, 77, 94]),
       };
     }
 
@@ -1675,10 +1708,8 @@ registerProcessor('hud-rec',HudRec);`;
 
       if (c.height) this.style.setProperty('--hud-height', c.height);
       else this.style.removeProperty('--hud-height');
-      for (const [k, v] of [['accent', '--hud-accent'], ['warn', '--hud-warn'], ['notice', '--hud-l2'], ['serious', '--hud-l3'], ['alert', '--hud-alert'], ['background', '--hud-bg'], ['text', '--hud-text']]) {
-        if (c[k]) this.style.setProperty(v, c[k]);
-        else this.style.removeProperty(v);
-      }
+      const pal = this._palette();
+      for (const k of Object.keys(THEME_VARS)) this.style.setProperty(THEME_VARS[k], pal[k]);
 
       const style = el('style');
       style.textContent = CSS;
@@ -2698,6 +2729,6 @@ registerProcessor('hud-rec',HudRec);`;
       name: 'HUD Card',
       description: 'Animovaná AI entita s časom a údajmi o dome; ťuknutím hovoríš s Assistom.',
     });
-    console.info(`%c HUD-CARD %c v${VERSION} `, 'background:#36e3ff;color:#03080d;font-weight:700', 'background:#03080d;color:#36e3ff');
+    console.info(`%c HUD-CARD %c v${VERSION} `, 'background:#ecd0aa;color:#2c231c;font-weight:700', 'background:#2c231c;color:#ecd0aa');
   }
 })();
