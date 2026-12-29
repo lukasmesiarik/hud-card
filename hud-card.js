@@ -21,7 +21,12 @@
  *   accent: '#ecd0aa'               # jednotlivé farby palety sa dajú prepísať: accent, warn, notice, serious,
  *   background: '#2c231c'           #   alert, background, background2, text
  *   animations: true                # false = entita sa hýbe len minimálne (šetrí tablet)
- *   height: 100vh                   # ak máš skrytú hornú lištu HA (kiosk); inak sa dopočíta
+ *   height: 100vh                   # vlastná výška karty; inak sa dopočíta z výšky hornej lišty HA
+ *   kiosk: auto                     # skryje hornú lištu a bočné menu HA, kým je karta na obrazovke
+ *                                   #   auto (predvolené) = len vo Fully Kiosk Browser alebo pod účtom „kiosk“
+ *                                   #   true = vždy · false = nikdy · [meno, meno] = len pre týchto používateľov
+ *                                   #   v adrese: ?kiosk skrývanie zapne, ?nokiosk vypne
+ *                                   #   hlasom: „zobraz bočné menu“ / „skry bočné menu“ (po 2 min sa skryje samo)
  *   hint: Ťukni kamkoľvek a hovor   # text pod entitou v pokoji
  *   ok_text: Všetky systémy v poriadku
  *   day_prefix: Dnes je             # text pred názvom dňa
@@ -114,7 +119,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.12.1';
+  const VERSION = '2.13.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -298,6 +303,13 @@
   // reštart) stavia karty nanovo; nová karta tak nadviaže tam, kde stará skončila, a okno neotvorí dvakrát.
   const HUD_TRIG = new Map();
 
+  // Kiosk: kto práve drží skrytú lištu (pri prestavbe dashboardu sa stará a nová karta na chvíľu stretnú)
+  const HUD_KIOSK = { owner: null };
+  const HUD_MENU_SECONDS = 120;
+  const HUD_MENU_RE = /\b(bocn\w* (menu|panel\w*|list\w*)|hlavn\w* menu|horn\w* list\w*|menu)\b/;
+  const HUD_MENU_SHOW_RE = /\b(zobraz|ukaz|otvor|vysun|vrat|zapni|daj)\b/;
+  const HUD_MENU_HIDE_RE = /\b(skry|schovaj|zavri|zatvor|zasun|vypni|zrus)\b/;
+
   const LEVEL_LABELS = { info: 'hud_oznam', notice: 'hud_upozornenie', serious: 'hud_vystraha', alert: 'hud_poplach' };
   // nepokoj entity podľa stupňa: sila pohybu, sila zafarbenia, spôsob (D maják, C rozpad)
   const UNREST = { info: [0.18, 0, 'D'], notice: [0.38, 0.97, 'D'], serious: [0.68, 0.99, 'CD'], alert: [1, 1, 'CD'] };
@@ -334,6 +346,7 @@
       timeout: 'Asistent neodpovedal včas. Skús to znova.',
       noForecast: 'Predpoveď sa nepodarilo načítať.',
       today: 'dnes', tomorrow: 'zajtra', inDays: (n) => `za ${n} ${n >= 2 && n <= 4 ? 'dni' : 'dní'}`,
+      menuShown: 'Bočné menu je zobrazené.', menuHidden: 'Bočné menu je skryté.',
       allCams: 'Všetky kamery', camClosed: 'Kamera zatvorená.', noCam: (n) => `Kameru ${n} tu nemám.`, cam: 'Kamera',
       statusTitle: 'Stav domu', allOk: 'bez hlásení', count: (n) => (n === 1 ? '1 hlásenie' : `${n} ${n >= 2 && n <= 4 ? 'hlásenia' : 'hlásení'}`),
       noSignal: 'neodpovedá', missing: 'entita neexistuje', closeHint: 'Ťukni pre zatvorenie', justNow: 'práve teraz', since: 'od',
@@ -349,6 +362,7 @@
       micDenied: 'The browser blocked the microphone. Opening the Assist dialog.',
       timeout: 'The assistant did not answer in time. Try again.',
       today: 'today', tomorrow: 'tomorrow', inDays: (n) => `in ${n} days`,
+      menuShown: 'The side menu is shown.', menuHidden: 'The side menu is hidden.',
       allCams: 'All cameras', camClosed: 'Camera closed.', noCam: (n) => `There is no camera ${n}.`, cam: 'Camera',
       statusTitle: 'Home status', allOk: 'nothing to report', count: (n) => (n === 1 ? '1 notice' : `${n} notices`),
       noSignal: 'not responding', missing: 'entity not found', closeHint: 'Tap to close', justNow: 'just now', since: 'since',
@@ -2146,6 +2160,14 @@ registerProcessor('hud-rec',HudRec);`;
       this._refreshStatus();
       this._resize();
       this._loop();
+      // kiosk: lišta HA sa môže vykresliť až po karte, preto prvé sekundy častejšie
+      let boot = 0;
+      clearInterval(this._kioskBoot);
+      this._kioskBoot = setInterval(() => {
+        this._kioskSync();
+        if (++boot >= 25) clearInterval(this._kioskBoot);
+      }, 200);
+      this._kioskSync();
     }
 
     disconnectedCallback() {
@@ -2159,6 +2181,96 @@ registerProcessor('hud-rec',HudRec);`;
       this._raf = null;
       this._abort();
       this._closeCam(false);
+      clearInterval(this._kioskBoot);
+      clearTimeout(this._kioskTimer);
+      this._kioskPause = false;
+      this._kioskForce = false;
+      this._kioskSync();
+    }
+
+    /* ---------- kiosk: horná lišta a bočné menu Home Assistanta sú skryté, kým je karta na obrazovke ----------
+       Nič sa neukladá. Režim kiosku HA (od 2026.1) aj skrytá lišta platia len v tomto načítaní stránky
+       a pri odchode z dashboardu sa vrátia. */
+    _kioskWanted() {
+      const q = new URLSearchParams(window.location.search);
+      if (q.has('nokiosk')) return false;
+      if (q.has('kiosk')) return true;
+      const c = this._config ? this._config.kiosk : undefined;
+      if (c === false || c === 'off') return false;
+      if (c === true || c === 'on') return true;
+      const user = String((this._hass && this._hass.user && this._hass.user.name) || '').toLowerCase();
+      if (Array.isArray(c)) return c.some((u) => String(u).toLowerCase() === user);
+      if (c === 'fully') return !!window.fully;
+      return !!window.fully || user === 'kiosk';
+    }
+
+    /* hui-root (koreň dashboardu) a jeho lišta: od karty nahor cez tieňové korene */
+    _kioskEls() {
+      let n = this;
+      for (let i = 0; i < 30 && n; i++) {
+        const root = n.getRootNode();
+        if (!(root instanceof ShadowRoot)) break;
+        if (root.host.localName === 'hui-root') return { root: root.host, header: root.querySelector('.header') };
+        n = root.host;
+      }
+      return null;
+    }
+
+    _kioskSync() {
+      const want = this.isConnected && !this._kioskPause && (this._kioskForce || this._kioskWanted());
+      if (want) {
+        HUD_KIOSK.owner = this;
+        // bočné menu: režim kiosku HA; ak ho HA medzitým zrušil, zapne sa znova
+        if (!this._kioskOn || (this._hass && this._hass.kioskMode === false)) {
+          this._kioskOn = true;
+          window.dispatchEvent(new CustomEvent('hass-kiosk-mode', { detail: { enable: true } }));
+        }
+        const els = this._kioskEls();
+        if (els) {
+          this._kioskRoot = els.root;
+          if (els.root.style.getPropertyValue('--header-height') !== '0px') els.root.style.setProperty('--header-height', '0px');
+          if (els.header && els.header.style.display !== 'none') els.header.style.setProperty('display', 'none');
+        }
+        return;
+      }
+      if (!this._kioskOn) return;
+      this._kioskOn = false;
+      // novšia karta na tom istom dashboarde si skrytie drží sama
+      if (HUD_KIOSK.owner && HUD_KIOSK.owner !== this && HUD_KIOSK.owner.isConnected && HUD_KIOSK.owner._kioskOn) return;
+      if (HUD_KIOSK.owner === this) HUD_KIOSK.owner = null;
+      window.dispatchEvent(new CustomEvent('hass-kiosk-mode', { detail: { enable: false } }));
+      const root = this._kioskRoot;
+      this._kioskRoot = null;
+      if (root) {
+        root.style.removeProperty('--header-height');
+        const header = root.shadowRoot && root.shadowRoot.querySelector('.header');
+        if (header) header.style.removeProperty('display');
+      }
+    }
+
+    /* úzka obrazovka alebo trvalo skrytý panel: bočné menu je zásuvka, ktorú treba vysunúť */
+    _menuIsDrawer() {
+      return (this._hass && this._hass.dockedSidebar === 'always_hidden') || (window.matchMedia && window.matchMedia('(max-width: 870px)').matches);
+    }
+
+    /* povel „zobraz / skry bočné menu“ */
+    _kioskMenu(show, byVoice) {
+      const toggle = (open) => this.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true, detail: { open } }));
+      clearTimeout(this._kioskTimer);
+      if (show) {
+        this._kioskForce = false;
+        this._kioskPause = true;
+        this._kioskSync();
+        if (this._menuIsDrawer()) toggle(true);
+        // po chvíli sa obrazovka vráti do pôvodného stavu sama
+        this._kioskTimer = setTimeout(() => this._kioskMenu(false, false), HUD_MENU_SECONDS * 1000);
+      } else {
+        // povel „skry“ platí aj tam, kde sa inak neskrýva (mobil, počítač), do odchodu z dashboardu
+        if (byVoice) this._kioskForce = true;
+        if (this._menuIsDrawer()) toggle(false);
+        this._kioskPause = false;
+        this._kioskSync();
+      }
     }
 
     /* Paleta: téma + jednotlivé farby z nastavenia. */
@@ -2294,6 +2406,7 @@ registerProcessor('hud-rec',HudRec);`;
     }
 
     _onTick() {
+      this._kioskSync();
       if (!this._built || document.hidden) return;
       const now = new Date();
       const m = now.getMinutes();
@@ -3126,6 +3239,14 @@ registerProcessor('hud-rec',HudRec);`;
 
     _localCommand(text) {
       const n = hudNorm(text);
+      // bočné menu a horná lišta HA: „zobraz bočné menu“, „skry menu“
+      if (HUD_MENU_RE.test(n) && n.split(' ').length <= 5) {
+        const hide = HUD_MENU_HIDE_RE.test(n);
+        if (hide || HUD_MENU_SHOW_RE.test(n)) {
+          this._kioskMenu(!hide, true);
+          return { ok: true, text: hide ? this._t.menuHidden : this._t.menuShown };
+        }
+      }
       if (/\b(stav dom|co sa deje|co je nove|upozorneni|hlaseni)/.test(n)) {
         this._openPanel();
         return { ok: true, text: this._statusTxt.textContent };
