@@ -88,6 +88,8 @@
  *   "ukáž kameru 3" / "kamera päť" / "ukáž parkovisko"   → živý obraz kamery
  *   "ukáž kamery"                                         → náhľad všetkých, ťuknutím vyberieš
  *   "stav domu" / "čo sa deje" / "upozornenia"            → prehľad stavovej hlášky
+ *   "aká je predpoveď" / "ako bude zajtra" / "bude v sobotu pršať" / "ako bude večer" / "predpoveď na týždeň"
+ *                                                         → predpoveď z entity weather (text aj hlasom)
  *   Obraz kamery zavrieš ťuknutím, inak sa zavrie sám po camera_seconds.
  *
  * REAKCIE ENTITY
@@ -105,13 +107,161 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.6.1';
+  const VERSION = '2.7.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
   const HUD_CONTROL_RE = /^(zapn|vypn|rozsviet|zasviet|zazn|zhasn|zahas|nastav|stlm|odtlm|je|su|ak[yaeo]|kolko|ktor)/;
   const HUD_CAM_VERB_RE = /^(ukaz|zobraz|pozri|pust|otvor|zavri|zatvor|skry|schovaj|zrus|daj|chcem)/;
   const HUD_FILL_RE = /^(mi|nam|prosim|to|ta|tu|tam|sem|cislo|c|obraz|okno|zaber|pohlad|nahlad|zivo|nazivo|live|vsetky|vsetkych|vsetko|vidiet|je|su|a|aj|na|v|vo|z|zo|pri|pred|za|od|do|u|s|so|k|ku)$/;
+  const hudNorm = (text) => String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[.,!?;:"'()\u201e\u201c\u201d]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  /* ---------- predpoveď počasia: povel vybaví karta z weather.get_forecasts ---------- */
+  const HUD_WX_COND = {   // [po označení dňa, skrátene]
+    sunny: ['bude slnečno', 'slnečno'], 'clear-night': ['bude jasno', 'jasno'], partlycloudy: ['bude polooblačno', 'polooblačno'],
+    cloudy: ['bude zamračené', 'zamračené'], fog: ['bude hmlisto', 'hmla'], rainy: ['bude pršať', 'dážď'], pouring: ['bude husto pršať', 'silný dážď'],
+    snowy: ['bude snežiť', 'sneženie'], 'snowy-rainy': ['bude dážď so snehom', 'dážď so snehom'], lightning: ['budú búrky', 'búrky'],
+    'lightning-rainy': ['budú búrky s dažďom', 'búrky s dažďom'], hail: ['budú krúpy', 'krúpy'], windy: ['bude veterno', 'veterno'],
+    'windy-variant': ['bude veterno a oblačno', 'veterno a oblačno'], exceptional: ['bude mimoriadne počasie', 'mimoriadne počasie'],
+  };
+  const HUD_WX_WET = new Set(['rainy', 'pouring', 'snowy', 'snowy-rainy', 'lightning-rainy', 'hail']);
+  const HUD_WX_SNOW = new Set(['snowy', 'snowy-rainy']);
+  const HUD_WX_DOW = [[/^nedel/, 0], [/^pondel/, 1], [/^utor/, 2], [/^stred/, 3], [/^stvrt/, 4], [/^piat/, 5], [/^sobot/, 6]];
+  const HUD_WX_DAY_IN = ['V nedeľu', 'V pondelok', 'V utorok', 'V stredu', 'Vo štvrtok', 'V piatok', 'V sobotu'];
+  const HUD_WX_DAY = ['Nedeľa', 'Pondelok', 'Utorok', 'Streda', 'Štvrtok', 'Piatok', 'Sobota'];
+  const HUD_WX_PART = [   // [výraz, ako sa povie, od hodiny, do hodiny (nad 24 = cez polnoc)]
+    [/\b(rano|rana)\b/, 'ráno', 6, 10], [/\b(dopoludnia|doobeda|predpoludnim)\b/, 'dopoludnia', 9, 12],
+    [/\b(na obed|cez obed|napoludnie)\b/, 'na obed', 11, 14], [/\b(popoludni|poobede|odpoludnia)\b/, 'popoludní', 12, 18],
+    [/\b(vecer|podvecer)\b/, 'večer', 18, 22], [/\b(v noci|cez noc|noc|nocou)\b/, 'v noci', 22, 30],
+  ];
+
+  /* Je veta otázkou na predpoveď? Vráti, na ktoré dni a časť dňa sa pýta, inak null (veta ide ďalej asistentovi). */
+  function hudForecastQuery(text, now) {
+    const n = hudNorm(text);
+    if (!n) return null;
+    const fc = /\bpredpoved/.test(n);
+    const control = /^(zapn|vypn|rozsviet|zasviet|zazn|zhasn|zahas|nastav|stlm|odtlm|otvor|zatvor|zavri|spust|povysav|vysav|uprac|pridaj|pripis|odskrtni|vrat|posli|pozastav|pokracuj|prehraj|zrus)/.test(n);
+    const indoor = /\b(obyvack|spaln|kuchyn|chodb|komor|satnik|izb[aeu]|kupeln|v dome|doma|termostat)/.test(n);
+    const wx = /\b(pocasi|prsat|prsi|zrazk|dazd|lejak|snezit|snezi|sneh|mrznut|mraz|burk|vietor|fukat|veterno|slnecn|slnko|jasno|oblacn|zamracen|hmla|hmlist|teplo|teplot|stupnov|zima|chladno|pekne|skared|mokro|vonku)/.test(n);
+    const fut = /\b(bude|budu|ma byt|maju byt)\b/.test(n);
+    const days = new Set();
+    let named = false;
+    const pozajtra = /\bpozajtra\b/.test(n);
+    if (pozajtra) days.add(2);
+    if (/\bzajtra\b/.test(n)) days.add(1);
+    if (/\b(dnes|dneska)\b/.test(n)) days.add(0);
+    const dow = now.getDay();
+    for (const w of n.split(' ')) for (const [re, d] of HUD_WX_DOW) if (re.test(w)) { days.add((d - dow + 7) % 7); named = true; }
+    if (/\bvikend/.test(n)) {
+      if (dow === 0) days.add(0);
+      else { days.add(6 - dow); days.add(7 - dow); }
+      named = true;
+    }
+    const all = /\b(tyzden|tyzdn|najblizsie dni|najblizsich dn|dalsie dni|dalsich dn|nasledujuce dni|nasledujucich dn|viac dni|niekolko dni|dlhodob)/.test(n);
+    let part = null;
+    for (const p of HUD_WX_PART) if (p[0].test(n)) { part = { label: p[1], from: p[2], to: p[3] }; break; }
+    // samotné „dnes“ nestačí: „aké je dnes počasie“ je otázka na aktuálny stav a tú vie asistent
+    const strong = all || !!part || named || [...days].some((d) => d !== 0);
+    const ok = fc || (!control && !indoor && ((wx && (fut || strong)) || (/\bako (to )?(bude|ma byt)\b/.test(n) && strong)));
+    if (!ok) return null;
+    const ask = /\b(prsat|prsi|dazd|zrazk|lejak|mokro)/.test(n) ? 'rain' : /\b(snezit|snezi|sneh)/.test(n) ? 'snow' : /\b(mrznut|mraz)/.test(n) ? 'frost' : null;
+    return { days: all ? 'all' : [...days].sort((a, b) => a - b), part, ask, pozajtra };
+  }
+
+  /* Z dát predpovede zloží odpoveď: text na obrazovku a text na prečítanie. null = dáta nie sú. */
+  function hudForecastText(q, daily, hourly, now, attrs) {
+    const key = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const dayAt = (o) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + o);
+    const byDay = {};
+    for (const f of daily || []) {
+      const d = new Date(f.datetime);
+      if (!Number.isNaN(d.getTime())) byDay[key(d)] = f;
+    }
+    const avail = [];
+    for (let o = 0; o < 14; o++) if (byDay[key(dayAt(o))]) avail.push(o);
+    const kmh = !attrs || !attrs.wind_speed_unit || attrs.wind_speed_unit === 'km/h';
+    const num = (v) => { const r = Math.round(v); return r < 0 ? `mínus ${-r}` : `${Math.abs(r)}`; };
+    const unitGen = (v) => (Math.abs(Math.round(v)) === 1 ? 'stupňa' : 'stupňov');
+    const unitNom = (v) => { const a = Math.abs(Math.round(v)); return a === 1 ? 'stupeň' : a >= 2 && a <= 4 ? 'stupne' : 'stupňov'; };
+    const same = (lo, hi) => lo == null || Math.round(lo) === Math.round(hi);
+    const temps = (lo, hi) => (same(lo, hi) ? `okolo ${num(hi)} ${unitGen(hi)}` : `od ${num(lo)} do ${num(hi)} ${unitGen(hi)}`);
+    const tempsShort = (lo, hi) => (same(lo, hi) ? `${num(hi)} ${unitNom(hi)}` : `${num(lo)} až ${num(hi)} ${unitNom(hi)}`);
+    const mm = (p) => { const r = Math.round(p); return `${r} ${r === 1 ? 'milimeter' : r >= 2 && r <= 4 ? 'milimetre' : 'milimetrov'}`; };
+    const rain = (p) => (p == null ? '' : p < 0.3 ? ', bez zrážok' : p < 1 ? ', zrážok do 1 milimetra' : `, zrážky asi ${mm(p)}`);
+    const wind = (w) => (kmh && w != null && w >= 40 ? `, vietor do ${Math.round(w)} kilometrov za hodinu` : '');
+    const cond = (c, short) => (HUD_WX_COND[c] || ['bude premenlivo', 'premenlivo'])[short ? 1 : 0];
+    const full = (label, it) => `${label} ${cond(it.c)}, ${temps(it.lo, it.hi)}${rain(it.p)}${wind(it.w)}.`;
+    const yesNo = (it) => {
+      if (!q.ask) return '';
+      const yes = q.ask === 'rain' ? HUD_WX_WET.has(it.c) || (it.p != null && it.p >= 0.3) : q.ask === 'snow' ? HUD_WX_SNOW.has(it.c) : it.lo != null && it.lo < 0;
+      return yes ? 'Áno. ' : 'Nie. ';
+    };
+    const label = (o) => (o === 0 ? 'Dnes' : o === 1 ? 'Zajtra' : o === 2 && q.pozajtra ? 'Pozajtra' : HUD_WX_DAY_IN[dayAt(o).getDay()]);
+    const ofDay = (o) => { const f = byDay[key(dayAt(o))]; return { c: f.condition, lo: f.templow, hi: f.temperature, p: f.precipitation, w: f.wind_speed }; };
+
+    let offs = q.days === 'all' ? avail.slice() : q.days.length ? q.days.slice() : [0, 1];
+    if (q.part) {
+      // časť dňa z hodinovej predpovede; bez dňa sa berie najbližšia taká časť
+      let o = Array.isArray(q.days) && q.days.length ? q.days[0] : null;
+      const h = now.getHours();
+      let { from, to } = q.part;
+      if (o == null) {
+        if (to > 24) { o = 0; if (h < 6) { from = h; to = 6; } }
+        else o = h < to - 1 ? 0 : 1;
+      }
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o, from);
+      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o, to);
+      const rows = (hourly || []).filter((f) => { const t = new Date(f.datetime); return t >= start && t < end && t.getTime() > now.getTime() - 3600000; });
+      if (rows.length) {
+        const count = {};
+        for (const f of rows) count[f.condition] = (count[f.condition] || 0) + 1;
+        const top = (list) => list.sort((a, b) => count[b] - count[a])[0];
+        const wet = Object.keys(count).filter((c) => HUD_WX_WET.has(c));
+        const wetHours = wet.reduce((a, c) => a + count[c], 0);
+        const t = rows.map((f) => f.temperature).filter((v) => v != null);
+        const it = {
+          c: wetHours * 4 >= rows.length ? top(wet) : top(Object.keys(count)),
+          lo: t.length ? Math.min(...t) : null, hi: t.length ? Math.max(...t) : null,
+          p: rows.reduce((a, f) => a + (f.precipitation || 0), 0),
+          w: Math.max(...rows.map((f) => f.wind_speed || 0)),
+        };
+        if (it.hi == null) return null;
+        const text = `${yesNo(it)}${label(o)} ${q.part.label} ${cond(it.c)}, ${temps(it.lo, it.hi)}${rain(it.p)}${wind(it.w)}.`;
+        return { ok: true, text, speech: text };
+      }
+      offs = [o];
+    }
+    if (!avail.length) return null;
+    offs = offs.filter((o) => avail.includes(o));
+    if (!offs.length) {
+      const n = avail.length;
+      const text = `Predpoveď mám len na ${n} ${n === 1 ? 'deň' : n <= 4 ? 'dni' : 'dní'} dopredu.`;
+      return { ok: false, text, speech: text };
+    }
+    if (offs.length <= 2) {
+      const text = offs.map((o) => full(label(o), ofDay(o))).join(' ');
+      // otázka áno/nie: pri jednom dni „Áno.“ / „Nie.“, pri dvoch „Dnes nie, zajtra áno.“
+      let lead = '';
+      if (q.ask && offs.length === 1) lead = yesNo(ofDay(offs[0]));
+      else if (q.ask) {
+        const parts = offs.map((o) => `${label(o)} ${yesNo(ofDay(o)).startsWith('Á') ? 'áno' : 'nie'}`);
+        lead = `${parts[0]}, ${parts[1].charAt(0).toLowerCase()}${parts[1].slice(1)}. `;
+      }
+      return { ok: true, text: lead + text, speech: lead + text };
+    }
+    const sign = (v) => { const r = Math.round(v); return r < 0 ? `\u2212${-r}` : `${Math.abs(r)}`; };
+    const show = [];
+    const say = [];
+    for (const o of offs.slice(0, 7)) {
+      const it = ofDay(o);
+      const name = o === 0 ? 'Dnes' : o === 1 ? 'Zajtra' : HUD_WX_DAY[dayAt(o).getDay()];
+      const wet = it.p != null && it.p >= 1;
+      show.push(`${name}: ${cond(it.c, true)}, ${same(it.lo, it.hi) ? sign(it.hi) : `${sign(it.lo)} až ${sign(it.hi)}`} °C${wet ? `, ${Math.round(it.p)} mm` : ''}`);
+      say.push(`${name}: ${cond(it.c, true)}, ${tempsShort(it.lo, it.hi)}${wet ? `, zrážky ${mm(it.p)}` : ''}.`);
+    }
+    return { ok: true, text: show.join('\n'), speech: say.join(' ') };
+  }
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -154,6 +304,7 @@
       noMic: 'Mikrofón nie je dostupný. Otváram okno Assist.',
       micDenied: 'Prehliadač nepovolil mikrofón. Otváram okno Assist.',
       timeout: 'Asistent neodpovedal včas. Skús to znova.',
+      noForecast: 'Predpoveď sa nepodarilo načítať.',
       today: 'dnes', tomorrow: 'zajtra', inDays: (n) => `za ${n} ${n >= 2 && n <= 4 ? 'dni' : 'dní'}`,
       allCams: 'Všetky kamery', camClosed: 'Kamera zatvorená.', noCam: (n) => `Kameru ${n} tu nemám.`, cam: 'Kamera',
       statusTitle: 'Stav domu', allOk: 'bez hlásení', count: (n) => (n === 1 ? '1 hlásenie' : `${n} ${n >= 2 && n <= 4 ? 'hlásenia' : 'hlásení'}`),
@@ -256,6 +407,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .reply{margin-top:${U(3)};font-size:${U(22)};font-weight:300;line-height:1.25;max-width:${U(600)};
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .reply.hint{font-size:${U(17)};color:${MIX('--hud-text', 50)}}
+.reply.long{font-size:${U(17)};line-height:1.32;max-width:${U(680)};white-space:pre-line;-webkit-line-clamp:8}
 .p-listening .phase,.p-error .phase{color:var(--hud-warn)}
 .p-listening .phase::before,.p-listening .phase::after,.p-error .phase::before,.p-error .phase::after{background:var(--hud-warn)}
 .p-error .reply{color:var(--hud-warn)}
@@ -1938,11 +2090,25 @@ registerProcessor('hud-rec',HudRec);`;
       this._heardEl.textContent = '';
       this._replyEl.textContent = this._config.hint || this._t.hint;
       this._replyEl.classList.add('hint');
+      this._replyEl.classList.remove('long');
+      this._refit();
     }
 
     _say(text, hint) {
       this._replyEl.textContent = text;
       this._replyEl.classList.toggle('hint', !!hint);
+      this._replyEl.classList.toggle('long', !hint && (text.length > 120 || text.includes('\n')));
+      this._refit();
+    }
+
+    /* rozloženie pod sebou: viacriadková odpoveď mení výšku, mierka sa prepočíta */
+    _refit() {
+      const hud = this._hud;
+      if (!hud || !hud.classList.contains('stack') || this._rq) return;
+      this._rq = requestAnimationFrame(() => {
+        this._rq = 0;
+        this._resize();
+      });
     }
 
     _idleSoon(ms) {
@@ -2066,6 +2232,8 @@ registerProcessor('hud-rec',HudRec);`;
         this._say(local.text);
         return this._done();
       }
+      const wx = this._config.weather && this._t === TEXT.sk ? hudForecastQuery(said, new Date()) : null;
+      if (wx) return this._forecast(wx, run);
       const a = this._config.assist || {};
       const fresh = this._convTime && Date.now() - this._convTime < 300000;
       const msg = { type: 'assist_pipeline/run', start_stage: 'intent', end_stage: this._speak ? 'tts' : 'intent', input: { text: said } };
@@ -2075,9 +2243,49 @@ registerProcessor('hud-rec',HudRec);`;
     }
 
     /* ---------- povely, ktoré vybaví karta sama ---------- */
+    /* Predpoveď počasia: dáta z weather.get_forecasts, odpoveď zloží karta a nechá ju prečítať hlasom asistenta. */
+    async _forecast(q, run) {
+      clearTimeout(this._guard);
+      this._continue = false;
+      const entity = this._config.weather;
+      let out = null;
+      try {
+        const types = q.part ? ['daily', 'hourly'] : ['daily'];
+        const res = await Promise.all(types.map((type) => this._hass.callWS({
+          type: 'call_service', domain: 'weather', service: 'get_forecasts',
+          service_data: { type }, target: { entity_id: entity }, return_response: true,
+        })));
+        const pick = (r) => ((((r && r.response) || {})[entity]) || {}).forecast || [];
+        const st = this._hass.states[entity];
+        out = hudForecastText(q, pick(res[0]), q.part ? pick(res[1]) : [], new Date(), st && st.attributes);
+      } catch (e) {
+        console.warn('hud-card: predpoveď', e);
+      }
+      if (run !== this._run) return;
+      if (!out || !out.ok) {
+        this._mood = 'fail';
+        this._orb.deny();
+        this._setPhase('idle');
+      } else {
+        this._orb.confirm();
+        this._setPhase('accept');
+      }
+      const text = out ? out.text : this._t.noForecast;
+      this._say(text);
+      if (!this._speak) {
+        setTimeout(() => run === this._run && this._phase !== 'listening' && this._done(), 1400);
+        return;
+      }
+      // prečítanie: beh asistenta len s krokom reči, hlas a jazyk sú rovnaké ako pri ostatných odpovediach
+      this._guard = setTimeout(() => run === this._run && this._phase !== 'speaking' && this._done(), 20000);
+      const a = this._config.assist || {};
+      const msg = { type: 'assist_pipeline/run', start_stage: 'tts', end_stage: 'tts', input: { text: out ? out.speech : text } };
+      if (a.pipeline) msg.pipeline = a.pipeline;
+      await this._subscribe(msg, run);
+    }
+
     _localCommand(text) {
-      const n = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/[.,!?;:"'()\u201e\u201c\u201d]/g, ' ').replace(/\s+/g, ' ').trim();
+      const n = hudNorm(text);
       if (/\b(stav dom|co sa deje|co je nove|upozorneni|hlaseni)/.test(n)) {
         this._openPanel();
         return { ok: true, text: this._statusTxt.textContent };
@@ -2464,7 +2672,7 @@ registerProcessor('hud-rec',HudRec);`;
         return this._listen();
       }
       this._setPhase('idle');
-      this._idleSoon(15000);
+      this._idleSoon(this._replyEl.classList.contains('long') ? 30000 : 15000);
     }
 
     _abort() {
