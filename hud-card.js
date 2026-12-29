@@ -111,7 +111,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.9.0';
+  const VERSION = '2.9.1';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -685,7 +685,7 @@ registerProcessor('hud-rec',HudRec);`;
       this.fx = null;
       this.flash = 0;
       this.nextFlash = 4;
-      const N = 1100;
+      const N = 2000;
       const pts = new Float32Array(N * 3);
       const golden = Math.PI * (3 - Math.sqrt(5));
       for (let i = 0; i < N; i++) {
@@ -979,47 +979,64 @@ registerProcessor('hud-rec',HudRec);`;
       }
     }
 
-    /* Telo gule: tmavý kotúč medzi zadnými a prednými bodmi, na odvrátenej strane hustejší, a svetlo na okraji. */
-    _bodyDisc(g, cx, cy, R, px, col, L, dirK, alpha) {
+    /* Telo gule je plyn: vnútro len jemne tmavne (na odvrátenej strane viac), prelievajú sa v ňom svetlé chumáče
+       a okraj smerom k svetlu sa rozsvieti. Kreslí sa medzi zadné a predné body. */
+    _bodyDisc(g, cx, cy, R, px, col, L, dirK, alpha, t) {
       if (alpha < 0.01) return;
       const b = this.bg;
-      const dark = `${Math.round(b[0] * 0.48)},${Math.round(b[1] * 0.48)},${Math.round(b[2] * 0.48)}`;
+      const dark = `${Math.round(b[0] * 0.5)},${Math.round(b[1] * 0.5)},${Math.round(b[2] * 0.5)}`;
       const lx = cx + L[0] * R * 0.5;
       const ly = cy + L[1] * R * 0.5;
       g.globalCompositeOperation = 'source-over';
       g.globalAlpha = 1;
-      let grad = g.createRadialGradient(lx, ly, R * 0.05, cx, cy, R * 1.02);
-      grad.addColorStop(0, `rgba(${dark},${0.3 * alpha})`);
-      grad.addColorStop(0.55, `rgba(${dark},${0.56 * alpha})`);
-      grad.addColorStop(1, `rgba(${dark},${0.82 * alpha})`);
+      let grad = g.createRadialGradient(lx, ly, R * 0.05, cx, cy, R * 1.07);
+      grad.addColorStop(0, `rgba(${dark},${0.04 * alpha})`);
+      grad.addColorStop(0.5, `rgba(${dark},${0.16 * alpha})`);
+      grad.addColorStop(0.86, `rgba(${dark},${0.24 * alpha})`);
+      grad.addColorStop(1, `rgba(${dark},0)`);
       g.fillStyle = grad;
       g.beginPath();
-      g.arc(cx, cy, R * 0.985, 0, 6.2832);
+      g.arc(cx, cy, R * 1.07, 0, 6.2832);
       g.fill();
       g.globalCompositeOperation = 'lighter';
+      // chumáče plynu sa vo vnútri pomaly prelievajú
+      for (let i = 0; i < 6; i++) {
+        const a0 = t * (0.06 + 0.017 * i) * (i % 2 ? 1 : -1) + i * 1.9;
+        const d0 = R * (0.2 + 0.3 * Math.abs(Math.sin(t * 0.045 + i * 2.3)));
+        const gx = cx + Math.cos(a0) * d0;
+        const gy = cy + Math.sin(a0) * d0 * 0.8;
+        const gr = R * (0.4 + 0.12 * Math.sin(t * 0.1 + i));
+        grad = g.createRadialGradient(gx, gy, 0, gx, gy, gr);
+        grad.addColorStop(0, `rgba(${col},${0.06 * alpha})`);
+        grad.addColorStop(1, `rgba(${col},0)`);
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(gx, gy, gr, 0, 6.2832);
+        g.fill();
+      }
       // tenká atmosféra po celom obvode
       g.strokeStyle = `rgb(${col})`;
-      g.globalAlpha = 0.14 * alpha;
+      g.globalAlpha = 0.1 * alpha;
       g.lineWidth = 1.2 * px;
       g.beginPath();
       g.arc(cx, cy, R * 0.99, 0, 6.2832);
       g.stroke();
       if (dirK > 0.01) {
-        // odlesk na osvetlenej strane a tenký svetlý okraj smerom k svetlu
+        // odlesk na osvetlenej strane a svetlý okraj smerom k svetlu
         const face = 0.35 + 0.65 * clamp(L[2] * 0.5 + 0.5, 0, 1);
         grad = g.createRadialGradient(lx, ly, 0, lx, ly, R * 0.95);
-        grad.addColorStop(0, `rgba(${col},${0.2 * dirK * face * alpha})`);
+        grad.addColorStop(0, `rgba(${col},${0.15 * dirK * face * alpha})`);
         grad.addColorStop(1, `rgba(${col},0)`);
+        g.globalAlpha = 1;
         g.fillStyle = grad;
         g.beginPath();
         g.arc(cx, cy, R * 0.985, 0, 6.2832);
         g.fill();
         const la = Math.atan2(L[1], L[0]);
         const flat = Math.hypot(L[0], L[1]);
-        g.strokeStyle = `rgb(${col})`;
         g.lineCap = 'round';
         for (let i = 0; i < 3; i++) {
-          g.globalAlpha = (0.42 - 0.12 * i) * dirK * alpha * (0.35 + 0.65 * flat);
+          g.globalAlpha = (0.36 - 0.1 * i) * dirK * alpha * (0.35 + 0.65 * flat);
           g.lineWidth = (1.1 + 1.3 * i) * px;
           g.beginPath();
           g.arc(cx, cy, R * 0.99, la - 1.15 + 0.2 * i, la + 1.15 - 0.2 * i);
@@ -1715,13 +1732,19 @@ registerProcessor('hud-rec',HudRec);`;
           if ((o.z >= 0) !== front) return;
           if (i === bodyIdx) {
             if (!front && depthK > 0.5) {
-              // za guľou: teleso aj jeho žiaru zakrýva jej kotúč
+              // za guľou: mimo nej je teleso vidno naplno, cez jej plyn len tlmene
               g.save();
               g.beginPath();
               g.rect(0, 0, w, h);
               g.arc(cx, cy, R * 0.985, 0, Math.PI * 2, true);
               g.clip('evenodd');
               this._body(g, o, R, px, t, ringsAlpha);
+              g.restore();
+              g.save();
+              g.beginPath();
+              g.arc(cx, cy, R * 0.985, 0, Math.PI * 2);
+              g.clip();
+              this._body(g, o, R, px, t, ringsAlpha * 0.3);
               g.restore();
             } else this._body(g, o, R, px, t, ringsAlpha);
             g.globalCompositeOperation = 'lighter';
@@ -1786,6 +1809,7 @@ registerProcessor('hud-rec',HudRec);`;
       const rnd = this.rnd;
       const buf = this._buf;
       const frontFlag = this._front;
+      const brkC = kind.includes('C') ? m : 0;
       for (let i = 0; i < this.n; i++) {
         let x0 = pts[i * 3];
         let y0 = pts[i * 3 + 1];
@@ -1808,17 +1832,24 @@ registerProcessor('hud-rec',HudRec);`;
         const persp = 1 + z2 * 0.22;
         const depth = (z2 + 1) / 2;
         let lift = 0;
+        let shed = 0;
+        if (brkC > 0 && rnd[i] < 0.03 + 0.1 * brkC) {
+          // rozpad: časť bodov sa odtrháva, letí von a hasne, ďalšie ich striedajú
+          shed = (t * (0.2 + 0.55 * rnd[i] * 9) + rnd[i] * 37) % 1;
+          rr *= 1 + shed * (0.45 + 0.95 * brkC);
+        }
         if (flareU) {
           // výbežok v smere flareU a jednotlivé body, ktoré vyskakujú z povrchu
           const fd = Math.acos(clamp(x1 * flareU[0] + y2 * flareU[1] + z2 * flareU[2], -1, 1));
           lift = flareK * Math.exp(-Math.pow(fd / 0.42, 2));
           rr *= 1 + lift * (0.3 + 0.55 * rnd[i]);
-          if (rnd[i] < 0.07) rr *= 1 + 0.3 * m * Math.pow(Math.max(0, Math.sin(t * (2.5 + 40 * rnd[i]) + i)), 6);
+          if (rnd[i] > 0.86) rr *= 1 + 0.38 * m * Math.pow(Math.max(0, Math.sin(t * (2.5 + 40 * (1 - rnd[i])) + i)), 6);
         }
         let sx = cx + x1 * rr * persp;
         let sy = cy + y2 * rr * persp;
-        let size = (0.9 + depth * 1.5) * px;
-        let a = (0.16 + 0.84 * depth * depth) * bright + lift * 0.6;
+        let size = (0.8 + depth * 1.35) * px;
+        let a = (0.15 + 0.78 * depth * depth) * bright + lift * 0.6;
+        if (shed) a *= (1 - shed) * 1.25;
         if (dirK > 0) {
           // svetlo zo smeru slnka alebo mesiaca: osvetlená pologuľa svieti, odvrátená tmavne, pri odraze sa bod zaleskne
           const ndl = x1 * L[0] + y2 * L[1] + z2 * L[2];
@@ -1900,7 +1931,7 @@ registerProcessor('hud-rec',HudRec);`;
           }
         };
         pass(0);
-        this._bodyDisc(g, cx, cy, R, px, col, L, dirK, depthK * coreAlpha);
+        this._bodyDisc(g, cx, cy, R, px, col, L, dirK, depthK * coreAlpha, t);
         pass(1);
       }
 

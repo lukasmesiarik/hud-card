@@ -14,7 +14,7 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 
 ## Entita v priestore
 
-Entita je guľa osvetlená z jednej strany: body na privrátenej strane svietia, odvrátená tmavne a zadnú polovicu zakrýva jej telo. Pod ňou sa prehýba tkanina priestoru a obežné dráhy idú poza guľu aj pred ňu.
+Entita je plynná guľa z bodov osvetlená z jednej strany: body na privrátenej strane svietia, odvrátená tmavne a vnútro je len jemne pritmavené. Pod ňou sa prehýba tkanina priestoru a obežné dráhy idú poza guľu aj pred ňu.
 
 Po jednej dráhe obieha **slnko** (cez deň) alebo **mesiac** (v noci) a entitu osvetľuje:
 
