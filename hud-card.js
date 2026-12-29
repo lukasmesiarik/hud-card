@@ -54,6 +54,7 @@
  *     - "Zber: {calendar.x:message} {calendar.x:start_time|days}."
  *        # {entita}             stav aj s jednotkou
  *        # {entita:atribut}     hodnota atribútu
+ *        # {a + b + c|avg0}     priemer viacerých hodnôt (aj a:atribut); |avg0 celé číslo, |avg jedno desatinné miesto
  *        # |lower  malými písmenami     |days  dnes / zajtra / za N dní     |time  HH:MM
  *        # |map    preloží stav podľa "translate"      |plug  ukáže ⚡, keď je entita zapnutá
  *   translate:                      # vlastné názvy stavov pre filter |map
@@ -63,6 +64,7 @@
  *     sensor.odber:   { warn_above: 1500, alert_above: 3000 }
  *   countdowns:                     # odpočet najbližších udalostí z kalendára
  *     entity: calendar.x
+ *     title: Zber odpadu            # nadpis nad odpočtami (nepovinný)
  *     items: [Plasty, Smeti]        # názvy udalostí; alebo {match: ..., name: ...}
  *     days: 365                     # ako ďaleko dopredu hľadať
  *     drop_today_from: '10:00'      # dnešnú udalosť po tomto čase už neukazovať
@@ -111,7 +113,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.11.0';
+  const VERSION = '2.12.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -403,7 +405,9 @@
 .line b{font-weight:400;color:var(--hud-text)}
 .line b.warn{color:var(--hud-warn)}
 .line b.alert{color:var(--hud-alert)}
+.ctitle{margin-top:${U(28)};font-family:var(--f-label);font-size:${U(17)};letter-spacing:.2em;text-transform:uppercase;color:var(--hud-accent)}
 .chips.count{margin-top:${U(22)}}
+.ctitle+.chips.count{margin-top:${U(12)}}
 .chips.count .chip{padding-left:${U(9)};border-left:${U(2)} solid ${MIX('--hud-accent', 45)}}
 .chips.count .chip.soon{border-left-color:var(--hud-warn)}
 .chips.count .chip.soon .v{color:var(--hud-warn)}
@@ -500,6 +504,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .stack .line{font-size:${U(17.5)}}
 .stack .chips,.stack .chips.count{margin-top:${U(14)};gap:${U(8)} ${U(18)}}
 .stack .chips.count+.chips{margin-top:${U(12)}}
+.stack .ctitle{margin-top:${U(16)};font-size:${U(13.5)};letter-spacing:.16em}
+.stack .ctitle+.chips.count{margin-top:${U(8)}}
 .stack .camframe{width:96%}
 .stack .camgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .stack .pbox{margin:${U(46)} auto 0;width:94%}
@@ -2373,6 +2379,22 @@ registerProcessor('hud-rec',HudRec);`;
       return out;
     }
 
+    /* priemer číselných hodnôt; nedostupné a nečíselné sa vynechajú */
+    _avg(refs, decimals) {
+      let sum = 0;
+      let n = 0;
+      for (const r of refs) {
+        const st = this._hass.states[r.id];
+        if (!st || unavailable(st)) continue;
+        const raw = r.attr ? st.attributes[r.attr] : st.state;
+        const v = Number(raw);
+        if (raw == null || raw === '' || !Number.isFinite(v)) continue;
+        sum += v;
+        n++;
+      }
+      return n ? this._num(sum / n, decimals) : '—';
+    }
+
     _dayText(n) {
       return n === 0 ? this._t.today : n === 1 ? this._t.tomorrow : this._t.inDays(n);
     }
@@ -2425,6 +2447,8 @@ registerProcessor('hud-rec',HudRec);`;
         chip.append(el('span', 'k', r.name), el('span', 'v', this._dayText(r.n)));
         box.append(chip);
       }
+      const title = box.previousElementSibling;
+      if (title && title.classList.contains('ctitle')) title.hidden = !rows.length;
     }
 
     /* ---------- stavba ---------- */
@@ -2489,7 +2513,8 @@ registerProcessor('hud-rec',HudRec);`;
       const lines = (c.lines || []).filter((l) => typeof l === 'string' && l.trim());
       if (lines.length) {
         const box = el('div', 'lines');
-        const RE = /\{([a-z_]+\.[a-z0-9_]+)(?::([A-Za-z0-9_]+))?(?:\|([a-z]+))?\}/g;
+        const REF = '[a-z_]+\\.[a-z0-9_]+(?::[A-Za-z0-9_]+)?';
+        const RE = new RegExp(`\\{(${REF}(?:\\s*\\+\\s*${REF})*)(?:\\|([a-z0-9]+))?\\}`, 'g');
         for (const src of lines) {
           const row = el('div', 'line');
           let pos = 0;
@@ -2498,13 +2523,23 @@ registerProcessor('hud-rec',HudRec);`;
           while ((m = RE.exec(src))) {
             if (m.index > pos) row.append(document.createTextNode(src.slice(pos, m.index)));
             const b = el('b');
-            const [, id, attr, filter] = m;
-            const paint = () => {
-              b.textContent = this._ref(id, attr, filter);
-              b.className = attr || filter === 'plug' ? (filter === 'plug' ? 'warn' : '') : this._level(id);
-            };
-            this._bind(id, paint);
-            if (filter === 'days') this._minute.push(paint);
+            const refs = m[1].split('+').map((r) => { const [id, attr] = r.trim().split(':'); return { id, attr }; });
+            const filter = m[2];
+            const avg = /^avg(\d)?$/.exec(filter || '');
+            if (refs.length > 1 || avg) {
+              // viac hodnôt spojených znakom + sa spriemeruje: |avg na jedno desatinné miesto, |avg0 na celé číslo
+              const dec = avg && avg[1] != null ? Number(avg[1]) : 1;
+              const paint = () => { b.textContent = this._avg(refs, dec); };
+              for (const r of refs) this._bind(r.id, paint);
+            } else {
+              const { id, attr } = refs[0];
+              const paint = () => {
+                b.textContent = this._ref(id, attr, filter);
+                b.className = attr || filter === 'plug' ? (filter === 'plug' ? 'warn' : '') : this._level(id);
+              };
+              this._bind(id, paint);
+              if (filter === 'days') this._minute.push(paint);
+            }
             row.append(b);
             pos = m.index + m[0].length;
           }
@@ -2515,6 +2550,12 @@ registerProcessor('hud-rec',HudRec);`;
       }
 
       if (c.countdowns && c.countdowns.entity) {
+        // nadpis sa ukáže, až keď je pod ním čo ukázať
+        if (c.countdowns.title) {
+          const title = el('div', 'ctitle', String(c.countdowns.title));
+          title.hidden = true;
+          info.append(title);
+        }
         const box = el('div', 'chips count');
         info.append(box);
         let first = true;

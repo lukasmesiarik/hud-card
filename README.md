@@ -90,8 +90,13 @@ alerts:
     label: Záplavový senzor
 
 lines:
-  - "Teraz je v dome {sensor.teplota_obyvacka}."
+  - "V dome je teraz {sensor.teplota_obyvacka + sensor.teplota_spalna + climate.termostat:current_temperature|avg0} °C."
   - "Vonku je {weather.domov|map} a {sensor.teplota_vonku}."
+
+countdowns:
+  entity: calendar.zber_odpadu
+  title: Zber odpadu
+  items: [Plasty, Smeti]
 
 translate:
   cloudy: zamračené
@@ -109,6 +114,8 @@ chips:
   - entity: sensor.teplota_obyvacka
     name: Obývačka
 ```
+
+Viac hodnôt spojených znakom `+` sa vo vete spriemeruje: `|avg0` zaokrúhli na celé číslo, `|avg` na jedno desatinné miesto. Nedostupné hodnoty sa vynechajú. `countdowns.title` je nadpis nad odpočtami v rovnakom štýle ako riadok s dňom.
 
 Všetky nastavenia sú popísané v hlavičke súboru `hud-card.js`.
 
