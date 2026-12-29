@@ -105,7 +105,13 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.6.0';
+  const VERSION = '2.6.1';
+  // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
+  const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
+    [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
+  const HUD_CONTROL_RE = /^(zapn|vypn|rozsviet|zasviet|zazn|zhasn|zahas|nastav|stlm|odtlm|je|su|ak[yaeo]|kolko|ktor)/;
+  const HUD_CAM_VERB_RE = /^(ukaz|zobraz|pozri|pust|otvor|zavri|zatvor|skry|schovaj|zrus|daj|chcem)/;
+  const HUD_FILL_RE = /^(mi|nam|prosim|to|ta|tu|tam|sem|cislo|c|obraz|okno|zaber|pohlad|nahlad|zivo|nazivo|live|vsetky|vsetkych|vsetko|vidiet|je|su|a|aj|na|v|vo|z|zo|pri|pred|za|od|do|u|s|so|k|ku)$/;
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -2070,17 +2076,28 @@ registerProcessor('hud-rec',HudRec);`;
 
     /* ---------- povely, ktoré vybaví karta sama ---------- */
     _localCommand(text) {
-      const n = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const n = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[.,!?;:"'()\u201e\u201c\u201d]/g, ' ').replace(/\s+/g, ' ').trim();
       if (/\b(stav dom|co sa deje|co je nove|upozorneni|hlaseni)/.test(n)) {
         this._openPanel();
         return { ok: true, text: this._statusTxt.textContent };
       }
       if (!this._cams.length) return null;
+      const words = n.split(' ');
       const aboutCam = /kamer/.test(n);
       const show = /\b(ukaz|zobraz|pozri|pust)/.test(n);
-      if (this._camOpen && (/\b(zavri|zatvor|skry|schovaj|vypni|zrus)/.test(n)) && (aboutCam || /obraz|okno/.test(n) || n.split(/\s+/).length <= 2)) {
-        this._closeCam();
-        return { ok: true, text: this._t.camClosed };
+      const closing = /\b(zavri|zatvor|skry|schovaj|vypni|zrus)/.test(n);
+      // Veta o inom zariadení, v ktorej sa slovo „kamera“ len vyskytuje („zapni Kamera 1 Reflektor“,
+      // „je Kamera 1 Pohyb zapnutý“), patrí asistentovi, nie karte.
+      if (aboutCam && !show && HUD_CONTROL_RE.test(n) && this._camExtraWords(words).length) return null;
+      if (closing && !show) {
+        // samotné „zavri“ / „zavri to“; dlhší povel („vypni telku“, „zatvor žalúziu“) ide asistentovi
+        const bare = words.length === 1 || (words.length === 2 && /^(to|ju|ho|ich|prosim|uz|okno|obraz)$/.test(words[1]));
+        if (this._camOpen && (aboutCam || /\b(obraz|okno)/.test(n) || bare)) {
+          this._closeCam();
+          return { ok: true, text: this._t.camClosed };
+        }
+        if (aboutCam) return { ok: true, text: this._t.camClosed };   // nič nie je otvorené – neotváraj náhľad
       }
       if (!aboutCam && !show) return null;
       for (const cam of this._cams) {
@@ -2097,9 +2114,7 @@ registerProcessor('hud-rec',HudRec);`;
       const digit = /\b(\d{1,2})\b/.exec(n);
       if (digit) num = Number(digit[1]);
       else {
-        const words = [[/\b(jedn|prv)/, 1], [/\b(dva|dve|dvoj|druh)/, 2], [/\b(tri|troj|tret)/, 3], [/\b(styr|stvor|stvrt)/, 4], [/\b(pat|piat)/, 5],
-          [/\b(sest|siest)/, 6], [/\b(sedem|sedm|siedm)/, 7], [/\b(osem|osm)/, 8], [/\b(devat|deviat)/, 9]];
-        for (const [re, v] of words) if (re.test(n)) { num = v; break; }
+        for (const [re, v] of HUD_NUM_WORDS) if (words.some((w) => re.test(w))) { num = v; break; }
       }
       if (num == null) {
         this._openGrid();
@@ -2109,6 +2124,24 @@ registerProcessor('hud-rec',HudRec);`;
       if (!cam) return { ok: false, text: this._t.noCam(num) };
       this._openCam(cam);
       return { ok: true, opened: true, text: cam.name || `${this._t.cam} ${cam.number}` };
+    }
+
+    /* Slová vety, ktoré nepatria k odkazu na kameru (sloveso, „kamera“, číslo, miesto, výplň sa nerátajú). */
+    _camExtraWords(words) {
+      const aliases = [];
+      for (const cam of this._cams) {
+        for (const alias of [].concat(cam.aliases || [])) {
+          const a = String(alias).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          if (a) aliases.push(a);
+        }
+      }
+      return words.filter((w, i) => {
+        if (i === 0 && (HUD_CONTROL_RE.test(w) || HUD_CAM_VERB_RE.test(w))) return false;
+        if (/^kamer/.test(w) || /^\d+$/.test(w) || HUD_FILL_RE.test(w)) return false;
+        if (HUD_NUM_WORDS.some(([re]) => re.test(w))) return false;
+        if (aliases.some((a) => w.includes(a))) return false;
+        return true;
+      });
     }
 
     /* ---------- kamery ---------- */

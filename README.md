@@ -6,6 +6,7 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 
 - Hlas cez Assist (rozpoznanie reči, povel, hlasová odpoveď) priamo na obrazovke.
 - Kamery na povel („ukáž kameru 3“, „ukáž parkovisko“) aj automaticky podľa spúšťača.
+- Povely pre kamery a „stav domu“ vybaví karta sama. Vetu o inom zariadení, v ktorej sa slovo kamera len vyskytuje („zapni Kamera 1 Reflektor“), aj dlhší povel pri otvorenej kamere („vypni telku“) pustí asistentovi; obraz zavrie „zavri“ alebo „zavri kameru“.
 - Stavová hláška s tromi úrovňami (oznam, upozornenie, poplach). Ťuknutím sa otvorí prehľad Stav domu.
 - Entita reaguje na počasie, teplotu, dotyk, prijatý povel a poplach.
 - Rozloženie sa prispôsobí telefónu, tabletu aj monitoru.
