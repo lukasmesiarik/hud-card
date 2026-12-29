@@ -131,7 +131,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.15.0';
+  const VERSION = '2.16.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -357,6 +357,7 @@
       noMic: 'Mikrofón nie je dostupný. Otváram okno Assist.',
       micDenied: 'Prehliadač nepovolil mikrofón. Otváram okno Assist.',
       timeout: 'Asistent neodpovedal včas. Skús to znova.',
+      agentFail: 'Asistent teraz neodpovedá. Skús to znova.',
       noForecast: 'Predpoveď sa nepodarilo načítať.',
       today: 'dnes', tomorrow: 'zajtra', inDays: (n) => `za ${n} ${n >= 2 && n <= 4 ? 'dni' : 'dní'}`,
       menuShown: 'Menu a horná lišta sú zobrazené.', menuHidden: 'Menu a horná lišta sú skryté.',
@@ -379,6 +380,7 @@
       noMic: 'Microphone is not available. Opening the Assist dialog.',
       micDenied: 'The browser blocked the microphone. Opening the Assist dialog.',
       timeout: 'The assistant did not answer in time. Try again.',
+      agentFail: 'The assistant is not answering right now. Try again.',
       today: 'today', tomorrow: 'tomorrow', inDays: (n) => `in ${n} days`,
       menuShown: 'The menu and header are shown.', menuHidden: 'The menu and header are hidden.',
       menuShow: 'Show the HA menu and header', menuHide: 'Hide the HA menu and header',
@@ -3914,13 +3916,46 @@ registerProcessor('hud-rec',HudRec);`;
           this._say('', true);
           this._handleText(d.stt_output && d.stt_output.text, run);
           break;
+        case 'intent-progress': {
+          // Odpoveď AI agenta prichádza po častiach: text sa píše priebežne a hlas môže začať skôr,
+          // než je odpoveď celá (Home Assistant to ohlási pri dlhšej odpovedi).
+          if (sub.stage === 'stt') break;
+          const delta = d.chat_log_delta;
+          if (delta) {
+            if (delta.role) {
+              sub.role = delta.role;
+              if (delta.role === 'assistant' && sub.live && !/\s$/.test(sub.live)) sub.live += ' ';
+            }
+            if (sub.role === 'assistant' && typeof delta.content === 'string' && delta.content) {
+              sub.live = (sub.live || '') + delta.content;
+              if (this._phase === 'thinking' || this._phase === 'speaking') this._say(sub.live.trim());
+            }
+          }
+          if (d.tts_start_streaming && this._speak && this._ttsUrl && !sub.playing && this._phase === 'thinking') {
+            sub.playing = true;
+            this._orb.confirm();
+            this._play(this._ttsUrl, run);
+          }
+          break;
+        }
         case 'intent-end': {
           const out = d.intent_output || {};
           const speech = out.response && out.response.speech && out.response.speech.plain && out.response.speech.plain.speech;
           this._convId = out.conversation_id || null;
           this._convTime = Date.now();
           this._continue = !!out.continue_conversation;
-          if (out.response && out.response.response_type === 'error') {
+          const failed = !!(out.response && out.response.response_type === 'error');
+          if (sub.playing && !failed) {
+            // hlas už hrá: fáza ostáva, dopíše sa len text (hovorené je všetko, čo agent napísal)
+            const live = (sub.live || '').trim();
+            if (speech || live) this._say(live.length > (speech || '').length ? live : speech);
+            break;
+          }
+          if (sub.playing) {
+            sub.playing = false;
+            this._stopAudio();
+          }
+          if (failed) {
             this._mood = 'fail';
             this._orb.deny();
             this._setPhase('idle');
@@ -3933,6 +3968,7 @@ registerProcessor('hud-rec',HudRec);`;
           break;
         }
         case 'tts-end': {
+          if (sub.playing) break; // hlas už hrá z tej istej adresy
           const url = (d.tts_output && d.tts_output.url) || this._ttsUrl;
           if (url) this._play(url, run);
           else this._done();
@@ -3950,7 +3986,9 @@ registerProcessor('hud-rec',HudRec);`;
           if (this._phase === 'thinking' || (this._speak && (this._phase === 'accept' || this._phase === 'idle'))) this._done();
           break;
         case 'error':
-          this._fail(d.code === 'stt-no-text-recognized' ? this._t.noText : d.code === 'timeout' ? this._t.timeout : d.message || d.code || this._t.error);
+          // chyba agenta (napr. výpadok služby AI alebo minutý kredit): zrozumiteľná hláška, podrobnosť ostáva v konzole
+          if (d.code === 'intent-failed') console.warn('hud-card: asistent', d.message || d.code);
+          this._fail(d.code === 'stt-no-text-recognized' ? this._t.noText : d.code === 'timeout' ? this._t.timeout : d.code === 'intent-failed' ? this._t.agentFail : d.message || d.code || this._t.error);
           break;
         default:
           break;

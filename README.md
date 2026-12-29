@@ -85,6 +85,17 @@ assist:
   volume: 1.5     # zosilnenie na strane Home Assistanta, keď je signál slabý
 ```
 
+## Asistent s AI
+
+Karta posiela rozpoznaný text asistentovi, ktorý je v Home Assistantovi nastavený ako preferovaný (alebo tomu z `assist.pipeline`). Môže to byť vstavaný asistent aj agent s AI (Anthropic, Google Gemini, OpenAI a ďalšie). Na karte netreba nič nastavovať.
+
+- Odpoveď agenta s AI sa píše na obrazovku priebežne.
+- Pri dlhšej odpovedi začne hlas hrať skôr, než je odpoveď celá (Home Assistant ju posiela po častiach).
+- Keď sa agent na niečo opýta, karta po dohraní odpovede sama počúva ďalej.
+- Keď služba AI neodpovedá, karta ukáže „Asistent teraz neodpovedá“ a vráti sa do pokoja.
+
+Povely, ktoré vybavuje karta sama (kamery, menu, predpoveď počasia), k agentovi nejdú.
+
 ## Príklad nastavenia
 
 ```yaml
