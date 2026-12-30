@@ -230,6 +230,16 @@ satellites:
   limits: { binary_sensor.x: 20 }  # limit behu v minútach bez štítku
 ```
 
+### Prehľad oblasti
+
+Oblasť z Home Assistanta, v ktorej je aspoň jeden satelit len na pozeranie, má vlastné okno (napríklad **Čistička**). Otvoríš ho ťuknutím na taký satelit, tlačidlom „Prehľad: Čistička“ v prehľade Stav domu alebo hlasom („ukáž čističku“, „stav čističky“).
+
+- Hore veta o stave: „Všetko v poriadku“, alebo čo sa práve hlási a odkedy, vo farbe stupňa.
+- Karta pre každý satelit oblasti: či beží a ako dlho, koľko bežal dnes a kedy naposledy, pás posledných 24 hodín a stĺpce za 10 dní. Krátke a riedke behy (čerpadlo) sa rátajú počtom spustení, dlhé (dúchadlo) hodinami.
+- Dole kontrolky stráženia: entity tej istej oblasti so štítkom stupňa. Zhasnutá je v poriadku, rozsvietená hlási problém.
+
+Okno nič neovláda a nepotrebuje žiadne nastavenie; riadi sa oblasťou a štítkami. História siaha tak ďaleko, ako ju Home Assistant drží (bežne 10 dní).
+
 ## Druhá vrstva: ponuka bez hlasu
 
 Pre toho, kto z nejakého dôvodu nemôže hovoriť. **Dlhé stlačenie entity** (0,55 s): body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace satelity:

@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.22.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.23.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -141,6 +141,10 @@
  *   Štítok v Home Assistantovi: HUD satelit (hud_satelit).
  *   LEN NA POZERANIE: štítok HUD satelit info (hud_satelit_info) – satelit ukáže stav a ako dlho beží, tlačidlá nemá.
  *   Snímače (binary_sensor, sensor) sú také vždy. Hodí sa na to, čo sa z chodby ovládať nemá (čerpadlo, dúchadlo).
+ *   PREHĽAD OBLASTI: ťuknutie na satelit len na pozeranie otvorí okno jeho oblasti z Home Assistanta (napr. Čistička):
+ *   veta o stave, ku každému satelitu oblasti či beží, koľko bežal dnes, pás posledných 24 hodín a stĺpce za 10 dní
+ *   (riedke behy počtom spustení, dlhé behy hodinami), dole kontrolky stráženia (entity oblasti so štítkom stupňa).
+ *   Otvára sa aj tlačidlom v prehľade Stav domu a hlasom. Okno nič neovláda. História siaha tak ďaleko, ako ju drží HA.
  *   LIMIT BEHU: štítok HUD limit 20 min (hud_limit_20_min, číslo je ľubovoľné) – po toľkých minútach satelit
  *   zmení farbu na výstražnú a napíše „Beží pridlho“. Hlášku a správu na telefón má na starosti Home Assistant.
  *   satellites: false               # celú funkciu vypnúť; inak voliteľné doladenie:
@@ -162,6 +166,7 @@
  *   "ukáž kamery"                                         → všetky kamery naživo v mriežke, ťuknutím vyberieš
  *   "ukáž terasu" / "kamera na bazén" / "otoč kameru na dvor" → kamera s otáčaním sa natočí na uloženú predvoľbu
  *   "stav domu" / "čo sa deje" / "upozornenia"            → prehľad stavovej hlášky
+ *   "ukáž čističku" / "stav čističky" / "čistička"        → prehľad oblasti (oblasť so satelitom len na pozeranie)
  *   "aká je predpoveď" / "ako bude zajtra" / "bude v sobotu pršať" / "ako bude večer" / "predpoveď na týždeň"
  *                                                         → predpoveď z entity weather (text aj hlasom)
  *   Obraz kamery zavrieš ťuknutím alebo krížikom, inak sa zavrie sám po camera_seconds.
@@ -199,7 +204,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.22.0';
+  const VERSION = '2.23.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -438,6 +443,9 @@
       winSwitch: 'Zapnúť / vypnúť', winTop: 'Najčastejšie', winOther: 'Ostatné',
       winVacuum: 'Vysávať', winRooms: 'Miestnosti (bez výberu celý dom)', winAll: 'Vysávať celý dom', winSel: (n) => `Vysávať vybrané (${n})`,
       winPause: 'Pozastaviť', winResume: 'Pokračovať', winDock: 'Do doku', winVacErr: 'Vysávač povel neprijal.',
+      winArea: 'prehľad', arOk: (n) => `Všetko v poriadku · stráži sa ${n} ${n === 1 ? 'stav' : n >= 2 && n <= 4 ? 'stavy' : 'stavov'}`, arRun: 'Beží', arLong: 'Beží pridlho', arIdle: 'Stojí',
+      arToday: 'Dnes', arLast: 'naposledy', arYesterday: 'včera', arTodayAt: 'dnes', arDay: 'Posledných 24 hodín', arNow: 'teraz', arStarts: (d) => `Spustenia za deň · ${d} dní`, arHours: (d) => `Hodiny behu za deň · ${d} dní`,
+      arWatch: 'Stráženie', arOkSay: 'všetko v poriadku', arNoHist: 'História nie je dostupná', arOpen: (n) => `Prehľad: ${n}`,
       winWeather: 'Predpoveď počasia', wxDays: '7 dní', wxHours: 'Najbližších 24 hodín', wxRain: 'Zrážky mm', wxWind: (u) => `Vietor ${u}`, wxWindNow: 'Vietor',
       wxHum: 'Vlhkosť', wxPres: 'Tlak', wxNow: 'Teraz', wxLegend: 'teplota · zrážky', wxRainDay: 'Zrážky dnes', wxRise: 'Východ slnka', wxSet: 'Západ slnka',
       wxDirs: ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'], wxToday: 'Dnes', wxTomorrow: 'Zajtra', wxErr: 'Predpoveď teraz nie je dostupná.',
@@ -477,6 +485,9 @@
       winSwitch: 'Switch on / off', winTop: 'Most used', winOther: 'Other',
       winVacuum: 'Vacuum', winRooms: 'Rooms (none selected = whole home)', winAll: 'Vacuum the whole home', winSel: (n) => `Vacuum selected (${n})`,
       winPause: 'Pause', winResume: 'Resume', winDock: 'Return to dock', winVacErr: 'The vacuum did not accept the command.',
+      winArea: 'overview', arOk: (n) => `All good · ${n} ${n === 1 ? 'check' : 'checks'} watched`, arRun: 'Running', arLong: 'Running too long', arIdle: 'Idle',
+      arToday: 'Today', arLast: 'last', arYesterday: 'yesterday', arTodayAt: 'today', arDay: 'Last 24 hours', arNow: 'now', arStarts: (d) => `Starts per day · ${d} days`, arHours: (d) => `Hours on per day · ${d} days`,
+      arWatch: 'Watched', arOkSay: 'all good', arNoHist: 'History is not available', arOpen: (n) => `Overview: ${n}`,
       winWeather: 'Weather forecast', wxDays: '7 days', wxHours: 'Next 24 hours', wxRain: 'Rain mm', wxWind: (u) => `Wind ${u}`, wxWindNow: 'Wind',
       wxHum: 'Humidity', wxPres: 'Pressure', wxNow: 'Now', wxLegend: 'temperature · rain', wxRainDay: 'Rain today', wxRise: 'Sunrise', wxSet: 'Sunset',
       wxDirs: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], wxToday: 'Today', wxTomorrow: 'Tomorrow', wxErr: 'The forecast is not available right now.',
@@ -692,6 +703,44 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .camframe.wx{width:min(92%,${U(1020)})}
 .wx .winbody{gap:${U(12)};font-variant-numeric:tabular-nums}
 .wxsay{font-size:${U(16)};line-height:1.4;color:var(--hud-text)}
+.ar .winbody{gap:${U(12)};font-variant-numeric:tabular-nums}
+.arst{display:flex;align-items:center;gap:${U(10)};font-size:${U(16)};color:${MIX('--hud-text', 86)}}
+.arst .d{width:${U(9)};height:${U(9)};border-radius:50%;flex:none;background:var(--hud-accent);box-shadow:0 0 ${U(9)} var(--hud-accent)}
+.arst.l-notice{color:var(--hud-l2)}.arst.l-notice .d{background:var(--hud-l2);box-shadow:0 0 ${U(10)} var(--hud-l2)}
+.arst.l-serious{color:var(--hud-l3)}.arst.l-serious .d{background:var(--hud-l3);box-shadow:0 0 ${U(11)} var(--hud-l3)}
+.arst.l-alert{color:var(--hud-alert);font-weight:500}.arst.l-alert .d{background:var(--hud-alert);box-shadow:0 0 ${U(12)} var(--hud-alert)}
+.argrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,${U(300)}),1fr));gap:${U(12)}}
+.arc{display:flex;flex-direction:column;gap:${U(9)};min-width:0;--ac:var(--hud-accent)}
+.arc.over{--ac:var(--hud-l3)}
+.arh{display:flex;align-items:baseline;justify-content:space-between;gap:${U(10)}}
+.arh .n{font-size:${U(19)};min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arh .c{flex:none;font-family:var(--f-label);font-size:${U(11.5)};letter-spacing:.14em;text-transform:uppercase;padding:${U(4)} ${U(9)};border-radius:${U(20)};color:${MIX('--hud-text', 60)};box-shadow:inset 0 0 0 1px ${MIX('--hud-text', 22)}}
+.arc.on .arh .c{color:var(--hud-bg);background:var(--ac);box-shadow:none;font-weight:500}
+.arf{font-size:${U(14.5)};font-weight:300;color:${MIX('--hud-text', 78)}}
+.arf b{font-weight:500;color:var(--hud-text);font-size:${U(17)}}
+.ark{font-family:var(--f-label);font-size:${U(10.5)};letter-spacing:.2em;text-transform:uppercase;color:${MIX('--hud-accent', 82)};margin-top:${U(3)}}
+.arstripe{display:block;width:100%;height:${U(18)};border-radius:${U(5)};overflow:hidden;background:color-mix(in srgb,var(--hud-text) 7%,transparent)}
+.arstripe .on{fill:var(--ac)}
+.arstripe .tk{stroke:${MIX('--hud-text', 26)};stroke-width:1;vector-effect:non-scaling-stroke}
+.arax{position:relative;height:${U(14)};font-size:${U(11)};color:${MIX('--hud-text', 52)}}
+.arax span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.arax span.l{transform:none;left:0}
+.arax span.r{transform:none;right:0;color:${MIX('--hud-text', 74)}}
+.arbars{display:flex;align-items:flex-end;gap:${U(5)};height:${U(86)}}
+.arbars .b{flex:1 1 0;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:${U(3)}}
+.arbars .v{font-size:${U(11.5)};color:${MIX('--hud-text', 74)};line-height:1}
+.arbars i{display:block;width:100%;max-width:${U(26)};min-height:${U(2)};border-radius:${U(4)} ${U(4)} ${U(1.5)} ${U(1.5)};background:color-mix(in srgb,var(--ac) 46%,transparent)}
+.arbars .d{font-size:${U(10.5)};color:${MIX('--hud-text', 50)};line-height:1;text-transform:lowercase}
+.arbars .b.td i{background:var(--ac)}
+.arbars .b.td .d,.arbars .b.td .v{color:var(--hud-text)}
+.arbars .b.z i{background:${MIX('--hud-text', 16)}}
+.arlamps{display:flex;flex-wrap:wrap;gap:${U(7)} ${U(8)}}
+.arlamp{display:inline-flex;align-items:center;gap:${U(7)};padding:${U(5)} ${U(10)};border-radius:${U(20)};font-size:${U(13)};font-weight:300;color:${MIX('--hud-text', 56)};box-shadow:inset 0 0 0 1px ${MIX('--hud-text', 14)}}
+.arlamp i{width:${U(7)};height:${U(7)};border-radius:50%;flex:none;background:${MIX('--hud-text', 24)}}
+.arlamp.on{color:var(--hud-text);font-weight:400;--lc:var(--hud-l2);box-shadow:inset 0 0 0 1px var(--lc)}
+.arlamp.on.l-serious{--lc:var(--hud-l3)}.arlamp.on.l-alert{--lc:var(--hud-alert)}.arlamp.on.l-info{--lc:var(--hud-accent)}
+.arlamp.on i{background:var(--lc);box-shadow:0 0 ${U(8)} var(--lc)}
+.parea{display:flex;flex-wrap:wrap;gap:${U(8)};padding:${U(10)} 0 0}
 .wxgrid{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:${U(12)};align-items:stretch}
 .wxcol>.wxdays{flex:1}
 .wxdays .wxr{flex:1 1 auto}
@@ -2723,6 +2772,8 @@ registerProcessor('hud-rec',HudRec);`;
   };
 
   /* ---------- druhá vrstva: ponuka pre toho, kto nehovorí ---------- */
+  // stavy, ktoré sa v prehľade oblasti rátajú ako beh
+  const AR_ON = new Set(['on', 'playing', 'cleaning', 'heating', 'heat', 'cool', 'open', 'active']);
   const MENU_LABEL = 'hud_prepinac';
   // zámky a alarm sa do ponuky nedostanú ani so štítkom
   const MENU_NEVER = new Set(['lock', 'alarm_control_panel']);
@@ -3926,10 +3977,12 @@ registerProcessor('hud-rec',HudRec);`;
     _satToggle(s) {
       if (s.type === 'guide') return this._menuPick(s.cfg.guide);
       if (s.ro) {
-        // len na pozeranie: disk krátko zareaguje, ovládanie nemá
+        // len na pozeranie: disk krátko zareaguje; ovládanie nemá, ale otvorí prehľad svojej oblasti
         s.disc.classList.remove('nod');
         void s.disc.offsetWidth;
         s.disc.classList.add('nod');
+        const aid = this._areaOf(s.id);
+        if (aid && this._hass.areas && this._hass.areas[aid]) this._winArea(aid);
         return;
       }
       const on = !s.open;
@@ -5238,6 +5291,254 @@ registerProcessor('hud-rec',HudRec);`;
     }
 
     /* ----- Chcem predpoveď počasia (otvára sa aj pri hlasovej predpovedi) ----- */
+    /* ---------- prehľad oblasti: čo v nej beží, ako bežalo posledných 10 dní a čo sa stráži ---------- */
+    _areaOf(id) {
+      const h = this._hass;
+      const e = h.entities && h.entities[id];
+      const dev = e && e.device_id && h.devices && h.devices[e.device_id];
+      return (e && (e.area_id || (dev && dev.area_id))) || '';
+    }
+
+    /* Oblasť podľa vypočutej vety. Slová názvu sa porovnávajú kmeňom (čistička, čističku, čističky).
+       Povel na ovládanie („vypni dúchadlo čističky“) sem nepatrí, ten ide asistentovi. */
+    _areaByVoice(n) {
+      const words = n.split(' ').filter(Boolean);
+      if (!words.length || /^(zapn|vypn|rozsviet|zasviet|zazn|zhasn|zahas|nastav|stlm|odtlm|spust|zastav|pust)/.test(n)) return null;
+      const ask = /\b(ukaz|zobraz|pozri|otvor|prehlad|stav|ako je|co robi|co je s|v poriadku|funguje|bezi)/.test(n);
+      if (!ask && words.length > 2) return null;
+      for (const a of this._areaList()) {
+        const parts = hudNorm(a.name).split(' ').filter((w) => w.length >= 3).map((w) => (w.length >= 5 ? w.slice(0, -1) : w));
+        if (parts.length && parts.every((p) => words.some((w) => w.startsWith(p)))) return a;
+      }
+      return null;
+    }
+
+    /* veta o oblasti do odpovede: čo sa práve hlási, inak že je všetko v poriadku */
+    _areaLine(a) {
+      const rows = this._alertRows();
+      const act = [];
+      (this._alerts || []).forEach((x, i) => {
+        if (rows[i] && rows[i].active && this._areaOf(x.entity) === a.id) act.push(rows[i]);
+      });
+      act.sort((x, y) => LEVELS[y.level] - LEVELS[x.level]);
+      return `${a.name}: ${act.length ? act.map((r) => r.text).join(', ') : this._t.arOkSay}.`;
+    }
+
+    /* oblasti so satelitom len na pozeranie: k nim sa dá otvoriť prehľad */
+    _areaList() {
+      const out = new Map();
+      const areas = (this._hass && this._hass.areas) || {};
+      for (const c of this._satCands || []) {
+        if (!c.ro) continue;
+        const aid = this._areaOf(c.entity);
+        if (!aid || !areas[aid]) continue;
+        if (!out.has(aid)) out.set(aid, { id: aid, name: areas[aid].name || aid, run: [] });
+        out.get(aid).run.push(c);
+      }
+      return Array.from(out.values());
+    }
+
+    async _areaHistory(ids, mid) {
+      const now = Date.now();
+      const key = `${ids.join(',')}|${mid[0]}`;
+      if (this._arH && this._arH.key === key && now - this._arH.t < 60000) return this._arH.data;
+      const res = await this._hass.callWS({
+        type: 'history/history_during_period', start_time: new Date(mid[0]).toISOString(), entity_ids: ids,
+        minimal_response: true, no_attributes: true, significant_changes_only: false,
+      });
+      const data = {};
+      for (const id of ids) {
+        const rows = [];
+        for (const r of (res && res[id]) || []) {
+          const st = r.s != null ? r.s : r.state;
+          const tm = r.lu != null ? r.lu * 1000 : r.lc != null ? r.lc * 1000 : Date.parse(r.last_changed || r.last_updated);
+          if (Number.isFinite(tm)) rows.push([Math.max(tm, mid[0]), st]);
+        }
+        data[id] = rows;
+      }
+      this._arH = { key, t: now, data };
+      return data;
+    }
+
+    /* z histórie stavov: úseky behu, minúty a počet spustení po dňoch */
+    _areaStats(rows, mid, now) {
+      const days = mid.length - 1;
+      const iv = [];
+      let onAt = null;
+      for (const [tm, st] of rows) {
+        const on = AR_ON.has(st);
+        if (on && onAt == null) onAt = tm;
+        else if (!on && onAt != null) {
+          if (tm > onAt) iv.push([onAt, tm]);
+          onAt = null;
+        }
+      }
+      if (onAt != null) iv.push([onAt, now]);
+      const perMin = new Array(days).fill(0);
+      const perN = new Array(days).fill(0);
+      const dayOf = (x) => {
+        let i = 0;
+        while (i < days - 1 && x >= mid[i + 1]) i++;
+        return i;
+      };
+      for (const [a, b] of iv) {
+        if (a > mid[0]) perN[dayOf(a)]++;
+        let x = a;
+        while (x < b) {
+          const i = dayOf(x);
+          const end = Math.min(b, i === days - 1 ? b : mid[i + 1]);
+          perMin[i] += (end - x) / 60000;
+          x = end;
+        }
+      }
+      return { iv, perMin, perN, last: iv.length ? iv[iv.length - 1] : null, open: onAt != null };
+    }
+
+    async _winArea(aid) {
+      const t = this._t;
+      const h = this._hass;
+      const area = h.areas && h.areas[aid];
+      if (!area) return;
+      const { frame, body, token } = this._winShell('area', area.name || aid, t.winArea);
+      frame.classList.add('ar');
+      const run = (this._satCands || []).filter((c) => this._areaOf(c.entity) === aid).slice(0, 4);
+      const lang = (h.locale && h.locale.language) || 'sk';
+      const tm = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' });
+      const dow = new Intl.DateTimeFormat(lang, { weekday: 'short' });
+      const dm = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'numeric' });
+      const DAYS = 10;
+      const d0 = new Date();
+      d0.setHours(0, 0, 0, 0);
+      const mid = [];
+      for (let i = DAYS - 1; i >= -1; i--) mid.push(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - i).getTime());
+      const stEl = el('div', 'arst');
+      const grid = el('div', 'argrid');
+      const watchSec = el('div', 'wsec');
+      const lamps = el('div', 'arlamps');
+      watchSec.append(el('div', 'wh', t.arWatch), lamps);
+      body.append(stEl, grid, watchSec);
+      let hist = null;
+      const ids = run.map((c) => c.entity);
+      const num = (v, d) => v.toFixed(d).replace('.', t === TEXT.sk ? ',' : '.');
+      const when = (x) => {
+        const d = new Date(x);
+        const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        const pre = day === mid[DAYS - 1] ? t.arTodayAt : day === mid[DAYS - 2] ? t.arYesterday : dm.format(d);
+        return `${pre} ${tm.format(d)}`;
+      };
+      let last = '';
+      const paint = () => {
+        if (this._camToken !== token) return;
+        const hs = this._hass;
+        const now = Date.now();
+        // ----- stráženie: kontrolky oblasti
+        const rows = this._alertRows();
+        const mine = [];
+        (this._alerts || []).forEach((a, i) => {
+          if (rows[i] && this._areaOf(a.entity) === aid) mine.push(rows[i]);
+        });
+        // stav domu sa mení niekoľkokrát za sekundu: okno sa prekreslí len pri zmene svojich údajov alebo po minúte
+        const sig = [Math.floor(now / 60000), hist ? 1 : hist === false ? 2 : 0]
+          .concat(ids.map((id) => { const x = hs.states[id]; return x ? `${x.state}@${x.last_changed}` : '-'; }), mine.map((r) => `${r.active}${r.level}${r.since}`)).join('|');
+        if (sig === last) return;
+        last = sig;
+        const act = mine.filter((r) => r.active).sort((x, y) => LEVELS[y.level] - LEVELS[x.level]);
+        stEl.className = `arst${act.length ? ` l-${act[0].level}` : ''}`;
+        stEl.replaceChildren(el('span', 'd'), el('span', 'x', act.length ? act.map((r) => `${r.text}${r.since ? ` · ${this._since(r.since)}` : ''}`).join('  ·  ') : t.arOk(mine.length)));
+        lamps.replaceChildren(...mine.map((r) => {
+          const lp = el('span', r.active ? `arlamp on l-${r.level}` : 'arlamp');
+          lp.append(el('i'), el('span', '', r.active ? r.text : r.label));
+          return lp;
+        }));
+        watchSec.hidden = !mine.length;
+        // ----- čo v oblasti beží
+        grid.replaceChildren(...run.map((c) => {
+          const st = hs.states[c.entity];
+          const a = (st && st.attributes) || {};
+          const name = c.name || this._satCfg.names[c.entity] || a.friendly_name || c.entity;
+          const on = !!st && !unavailable(st) && AR_ON.has(st.state);
+          const S = hist && hist[c.entity] ? this._areaStats(hist[c.entity], mid, now) : null;
+          const since = S && S.open && S.last ? S.last[0] : st ? Date.parse(st.last_changed) : now;
+          const min = Math.max(0, (now - since) / 60000);
+          const over = on && c.lim > 0 && min >= c.lim;
+          const card = el('div', `wxcard arc${on ? ' on' : ''}${over ? ' over' : ''}`);
+          const head = el('div', 'arh');
+          const chip = unavailable(st) ? t.noSignal : on ? `${over ? t.arLong : t.arRun} · ${min >= 1 ? this._dur(min) : t.justNow}` : t.arIdle;
+          head.append(el('span', 'n', name), el('span', 'c', chip));
+          card.append(head);
+          if (!S) {
+            card.append(el('div', 'arf', hist === false ? t.arNoHist : t.winLoading));
+            return card;
+          }
+          const days = mid.length - 1;
+          const total = S.perMin.reduce((x, y) => x + y, 0);
+          const dense = total / days >= 120;
+          // ----- dnes a posledný beh
+          const f = el('div', 'arf');
+          const tn = S.perN[days - 1];
+          const tmn = S.perMin[days - 1];
+          const b = el('b', '', dense ? `${num(tmn / 60, 1)} h` : `${tn}×`);
+          f.append(`${t.arToday} `, b, dense ? ` · ${tn}×` : tn ? ` · ${Math.round(tmn)} min` : '');
+          if (!dense && S.last) f.append(`   ·   ${t.arLast} ${when(S.last[0])}${S.open ? '' : `, ${Math.max(1, Math.round((S.last[1] - S.last[0]) / 60000))} min`}`);
+          card.append(f);
+          // ----- pás posledných 24 hodín
+          card.append(el('div', 'ark', t.arDay));
+          const t0 = now - 86400000;
+          let svg = '';
+          for (const [x, y] of S.iv) {
+            if (y <= t0) continue;
+            const l = (Math.max(x, t0) - t0) / 86400;
+            const w = Math.max(3.2, (Math.min(y, now) - Math.max(x, t0)) / 86400);
+            svg += `<rect class="on" x="${l.toFixed(1)}" y="0" width="${w.toFixed(1)}" height="24"/>`;
+          }
+          const ax = el('div', 'arax');
+          const first = new Date(t0);
+          first.setMinutes(0, 0, 0);
+          first.setHours(Math.ceil((first.getHours() + 1) / 6) * 6);
+          for (let x = first.getTime(); x < now; x += 6 * 3600000) {
+            const p = (x - t0) / 864000;
+            if (p < 9 || p > 88) continue;
+            svg += `<line class="tk" x1="${(p * 10).toFixed(1)}" y1="0" x2="${(p * 10).toFixed(1)}" y2="24"/>`;
+            const lb = el('span', '', tm.format(new Date(x)));
+            lb.style.left = `${p.toFixed(2)}%`;
+            ax.append(lb);
+          }
+          ax.append(el('span', 'l', tm.format(new Date(t0))), el('span', 'r', t.arNow));
+          const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          sv.setAttribute('class', 'arstripe');
+          sv.setAttribute('viewBox', '0 0 1000 24');
+          sv.setAttribute('preserveAspectRatio', 'none');
+          sv.innerHTML = svg;
+          card.append(sv, ax);
+          // ----- stĺpce po dňoch: riedke behy počtom spustení, dlhé behy hodinami
+          card.append(el('div', 'ark', dense ? t.arHours(days) : t.arStarts(days)));
+          const vals = dense ? S.perMin.map((m) => m / 60) : S.perN;
+          const max = Math.max(1, ...vals);
+          const bars = el('div', 'arbars');
+          vals.forEach((v, i) => {
+            const col = el('div', `b${i === days - 1 ? ' td' : ''}${v ? '' : ' z'}`);
+            const bar = el('i');
+            bar.style.height = `${Math.round((v / max) * 62)}%`;
+            col.append(el('span', 'v', v ? (dense ? num(v, 1) : String(v)) : ''), bar, el('span', 'd', dow.format(new Date(mid[i] + 43200000)).replace('.', '')));
+            bars.append(col);
+          });
+          card.append(bars);
+          return card;
+        }));
+        this._camDirty = true;
+      };
+      paint();
+      this._winRefresh = paint;
+      try {
+        hist = ids.length ? await this._areaHistory(ids, mid) : {};
+      } catch (e) {
+        console.warn('hud-card: história oblasti', e);
+        hist = false;
+      }
+      if (this._camToken !== token) return;
+      paint();
+    }
+
     async _winWeather(o) {
       const t = this._t;
       const entity = this._config.weather;
@@ -5914,6 +6215,22 @@ registerProcessor('hud-rec',HudRec);`;
         this._closePanel();
         this._kioskMenu(hidden, true);
       });
+      // prehľady oblastí, ktoré majú satelit len na pozeranie (napríklad Čistička)
+      const areas = this._areaList();
+      if (areas.length) {
+        const pa = el('div', 'parea');
+        for (const a of areas) {
+          const bt = el('button', 'pmenu', t.arOpen(a.name));
+          bt.type = 'button';
+          bt.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._closePanel();
+            this._winArea(a.id);
+          });
+          pa.append(bt);
+        }
+        box.append(pa);
+      }
       // tlačidlo a pätička ostávajú na spodku okna viditeľné aj pri dlhom zozname
       const end = el('div', 'pend');
       end.append(menu, el('div', 'pperf', this._perfText()), el('div', 'pfoot', t.closeHint));
@@ -6293,6 +6610,12 @@ registerProcessor('hud-rec',HudRec);`;
       if (/\b(stav dom|co sa deje|co je nove|upozorneni|hlaseni)/.test(n)) {
         this._openPanel();
         return { ok: true, text: this._statusTxt.textContent };
+      }
+      // prehľad oblasti so satelitom len na pozeranie: „ukáž čističku“, „stav čističky“, „čistička“
+      const ar = this._areaByVoice(n);
+      if (ar) {
+        this._winArea(ar.id);
+        return { ok: true, opened: true, text: this._areaLine(ar) };
       }
       if (!this._cams.length) return null;
       const words = n.split(' ');
