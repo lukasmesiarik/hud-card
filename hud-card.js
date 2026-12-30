@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.19.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.20.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -113,6 +113,7 @@
  *       max: 12                     # najviac rádií a najviac playlistov
  *     vacuum: vacuum.x              # vysávač (inak prvý nájdený)
  *   weather_window: true            # false = hlasová predpoveď bez okna s predpoveďou
+ *   glass: true                     # vyskakovacie okná ako matné sklo s leskom; false = plné pozadie (slabšie zariadenia)
  *   camera_seconds: 30              # po koľkých sekundách sa kamera sama zavrie
  *   cameras:                        # poradie = číslo kamery ("ukáž kameru 3")
  *     - entity: camera.x              # otáčanie (PTZ) si karta nájde sama na zariadení kamery; ptz: false ho vypne,
@@ -127,7 +128,8 @@
  *   Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Popis ostáva vodorovne.
  *   Ťuknutím na satelit sa rozbalia tlačidlá (dva rady pozdĺž dráhy), po 12 s bez dotyku sa zbalia; kým sú rozbalené, obeh stojí.
  *   Kým satelity bežia, entita im ustúpi: zmenší sa a posunie tak, aby sa celý obeh zmestil medzi údaje, okraj a text rozhovoru.
- *   Na úzkej obrazovke (telefón na výšku) stoja satelity v riadku pod entitou.
+ *   Na malej obrazovke (telefón, tablet na výšku) stoja satelity po stranách entity, popis pod diskom a tlačidlá
+ *   v dvoch radoch pod popisom. Tok karty sa nemení: entita sa len plynule zmenší a ustúpi, nič neposkočí.
  *     hudba     každý hrajúci prehrávač Music Assistanta (sám, bez štítku): obrázok, skladba, interpret
  *               tlačidlá: prehrať/pozastaviť · vypnúť (zastaví a vypne prehrávač) · hlasitosť − a +
  *     vysávač   entita vacuum so štítkom: miestnosť a priebeh zo snímačov toho istého zariadenia · pauza · do doku
@@ -158,10 +160,15 @@
  *   Dlhé stlačenie entity: body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace
  *   satelity „Chcem prehrať hudbu / zapnúť, vypnúť / vysávať / predpoveď počasia / vidieť kamery“. Ťuknutie na satelit
  *   otvorí okno v ráme kamery, ťuknutie inde ponuku zavrie. Bežiace činnosti (prvá vrstva) počas ponuky ustúpia.
+ *   Na malej obrazovke sú satelity ponuky navlečené na vodítku pod entitou (popisy striedavo vpravo a vľavo)
+ *   a údaje pod nimi na ten čas zhasnú.
  *   Hudba: obľúbené rádiá a playlisty z Music Assistanta podľa počtu prehratí a výber prehrávača.
- *   Zapnúť / vypnúť: entity so štítkom, po miestnostiach, radené podľa toho, koľkokrát sa za 14 dní zapli.
+ *   Zapnúť / vypnúť: entity so štítkom; miestnosti sú posuvný pás do strany so záložkami, radené podľa toho,
+ *   koľkokrát sa za 14 dní zapli.
  *   Vysávať: celý dom alebo miestnosti priradené k oblastiam pri entite vysávača; počas behu pauza a dok.
- *   Predpoveď: teraz, najbližšie dni (teploty, zrážky, vietor) a hodiny; otvorí sa aj pri hlasovej predpovedi.
+ *   Predpoveď: teraz s údajmi okolo (vlhkosť, vietor, tlak, zrážky, slnko), krivka teploty na 24 hodín a 7 dní
+ *   s pruhmi teplôt; otvorí sa aj pri hlasovej predpovedi.
+ *   Okná sú matné sklo s leskom a oblými rohmi (glass: false = plné pozadie).
  *   Živý obraz ide cez prehrávač Home Assistanta (WebRTC, záložne HLS); v hlavičke okna je napísané, čím práve ide.
  *   V mriežke sa kamery pripájajú postupne; kde živý obraz do 10 s nenabehne, ukáže sa fotka a obnovuje sa.
  *   Kamera s otáčaním má pod obrazom uložené predvoľby a šípky (držanie = pohyb, pustenie = stop).
@@ -182,7 +189,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.19.0';
+  const VERSION = '2.20.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -415,14 +422,15 @@
       menuShow: 'Zobraziť menu a lištu HA', menuHide: 'Skryť menu a lištu HA',
       allCams: 'Všetky kamery', camClose: 'Zavrieť okno',
       guideK: 'Chcem', guide: { music: 'prehrať hudbu', switch: 'zapnúť / vypnúť', vacuum: 'vysávať', weather: 'predpoveď počasia', cameras: 'vidieť kamery' },
-      menuPhase: 'Čo chceš?', menuHint: 'Ťukni na satelit. Ťuknutie inde ponuku zavrie.',
+      menuPhase: 'Čo chceš?', menuFoot: 'Ťuknutie inde ponuku zavrie', menuHint: 'Ťukni na satelit. Ťuknutie inde ponuku zavrie.',
       winMusic: 'Prehrať hudbu', winWhere: 'Kde prehrať', winRadios: 'Rádiá', winPlaylists: 'Playlisty', winLoading: 'Načítavam…',
       winNoMusic: 'V Music Assistantovi nie sú obľúbené rádiá ani playlisty.', winMusicErr: 'Music Assistant neodpovedá.',
       winSwitch: 'Zapnúť / vypnúť', winTop: 'Najčastejšie', winOther: 'Ostatné',
       winVacuum: 'Vysávať', winRooms: 'Miestnosti (bez výberu celý dom)', winAll: 'Vysávať celý dom', winSel: (n) => `Vysávať vybrané (${n})`,
       winPause: 'Pozastaviť', winResume: 'Pokračovať', winDock: 'Do doku', winVacErr: 'Vysávač povel neprijal.',
-      winWeather: 'Predpoveď počasia', wxDays: 'Najbližšie dni', wxHours: 'Najbližšie hodiny', wxRain: 'Zrážky mm', wxWind: (u) => `Vietor ${u}`, wxWindNow: 'Vietor',
-      wxHum: 'Vlhkosť', wxPres: 'Tlak', wxToday: 'Dnes', wxTomorrow: 'Zajtra', wxErr: 'Predpoveď teraz nie je dostupná.',
+      winWeather: 'Predpoveď počasia', wxDays: '7 dní', wxHours: 'Najbližších 24 hodín', wxRain: 'Zrážky mm', wxWind: (u) => `Vietor ${u}`, wxWindNow: 'Vietor',
+      wxHum: 'Vlhkosť', wxPres: 'Tlak', wxNow: 'Teraz', wxLegend: 'teplota · zrážky', wxRainDay: 'Zrážky dnes', wxRise: 'Východ slnka', wxSet: 'Západ slnka',
+      wxDirs: ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'], wxToday: 'Dnes', wxTomorrow: 'Zajtra', wxErr: 'Predpoveď teraz nie je dostupná.',
       ptz: { left: 'Otočiť vľavo', right: 'Otočiť vpravo', up: 'Otočiť hore', down: 'Otočiť dole', zoom_in: 'Priblížiť', zoom_out: 'Oddialiť' }, camClosed: 'Kamera zatvorená.', noCam: (n) => `Kameru ${n} tu nemám.`, cam: 'Kamera',
       statusTitle: 'Stav domu', allOk: 'bez hlásení', count: (n) => (n === 1 ? '1 hlásenie' : `${n} ${n >= 2 && n <= 4 ? 'hlásenia' : 'hlásení'}`),
       noSignal: 'neodpovedá', missing: 'entita neexistuje', closeHint: 'Ťukni pre zatvorenie', justNow: 'práve teraz', since: 'od',
@@ -453,14 +461,15 @@
       menuShow: 'Show the HA menu and header', menuHide: 'Hide the HA menu and header',
       allCams: 'All cameras', camClose: 'Close window',
       guideK: 'I want to', guide: { music: 'play music', switch: 'switch on / off', vacuum: 'vacuum', weather: 'see the forecast', cameras: 'see the cameras' },
-      menuPhase: 'What would you like?', menuHint: 'Tap a satellite. Tap elsewhere to close.',
+      menuPhase: 'What would you like?', menuFoot: 'Tap elsewhere to close', menuHint: 'Tap a satellite. Tap elsewhere to close.',
       winMusic: 'Play music', winWhere: 'Where to play', winRadios: 'Radio', winPlaylists: 'Playlists', winLoading: 'Loading…',
       winNoMusic: 'There are no favourite radio stations or playlists in Music Assistant.', winMusicErr: 'Music Assistant is not responding.',
       winSwitch: 'Switch on / off', winTop: 'Most used', winOther: 'Other',
       winVacuum: 'Vacuum', winRooms: 'Rooms (none selected = whole home)', winAll: 'Vacuum the whole home', winSel: (n) => `Vacuum selected (${n})`,
       winPause: 'Pause', winResume: 'Resume', winDock: 'Return to dock', winVacErr: 'The vacuum did not accept the command.',
-      winWeather: 'Weather forecast', wxDays: 'Next days', wxHours: 'Next hours', wxRain: 'Rain mm', wxWind: (u) => `Wind ${u}`, wxWindNow: 'Wind',
-      wxHum: 'Humidity', wxPres: 'Pressure', wxToday: 'Today', wxTomorrow: 'Tomorrow', wxErr: 'The forecast is not available right now.',
+      winWeather: 'Weather forecast', wxDays: '7 days', wxHours: 'Next 24 hours', wxRain: 'Rain mm', wxWind: (u) => `Wind ${u}`, wxWindNow: 'Wind',
+      wxHum: 'Humidity', wxPres: 'Pressure', wxNow: 'Now', wxLegend: 'temperature · rain', wxRainDay: 'Rain today', wxRise: 'Sunrise', wxSet: 'Sunset',
+      wxDirs: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], wxToday: 'Today', wxTomorrow: 'Tomorrow', wxErr: 'The forecast is not available right now.',
       ptz: { left: 'Pan left', right: 'Pan right', up: 'Tilt up', down: 'Tilt down', zoom_in: 'Zoom in', zoom_out: 'Zoom out' }, camClosed: 'Camera closed.', noCam: (n) => `There is no camera ${n}.`, cam: 'Camera',
       statusTitle: 'Home status', allOk: 'nothing to report', count: (n) => (n === 1 ? '1 notice' : `${n} notices`),
       noSignal: 'not responding', missing: 'entity not found', closeHint: 'Tap to close', justNow: 'just now', since: 'since',
@@ -661,39 +670,71 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .wbtn svg{width:${U(16)};height:${U(16)}}
 .wtile:active,.wchip:active,.wbtn:active{background:${MIX('--hud-accent', 26)}}
 .wtile:focus-visible,.wchip:focus-visible,.wbtn:focus-visible{outline:2px solid var(--hud-text);outline-offset:2px}
-.wxsay{font-size:${U(15.5)};line-height:1.4;color:${MIX('--hud-text', 86)}}
-.wxnow{display:flex;align-items:center;gap:${U(16)};flex-wrap:wrap}
-.wxnow .ic{flex:none;width:${U(62)};height:${U(62)};color:var(--hud-accent)}
-.wxnow .ic svg,.wxd .ic svg,.wxh .ic svg{display:block;width:100%;height:100%}
-.wxnow .tp{font-size:${U(50)};font-weight:300;line-height:1}
-.wxnow .cd{font-size:${U(18)}}
-.wxnow .fx{margin-left:auto;display:flex;gap:${U(20)};font-size:${U(14)};color:${MIX('--hud-text', 80)}}
-.wxnow .fx b{display:block;font-family:var(--f-label);font-weight:400;font-size:${U(10)};letter-spacing:.2em;text-transform:uppercase;color:var(--hud-accent)}
-.wxdays,.wxrow,.wxhours{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
-.wxd{display:flex;flex-direction:column;align-items:center;gap:${U(4)};padding:${U(6)} 0 ${U(2)};min-width:0}
-.wxd.on{background:${MIX('--hud-accent', 15)}}
-.wxd .dn{font-family:var(--f-label);font-size:${U(12)};letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
-.wxd .ic{width:${U(30)};height:${U(30)};color:var(--hud-accent)}
-.wxchart{position:relative;height:${U(104)}}
-.wxchart svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.wxchart polyline{fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
-.wxchart .hi{stroke:var(--hud-accent)}
-.wxchart .lo{stroke:${MIX('--hud-text', 42)}}
-.wxchart rect{fill:${MIX('--hud-accent', 32)}}
-.wxchart span{position:absolute;transform:translate(-50%,-128%);font-size:${U(14.5)};white-space:nowrap}
-.wxchart span.l{transform:translate(-50%,28%);font-size:${U(12.5)};color:${MIX('--hud-text', 66)}}
-.wxchart i{position:absolute;width:${U(6)};height:${U(6)};margin:${U(-3)} 0 0 ${U(-3)};border-radius:50%;background:var(--hud-accent)}
-.wxchart i.l{background:${MIX('--hud-text', 55)}}
-.wxcap{margin-top:${U(4)};font-family:var(--f-label);font-size:${U(10)};letter-spacing:.2em;text-transform:uppercase;color:${MIX('--hud-accent', 82)}}
-.wxrow{font-size:${U(13)};text-align:center;color:${MIX('--hud-text', 80)}}
-.wxh{display:flex;flex-direction:column;align-items:center;gap:${U(3)};min-width:0;font-size:${U(14)}}
-.wxh .tm{font-family:var(--f-label);font-size:${U(11)};letter-spacing:.08em;color:${MIX('--hud-text', 70)}}
-.wxh .ic{width:${U(24)};height:${U(24)};color:var(--hud-accent)}
-.wxh .pp{font-size:${U(11)};color:${MIX('--hud-text', 60)}}
 .wsec[hidden],.wtile .sb[hidden]{display:none}
-.wrooms{columns:3;column-gap:${U(8)}}
-.wrooms .wsec{break-inside:avoid;margin-bottom:${U(14)}}
-.wrooms .wgrid{grid-template-columns:minmax(0,1fr)}
+.wtabs{flex:none;display:flex;gap:${U(8)};overflow-x:auto;scrollbar-width:none}
+.wtabs[hidden]{display:none}
+.wtabs::-webkit-scrollbar,.wslide::-webkit-scrollbar{display:none}
+.wtabs .wchip{flex:none;min-height:${U(38)};font-size:${U(13.5)};white-space:nowrap}
+.wslide{position:relative;flex:none;display:flex;align-items:flex-start;gap:${U(10)};overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.wpage{flex:0 0 calc((100% - ${U(20)}) / 3);min-width:0;scroll-snap-align:start;display:flex;flex-direction:column;gap:${U(8)}}
+.wcol{display:flex;flex-direction:column;gap:${U(8)}}
+.camframe.wx{width:min(92%,${U(1020)})}
+.wx .winbody{gap:${U(12)};font-variant-numeric:tabular-nums}
+.wxsay{font-size:${U(16)};line-height:1.4;color:var(--hud-text)}
+.wxgrid{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:${U(12)};align-items:stretch}
+.wxcol>.wxdays{flex:1}
+.wxdays .wxr{flex:1 1 auto}
+.wxcol{display:flex;flex-direction:column;gap:${U(12)};min-width:0}
+.wxcard{position:relative;padding:${U(12)} ${U(14)};background:${MIX('--hud-accent', 7)};box-shadow:inset 0 0 0 1px ${MIX('--hud-accent', 20)}}
+.wxcard::before,.wxcard::after{content:'';position:absolute;width:${U(10)};height:${U(10)};border:solid var(--hud-accent);pointer-events:none}
+.wxcard::before{left:0;top:0;border-width:1px 0 0 1px}
+.wxcard::after{right:0;bottom:0;border-width:0 1px 1px 0}
+.wxcap{display:flex;justify-content:space-between;align-items:baseline;gap:${U(10)};margin-bottom:${U(8)};font-family:var(--f-label);font-size:${U(11)};letter-spacing:.22em;text-transform:uppercase;color:var(--hud-accent)}
+.wxcap .lg{font-size:${U(10)};letter-spacing:.14em;color:${MIX('--hud-text', 58)};white-space:nowrap}
+.wxnow .mn{display:flex;align-items:center;gap:${U(14)}}
+.wxnow .ic{flex:none;width:${U(70)};height:${U(70)};color:var(--hud-accent);filter:drop-shadow(0 0 ${U(10)} ${MIX('--hud-accent', 45)})}
+.wxnow .ic svg,.wxr .ic svg,.wxc .ci svg,.wx .ar svg{display:block;width:100%;height:100%}
+.wxnow .tp{font-size:${U(66)};font-weight:200;line-height:1;letter-spacing:-.02em;color:var(--hud-text);text-shadow:0 0 ${U(22)} ${MIX('--hud-accent', 38)}}
+.wxnow .tx{min-width:0;display:flex;flex-direction:column;gap:${U(4)}}
+.wxnow .cd{font-size:${U(21)};color:var(--hud-text)}
+.wxnow .rg{display:flex;gap:${U(14)};font-size:${U(15)}}
+.wxnow .rg .up{color:#eeb777}
+.wxnow .rg .dw{color:#a9d3e6}
+.wxfacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:${U(10)} ${U(12)};margin-top:${U(12)};padding-top:${U(11)};border-top:1px solid ${MIX('--hud-accent', 20)}}
+.wxf{min-width:0;display:flex;flex-direction:column;gap:${U(1)}}
+.wxf b{font-family:var(--f-label);font-weight:400;font-size:${U(10)};letter-spacing:.2em;text-transform:uppercase;color:var(--hud-accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wxf .v{display:flex;align-items:baseline;flex-wrap:wrap;font-size:${U(21)};color:var(--hud-text);white-space:nowrap}
+.wxf small{font-size:${U(12.5)};color:${MIX('--hud-text', 66)};white-space:pre}
+.wxf .dir{display:inline-flex;align-items:center;gap:${U(3)};margin-left:${U(7)};font-size:${U(12.5)};color:${MIX('--hud-text', 76)}}
+.wx .ar{display:inline-block;flex:none;width:${U(14)};height:${U(14)};color:var(--hud-accent)}
+.wxc{position:relative;height:${U(186)}}
+.wxc svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.wxc svg.a{-webkit-mask-image:linear-gradient(#000 30%,transparent 86%);mask-image:linear-gradient(#000 30%,transparent 86%)}
+.wxc svg.a path{fill:${MIX('--hud-accent', 34)}}
+.wxc path{fill:none;vector-effect:non-scaling-stroke}
+.wxc .ln{stroke:var(--hud-accent);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 ${U(5)} ${MIX('--hud-accent', 70)})}
+.wxc .tk{stroke:${MIX('--hud-accent', 16)};stroke-width:1;stroke-dasharray:2 5}
+.wxc .bs{stroke:${MIX('--hud-accent', 40)};stroke-width:1}
+.wxc rect{fill:#8ec5e2;fill-opacity:.82}
+.wxc .ci{position:absolute;top:0;width:${U(24)};height:${U(24)};transform:translateX(-50%);color:var(--hud-accent)}
+.wxc .cv{position:absolute;transform:translate(-50%,-135%);font-size:${U(15)};color:var(--hud-text);white-space:nowrap}
+.wxc .cd{position:absolute;width:${U(7)};height:${U(7)};margin:${U(-3.5)} 0 0 ${U(-3.5)};border-radius:50%;background:var(--hud-text);box-shadow:0 0 ${U(8)} var(--hud-accent)}
+.wxc .cd.now{box-shadow:0 0 0 ${U(4)} ${MIX('--hud-accent', 34)},0 0 ${U(10)} var(--hud-accent)}
+.wxc .ct{position:absolute;bottom:0;transform:translateX(-50%);font-family:var(--f-label);font-size:${U(11)};letter-spacing:.06em;color:${MIX('--hud-text', 74)};white-space:nowrap}
+.wxc .cm{position:absolute;top:${U(30)};bottom:14%;padding-left:${U(5)};border-left:1px dashed ${MIX('--hud-accent', 60)};font-family:var(--f-label);font-size:${U(10)};letter-spacing:.16em;text-transform:uppercase;color:var(--hud-accent)}
+.wxdays{display:flex;flex-direction:column}
+.wxr{display:grid;grid-template-columns:${U(62)} ${U(28)} ${U(38)} minmax(${U(40)},1fr) ${U(38)} ${U(50)} ${U(52)};align-items:center;gap:${U(8)};min-height:${U(41)};padding:0 ${U(6)};
+  border-top:1px solid ${MIX('--hud-accent', 13)};font-size:${U(16)}}
+.wxr.on{background:${MIX('--hud-accent', 17)};box-shadow:inset ${U(3)} 0 0 var(--hud-accent)}
+.wxr .dn{font-family:var(--f-label);font-size:${U(13)};letter-spacing:.1em;text-transform:uppercase;color:var(--hud-text);white-space:nowrap}
+.wxr .ic{width:${U(28)};height:${U(28)};color:var(--hud-accent)}
+.wxr .lo{text-align:right;color:#a9d3e6}
+.wxr .hi{color:var(--hud-text)}
+.wxr .br{position:relative;height:${U(6)};border-radius:${U(3)};background:${MIX('--hud-accent', 13)}}
+.wxr .br i{position:absolute;top:0;bottom:0;border-radius:${U(3)};box-shadow:0 0 ${U(6)} ${MIX('--hud-accent', 30)}}
+.wxr .rn{text-align:right;font-size:${U(14)};color:#a9d3e6}
+.wxr .rn.no{color:${MIX('--hud-text', 34)}}
+.wxr .wd{display:flex;align-items:center;justify-content:flex-end;gap:${U(4)};font-size:${U(14)};color:${MIX('--hud-text', 80)}}
 .camhead{position:relative;padding-right:${U(54)}}
 .camhead .k{font-size:${U(10)};letter-spacing:.22em;text-transform:uppercase;color:${MIX('--hud-text', 46)};white-space:nowrap}
 .camx{all:unset;cursor:pointer;position:absolute;right:0;top:0;bottom:0;width:${U(48)};display:grid;place-items:center;color:var(--hud-accent)}
@@ -767,25 +808,61 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sat.open .sbn{pointer-events:auto}
 .sbn:active,.sbn.hot{background:color-mix(in srgb,var(--sc) 36%,var(--hud-bg))}
 .sbn:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(3)}}
-/* úzka obrazovka: satelity v riadku medzi entitou a rozhovorom, tlačidlá sa rozbalia pod popisom */
-.sats.row{position:relative;flex:none;display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:${U(4)} ${U(18)};padding:${U(2)} ${U(4)} ${U(8)}}
-.row .sat{position:relative;display:flex;flex-direction:column;align-items:center;max-width:${U(124)};pointer-events:auto}
-.row .sat.open{max-width:none}
-.row .sd{position:relative;width:${U(50)};height:${U(50)};margin:${U(8)} ${U(8)} ${U(7)}}
-.row .sl{position:relative;max-width:100%}
-.row .sl .t{font-size:${U(14.5)}}
-.row .sl .s{font-size:${U(12.5)}}
-.row .sat.t-guide{max-width:${U(150)}}
-.row .sat.t-guide .sl .t{font-size:${U(14.5)}}
-.row .se,.row .sv{display:none}
-.row .sbs{position:relative;width:auto;height:auto;display:none;gap:${U(10)};margin-top:${U(6)}}
-.row .sat.open .sbs{display:flex}
-.row .sbn{position:relative;opacity:1}
+/* malá obrazovka: satelity po stranách entity (flank) a ponuka navlečená na vodítku pod ňou (string); tok karty sa nemení */
+.sats.cmp .sd{width:${U(50)};height:${U(50)}}
+.sats.cmp .se,.sats.cmp .so{display:none}
+.sats.flank .sl{max-width:${U(108)}}
+.sats.flank .sl .k{font-size:${U(10)};letter-spacing:.12em}
+.sats.flank .sl .t{font-size:${U(14.5)}}
+.sats.flank .sl .s{font-size:${U(12.5)}}
+.sats.flank.t1 .sl .s,.sats.flank.t2 .sl .s,.sats.flank.t2 .sl .k{display:none}
+.sats.flank.t2 .sd{width:${U(42)};height:${U(42)}}
+.sats.flank.t2 .sl{max-width:${U(92)}}
+.sats.string .sl{align-items:flex-start;text-align:left;max-width:var(--slw,${U(170)})}
+.sats.string .sl.lft{align-items:flex-end;text-align:right}
+.sats.string .sl .k{display:none}
+.sats.string .sat.t-guide .sl .t{font-size:${U(18)};white-space:normal}
+.shead,.sfoot{position:absolute;left:0;top:0;opacity:0;pointer-events:none;white-space:nowrap;transition:opacity .3s ease}
+.shead{padding:${U(3)} ${U(12)} ${U(3)} ${U(15)};font-family:var(--f-label);font-size:${U(11)};font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:var(--hud-accent);
+  background:var(--hud-bg);box-shadow:0 0 0 ${U(1)} ${MIX('--hud-accent', 46)}}
+.sfoot{font-size:${U(13)};color:${MIX('--hud-text', 60)}}
+.info,.talk{transition:opacity .5s ease}
+.hud.cmenu .info{opacity:.035;pointer-events:none}
+.hud.cmenu .talk{opacity:0;pointer-events:none}
+.sats.string.tight .sr,.sats.string.tight .sfoot{display:none}
+.sats.string .sd{width:var(--sdz,${U(50)});height:var(--sdz,${U(50)})}
+.sats.string.tight .sat.t-guide .sl .t{font-size:${U(16)}}
 @keyframes satflow{to{stroke-dashoffset:calc(var(--u) * -44)}}
 @keyframes satspin{to{transform:rotate(270deg)}}
 @keyframes satrob{0%,100%{transform:translate(-2.4px,1.2px)}50%{transform:translate(2.4px,-1.2px)}}
 @keyframes sathw{0%,100%{transform:translateY(1.2px)}50%{transform:translateY(-1.6px)}}
 @media (prefers-reduced-motion:reduce){.sv .sf{display:none}.sat.spin .sr,.sat.run .rob,.sat .hw{animation:none}}
+
+/* vyskakovacie okná: matné sklo s leskom a oblé rohy (glass: false ho vypne) */
+.camdim,.panel{background:color-mix(in srgb,var(--hud-bg) 60%,transparent)}
+.camframe,.pbox{border-radius:${U(22)};border:1px solid ${MIX('--hud-accent', 50)};
+  background:linear-gradient(158deg,color-mix(in srgb,var(--hud-text) 14%,transparent) 0,color-mix(in srgb,var(--hud-text) 4%,transparent) 30%,transparent 58%),color-mix(in srgb,var(--hud-bg) 66%,transparent);
+  -webkit-backdrop-filter:blur(${U(18)}) saturate(1.3);backdrop-filter:blur(${U(18)}) saturate(1.3);
+  box-shadow:0 ${U(20)} ${U(60)} rgba(0,0,0,.42),0 0 ${U(46)} ${MIX('--hud-accent', 20)},inset 0 1px 0 color-mix(in srgb,var(--hud-text) 28%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--hud-text) 5%,transparent)}
+.camframe{overflow:hidden}
+.hud.noglass .camframe,.hud.noglass .pbox{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--hud-bg)}
+.hud.noglass .camdim,.hud.noglass .panel{background:color-mix(in srgb,var(--hud-bg) 84%,transparent)}
+.camhead{padding:${U(12)} ${U(18)} ${U(10)}}
+.camhead{padding-right:${U(58)}}
+.camx{width:${U(54)}}
+.winbody{padding:${U(4)} ${U(18)} ${U(18)}}
+.camgrid{gap:${U(8)};padding:0 ${U(10)} ${U(10)}}
+.camtile{border-radius:${U(12)}}
+.camptz{padding:${U(10)} ${U(14)}}
+.camptz button{border-radius:${U(13)}}
+.wtile{border-radius:${U(14)};background:color-mix(in srgb,var(--hud-text) 5%,transparent)}
+.wtile .th{border-radius:${U(10)}}
+.wchip{border-radius:${U(22)}}
+.wbtn{border-radius:${U(16)}}
+.wxcard{border-radius:${U(16)};background:color-mix(in srgb,var(--hud-text) 6%,transparent);box-shadow:inset 0 0 0 1px ${MIX('--hud-accent', 20)},inset 0 1px 0 color-mix(in srgb,var(--hud-text) 15%,transparent)}
+.wxcard::before,.wxcard::after{display:none}
+.wxr.on{border-radius:${U(10)}}
+.shead{border-radius:${U(12)}}
 
 /* úzka alebo vysoká obrazovka: entita hore, údaje pod ňou */
 .stack{--gx:50%;--gy:27%;padding:calc(var(--it) + ${U(6)}) max(${U(18)},calc(var(--ir) + ${U(10)})) max(${U(16)},calc(var(--ib) + ${U(8)})) max(${U(18)},calc(var(--il) + ${U(10)}))}
@@ -812,8 +889,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .stack .camptz .ps{flex-basis:100%;flex-wrap:wrap;overflow:visible}
 .stack .camframe.win{width:96%}
 .stack .wgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.stack .wrooms{columns:2}
-.stack .wxnow .fx{margin-left:0;flex-basis:100%}
+.stack .wpage{flex-basis:84%}
+.stack .camframe.wx{width:96%}
+.stack .wxnow .ic{width:${U(56)};height:${U(56)}}
+.stack .wxnow .tp{font-size:${U(54)}}
+.stack .wxc{height:${U(172)}}
+.stack .wxr{grid-template-columns:${U(54)} ${U(26)} ${U(34)} minmax(${U(40)},1fr) ${U(34)} ${U(44)};gap:${U(6)}}
+.stack .wxr .wd{display:none}
+@container (max-width:820px){.wxgrid{grid-template-columns:minmax(0,1fr)}.wpage{flex-basis:calc((100% - 10px) / 2)}}
 .stack .camgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .stack .pbox{margin:calc(var(--it) + ${U(46)}) auto 0;width:min(94%,calc(100% - var(--il) - var(--ir)))}
 /* okno také malé, že by písmo nebolo čitateľné: stránka sa posúva */
@@ -2084,12 +2167,23 @@ registerProcessor('hud-rec',HudRec);`;
       };
       const col = `${mixc(0)},${mixc(1)},${mixc(2)}`;
       const kz = 1 - Math.exp(-dt * 2.6);
-      this.zoomS += (this.zoom - this.zoomS) * kz;
-      this.offS[0] += (this.off[0] - this.offS[0]) * kz;
-      this.offS[1] += (this.off[1] - this.offS[1]) * kz;
-      if (Math.abs(this.zoom - this.zoomS) < 0.0008) this.zoomS = this.zoom;
-      if (Math.abs(this.off[0] - this.offS[0]) < 0.08) this.offS[0] = this.off[0];
-      if (Math.abs(this.off[1] - this.offS[1]) < 0.08) this.offS[1] = this.off[1];
+      if (!this._ysp) this._ysp = [0, 0, 0];
+      {
+        // ustúpenie satelitom: rozbeh aj dobeh (kriticky tlmená pružina), aby pohyb nezačínal trhnutím
+        const sp = this._ysp;
+        const w0 = 7.5;
+        const hdt = Math.min(dt, 0.05);
+        const go = (x, to, i) => {
+          sp[i] += ((to - x) * w0 * w0 - 2 * w0 * sp[i]) * hdt;
+          return x + sp[i] * hdt;
+        };
+        this.zoomS = go(this.zoomS, this.zoom, 0);
+        this.offS[0] = go(this.offS[0], this.off[0], 1);
+        this.offS[1] = go(this.offS[1], this.off[1], 2);
+        if (Math.abs(this.zoom - this.zoomS) < 0.0008 && Math.abs(sp[0]) < 0.004) { this.zoomS = this.zoom; sp[0] = 0; }
+        if (Math.abs(this.off[0] - this.offS[0]) < 0.08 && Math.abs(sp[1]) < 0.4) { this.offS[0] = this.off[0]; sp[1] = 0; }
+        if (Math.abs(this.off[1] - this.offS[1]) < 0.08 && Math.abs(sp[2]) < 0.4) { this.offS[1] = this.off[1]; sp[2] = 0; }
+      }
       const dk = this._cw ? w / this._cw : 1;
       const bx = w / 2 + this.offS[0] * dk;
       const by = h / 2 + this.offS[1] * dk;
@@ -2426,6 +2520,16 @@ registerProcessor('hud-rec',HudRec);`;
           else if ((d -= rect.w) < rect.h) { tx = rect.x + rect.w; ty = rect.y + d; }
           else if ((d -= rect.h) < rect.w) { tx = rect.x + rect.w - d; ty = rect.y + rect.h; }
           else { d -= rect.w; tx = rect.x; ty = rect.y + rect.h - d; }
+          if (win.r) {
+            // oblý roh okna: bod pri rohu sa pritiahne na oblúk
+            const qx = clamp(tx, rect.x + win.r, rect.x + rect.w - win.r);
+            const qy = clamp(ty, rect.y + win.r, rect.y + rect.h - win.r);
+            if (qx !== tx && qy !== ty) {
+              const dq = Math.hypot(tx - qx, ty - qy);
+              tx = qx + ((tx - qx) / dq) * win.r;
+              ty = qy + ((ty - qy) / dq) * win.r;
+            }
+          }
           sx += (tx - sx) * m;
           sy += (ty - sy) * m;
           a += (0.95 - a) * m;
@@ -2614,6 +2718,16 @@ registerProcessor('hud-rec',HudRec);`;
     exceptional: '<path d="M0-9 9.5 8h-19zM0-3v5.5M0 5.5v.1"/>',
   };
   const wxIcon = (cond) => satIcon(WX_ICON[cond] || WX_ICON.cloudy, WX_LINE);
+  // farba teploty na pruhoch predpovede: mráz do modra, teplo do oranžova
+  const WX_STOPS = [[-12, [134, 178, 226]], [0, [176, 214, 232]], [12, [236, 208, 170]], [24, [238, 166, 96]], [34, [228, 104, 78]]];
+  const wxTempCol = (v) => {
+    let i = 0;
+    while (i < WX_STOPS.length - 2 && v > WX_STOPS[i + 1][0]) i++;
+    const [t0, c0] = WX_STOPS[i];
+    const [t1, c1] = WX_STOPS[i + 1];
+    const k = clamp((v - t0) / (t1 - t0), 0, 1);
+    return `rgb(${c0.map((c, j) => Math.round(c + (c1[j] - c) * k)).join(',')})`;
+  };
   Object.assign(SAT_ICON, {
     wx: satIcon(WX_ICON.partlycloudy, SAT_LINE),
     cam: satIcon('<path d="M-9.5-5H4v10h-13.5zM4-1.2l6-3.5v9.4l-6-3.5"/>', SAT_LINE),
@@ -3260,6 +3374,9 @@ registerProcessor('hud-rec',HudRec);`;
       this._satOrbit = satSvg('circle', 'so');
       sv.append(this._satOrbit);
       box.append(sv);
+      this._satHead = el('div', 'shead', this._t.guideK);
+      this._satFoot = el('div', 'sfoot', this._t.menuFoot);
+      box.append(this._satHead, this._satFoot);
       this._satSv = sv;
       this._satEl = box;
       wrap.after(box);
@@ -3357,6 +3474,7 @@ registerProcessor('hud-rec',HudRec);`;
       if (this._menuOn) list = this._menuGuides().map((g) => ({ c: { entity: `guide:${g}`, guide: g }, st: GUIDE_ST, type: 'guide' }));
       const want = new Set(list.map((a) => a.c.entity));
       let changed = false;
+      let fresh = 0;
       for (const s of this._sats.values()) {
         if (!s.gone && !want.has(s.id)) {
           s.gone = true;
@@ -3372,6 +3490,7 @@ registerProcessor('hud-rec',HudRec);`;
         }
         if (!s) {
           s = this._satMake(a.c, a.type);
+          if (a.type === 'guide') s.dl = fresh++ * 0.085;
           changed = true;
         }
         this._satRender(s, a.st);
@@ -3777,23 +3896,119 @@ registerProcessor('hud-rec',HudRec);`;
         cw: this._orb._cw, ch: this._orb._ch, box: { L, T, R: Rr, B } };
     }
 
+    /* Malá obrazovka: rozloženie, ktoré nemení tok karty, takže nič neposkočí.
+     * flank  = bežiace činnosti po stranách entity; popis pod diskom, tlačidlá v dvoch radoch pod popisom
+     * string = ponuka: satelity navlečené na vodítku pod entitou, popisy striedavo vpravo a vľavo */
+    _satCompact(u, live) {
+      const o = this._orb;
+      o.resize();
+      const stage = this._stageEl.getBoundingClientRect();
+      const hudR = this._hud.getBoundingClientRect();
+      const cv = o.c.getBoundingClientRect();
+      if (!cv.width || !cv.height || !stage.width) return null;
+      const ins = this._insets();
+      const nat = { x: cv.left + cv.width / 2 - stage.left, y: cv.top + cv.height / 2 - stage.top };
+      const Rb = Math.min(cv.width, cv.height) * 0.25;
+      const n = live.length;
+      const G = { u, base: { x: cv.left - stage.left, y: cv.top - stage.top }, k: o.c.width / cv.width, cw: o._cw, ch: o._ch };
+      if (this._menuOn) {
+        let rd = 25 * u;
+        const head = 34 * u;
+        const foot = 30 * u;
+        // spodok: koniec karty, pri posúvanej karte koniec viditeľnej obrazovky
+        const Bh = Math.min(hudR.bottom, window.innerHeight || hudR.bottom) - ins.b - 8 * u - stage.top;
+        const out = (z) => 1.72 * Rb * z + 6 * u;            // od stredu entity po začiatok vodítka
+        const need = (p) => head + rd + (n - 1) * p + rd + foot;
+        // najväčšia entita, pri ktorej sa ponuka zmestí pod ňu; ak treba, entita sa posunie nahor
+        const place = (z, p) => {
+          const cy = Math.min(nat.y, Bh - need(p) - out(z));
+          return cy >= G.base.y + 1.78 * Rb * z ? cy : null;
+        };
+        let pitch = 68 * u;
+        let z = 1;
+        let cy = place(1, pitch);
+        if (cy == null) {
+          for (const p of [68, 60, 54, 48]) {
+            pitch = p * u;
+            if (place(0.55, pitch) != null) break;
+          }
+          if (place(0.55, pitch) == null) {
+            // veľmi nízka obrazovka: entita čo najmenšia, korálky sa zmenšia tak, aby sa neprekrývali
+            z = 0.5;
+            cy = G.base.y + 1.78 * Rb * z;
+            pitch = clamp((Bh - cy - out(z) - head + 6 * u) / n, 34 * u, 48 * u);
+            rd = (pitch - 6 * u) / 2;
+          } else {
+            let lo = 0.55;
+            let hi = 1;
+            for (let i = 0; i < 9; i++) {
+              const m = (lo + hi) / 2;
+              if (place(m, pitch) != null) lo = m;
+              else hi = m;
+            }
+            z = lo;
+            cy = place(z, pitch);
+            // hustejšie navlečené korálky sú o kúsok menšie, aby sa nedotýkali
+            rd = Math.min(rd, (pitch - 6 * u) / 2);
+          }
+        }
+        // šírka popisov: čo ostane po stranách vodítka
+        const side = Math.min(nat.x - (hudR.left + ins.l + 8 * u - stage.left), hudR.right - ins.r - 8 * u - stage.left - nat.x);
+        return Object.assign(G, { mode: 'string', s: z, off: [0, cy - nat.y], P: { rd, rb: 20 * u, pitch, head, foot, lw: clamp(side - rd - 14 * u, 70 * u, 190 * u) } });
+      }
+      // bežiace činnosti po stranách entity (v ráme plátna, aby neprekryli údaje)
+      const L = G.base.x + 2 * u;
+      const Rr = G.base.x + cv.width - 2 * u;
+      const top = G.base.y;
+      const bot = G.base.y + cv.height;
+      const nR = Math.ceil(n / 2);
+      const nL = n - nR;
+      const m = Math.max(nR, nL);
+      const range = bot - top;
+      let tier = 0;
+      let rd = 25 * u;
+      let pitch = 112 * u;
+      if (m * pitch > range) {
+        tier = 1;
+        pitch = 92 * u;
+      }
+      if (m * pitch > range) {
+        tier = 2;
+        rd = 21 * u;
+        pitch = clamp(range / m, 60 * u, 70 * u);
+      }
+      const sw = (tier === 2 ? 96 : 112) * u;
+      const xR = Rr - sw / 2;
+      const xL = L + sw / 2;
+      // jediný satelit: entita ustúpi kúsok doľava, aby dvojica stála v strede
+      const dx = nL ? 0 : -Math.min(sw * 0.42, Math.max(0, nat.x - L - Rb));
+      const ox = nat.x + dx;
+      let z = (xR - ox - sw / 2 - 4 * u) / (1.72 * Rb);
+      z = Math.min(z, (ox - (nL ? xL + sw / 2 + 4 * u : L)) / (1.72 * Rb));
+      z = clamp(z, 0.5, 1);
+      const lh = (tier === 0 ? 47 : tier === 1 ? 31 : 18) * u;
+      const slots = [];
+      for (let i = 0; i < n; i++) {
+        const right = i % 2 === 0;
+        const cnt = right ? nR : nL;
+        const yc = nat.y + ((i >> 1) - (cnt - 1) / 2) * pitch;
+        slots.push({ x: right ? xR : xL, y: yc - (2 * rd + 6 * u + lh) / 2 + rd, side: right ? 1 : -1 });
+      }
+      return Object.assign(G, { mode: 'flank', s: z, off: [dx, 0], slots, tier, T: top - 14 * u, B: bot + 6 * u, P: { rd, rb: 20 * u, sw } });
+    }
+
     _satLayout(fromResize) {
       const box = this._satEl;
       if (!box || !this._orb || !this._hud) return;
-      let live = 0;
-      for (const s of this._sats.values()) if (!s.gone) live++;
+      const live = [];
+      for (const s of this._sats.values()) if (!s.gone) live.push(s);
       const hud = this._hud;
       let geo = null;
-      if (live) {
+      if (live.length) {
         const u = parseFloat(hud.style.getPropertyValue('--u')) || 1;
-        const size = `${hud.clientWidth}x${hud.clientHeight}`;
         const wide = !hud.classList.contains('stack') && !hud.classList.contains('scroll');
-        // riadok berie entite miesto, takže po prepnutí by sa dráha zdanlivo zmestila: režim sa drží do zmeny veľkosti karty
-        if (wide && this._satRowFor !== size) geo = this._satSolve(u);
-        if (!geo) {
-          geo = { mode: 'row', u };
-          if (wide) this._satRowFor = size;
-        } else this._satRowFor = '';
+        if (wide) geo = this._satSolve(u);
+        if (!geo) geo = this._satCompact(u, live);
       }
       this._satGeo = geo;
       if (geo) this._satGeoLast = geo;
@@ -3801,13 +4016,21 @@ registerProcessor('hud-rec',HudRec);`;
       const shown = geo || (this._sats.size ? this._satGeoLast : null);
       const mode = shown ? shown.mode : '';
       const prev = this._satMode;
-      const prevN = this._satRowN;
       this._satMode = mode;
-      this._satRowN = mode === 'row' ? this._sats.size : 0;
       box.hidden = !this._sats.size;
-      box.classList.toggle('orbit', mode === 'orbit');
-      box.classList.toggle('row', mode === 'row');
-      if (geo && geo.mode === 'orbit') {
+      // všetky režimy kladú satelity cez tok karty; trieda orbit = absolútne rozloženie
+      box.classList.toggle('orbit', !!mode);
+      box.classList.toggle('cmp', mode === 'flank' || mode === 'string');
+      box.classList.toggle('flank', mode === 'flank');
+      box.classList.toggle('string', mode === 'string');
+      box.classList.toggle('t1', mode === 'flank' && shown.tier === 1);
+      box.classList.toggle('t2', mode === 'flank' && shown.tier === 2);
+      if (mode === 'string') box.style.setProperty('--slw', `${shown.P.lw.toFixed(1)}px`);
+      box.classList.toggle('tight', mode === 'string' && shown.P.pitch < 63 * shown.u);
+      box.style.setProperty('--sdz', mode === 'string' ? `${(2 * shown.P.rd).toFixed(1)}px` : '');
+      // ponuka na malej obrazovke leží cez údaje: tie na chvíľu ustúpia
+      hud.classList.toggle('cmenu', !!geo && geo.mode === 'string' && !!this._menuOn);
+      if (geo) {
         this._orb.zoom = geo.s;
         this._orb.off = geo.off;
       } else {
@@ -3815,12 +4038,23 @@ registerProcessor('hud-rec',HudRec);`;
         this._orb.off = [0, 0];
       }
       if (mode !== prev) {
+        // medzi dráhou a malým rozložením sa polohy počítajú inak; flank a string si miesta satelitov nechávajú
+        const hard = !prev || prev === 'orbit' || mode === 'orbit' || !mode;
         for (const s of this._sats.values()) {
           for (const e of [s.el, s.disc, s.lab].concat(s.btns.map((b) => b.el))) {
             e.style.transform = '';
             e.style.opacity = '';
+            e.style.pointerEvents = '';
           }
           s.eqPx = 0;
+          if (hard) {
+            s.px = null;
+            s.py = null;
+            s.tx = null;
+            s.dm = 1;
+            s.lft = false;
+            s.lab.classList.remove('lft');
+          }
         }
       }
       if (!box.hidden) {
@@ -3828,12 +4062,214 @@ registerProcessor('hud-rec',HudRec);`;
           s.lw = s.lab.offsetWidth;
           s.lh = s.lab.offsetHeight;
         }
+        if (this._satHead) {
+          this._satHead._w = this._satHead.offsetWidth;
+          this._satHead._h = this._satHead.offsetHeight;
+          this._satFoot._w = this._satFoot.offsetWidth;
+        }
       }
       this._satKey = '';
-      if ((mode === 'row' || prev === 'row') && (mode !== prev || this._satRowN !== prevN)) {
-        if (fromResize) this._satRefit();
-        else this._resize();
+    }
+
+    /* jeden krok animácie na malej obrazovke (flank a string) */
+    _satFrameCompact(dt, G, live, anim) {
+      const S = this._sats;
+      const o = this._orb;
+      if (this._satGeo && (o._cw !== G.cw || o._ch !== G.ch)) {
+        this._satLayout(true);
+        return;
       }
+      const u = G.u;
+      const P = G.P;
+      const rd = P.rd;
+      const cx = G.base.x + o.geo.cx / G.k;
+      const cy = G.base.y + o.geo.cy / G.k;
+      const R = o.geo.R / G.k;
+      const string = G.mode === 'string';
+      const n = live.length;
+      const ease = 1 - Math.exp(-dt * 8);
+      this._satOrbit.style.opacity = '0';
+      let busy = false;
+      let openSide = 0;
+      if (!string) for (const s of live) if (s.open) openSide = s.side || 0;
+      const y0 = cy + 1.72 * R + 6 * u;                 // začiatok vodítka ponuky
+      live.forEach((s, i) => {
+        s.ix = i;
+        if (string) {
+          s.cm = 'string';
+          s.side = i % 2 ? -1 : 1;
+          s.tx = cx;
+          s.ty = y0 + P.head + rd + i * P.pitch;
+        } else {
+          const sl = G.slots[Math.min(i, G.slots.length - 1)];
+          s.cm = 'flank';
+          s.side = sl.side;
+          s.tx = sl.x;
+          s.ty = sl.y;
+          // rozbalený satelit sa posunie tak, aby sa zmestil aj s tlačidlami
+          if (s.open) s.ty = clamp(sl.y, G.T + rd, Math.max(G.T + rd, G.B - rd - 6 * u - s.lh - 6 * u - Math.ceil(s.btns.length / 2) * 48 * u));
+        }
+      });
+      const key = `${G.mode}|${cx.toFixed(1)}|${cy.toFixed(1)}|${R.toFixed(1)}|${n}`;
+      const all = key !== this._satKey;
+      let prevY = cy + R * 1.01;                        // string: kde končí predchádzajúci úsek vodítka
+      let lastY = y0 + P.head;
+      for (const s of Array.from(S.values())) {
+        const ta = s.gone ? 0 : 1;
+        let moved = all;
+        if (ta && s.dl > 0 && anim) {
+          s.dl -= dt;
+          busy = true;
+        } else if (s.a !== ta) {
+          s.a = anim ? clamp(s.a + Math.sign(ta - s.a) * dt * (ta ? 1.3 : 2.8), 0, 1) : ta;
+          busy = true;
+          moved = true;
+        }
+        const te = s.open ? 1 : 0;
+        if (s.e !== te) {
+          s.e = anim ? clamp(s.e + Math.sign(te - s.e) * dt * 3.6, 0, 1) : te;
+          busy = true;
+          moved = true;
+        }
+        if (s.gone && s.a <= 0) {
+          this._satDrop(s);
+          busy = true;
+          continue;
+        }
+        if (s.tx == null) {
+          // zasúva sa satelit z iného rozloženia: stiahne sa do entity
+          s.tx = cx;
+          s.ty = cy;
+          s.cm = 'flank';
+        }
+        // susedia na strane rozbaleného satelitu ustúpia
+        const td = !string && openSide && !s.open && !s.gone && s.side === openSide ? 0 : 1;
+        if (s.dm == null) s.dm = 1;
+        if (s.dm !== td) {
+          s.dm = !anim || Math.abs(td - s.dm) < 0.02 ? td : s.dm + (td - s.dm) * ease;
+          busy = true;
+          moved = true;
+        }
+        // plynulý presun na miesto
+        if (s.px == null || !anim) {
+          s.px = s.tx;
+          s.py = s.ty;
+        } else if (Math.abs(s.tx - s.px) > 0.3 || Math.abs(s.ty - s.py) > 0.3) {
+          s.px += (s.tx - s.px) * ease;
+          s.py += (s.ty - s.py) * ease;
+          busy = true;
+          moved = true;
+        } else {
+          s.px = s.tx;
+          s.py = s.ty;
+        }
+        const isStr = s.cm === 'string';
+        if (!moved) {
+          if (isStr && !s.gone) {
+            prevY = s.py + rd + 4 * u;
+            lastY = s.py;
+          }
+          continue;
+        }
+        const a = s.a;
+        const grow = eo(a / 0.6);
+        const pop = satBack((a - 0.22) / 0.5);
+        const fade = clamp((a - 0.5) / 0.5, 0, 1);
+        let x = s.px;
+        let y = s.py;
+        let x1;
+        let y1;
+        let x2;
+        let y2;
+        if (isStr) {
+          // korálka vyjde z povrchu entity a skĺzne po vodítku na svoje miesto
+          const ys = cy + R;
+          y = ys + (s.py - ys) * eo(a / 0.85);
+          x1 = x;
+          x2 = x;
+          y1 = s.gone || s.ix === 0 ? cy + R * 1.01 : prevY;
+          y2 = y - rd - 4 * u;
+          if (!s.gone) {
+            prevY = y + rd + 4 * u;
+            lastY = y;
+          }
+        } else {
+          // vysunutie z povrchu entity smerom na miesto
+          const d0 = Math.hypot(s.px - cx, s.py - cy) || 1;
+          const sx = cx + ((s.px - cx) / d0) * R;
+          const sy = cy + ((s.py - cy) / d0) * R;
+          x = sx + (s.px - sx) * grow;
+          y = sy + (s.py - sy) * grow;
+          const d = Math.hypot(x - cx, y - cy) || 1;
+          const ux = (x - cx) / d;
+          const uy = (y - cy) / d;
+          const r2 = Math.max(R * 1.01, d - rd - 7 * u);
+          x1 = cx + ux * R * 1.01;
+          y1 = cy + uy * R * 1.01;
+          x2 = cx + ux * r2;
+          y2 = cy + uy * r2;
+        }
+        const line = !isStr || (y2 > y1 + 1 && !s.gone);
+        for (const ln of [s.sg, s.st]) {
+          ln.setAttribute('x1', x1.toFixed(1));
+          ln.setAttribute('y1', y1.toFixed(1));
+          ln.setAttribute('x2', x2.toFixed(1));
+          ln.setAttribute('y2', y2.toFixed(1));
+        }
+        s.sf.setAttribute('x1', x2.toFixed(1));
+        s.sf.setAttribute('y1', y2.toFixed(1));
+        s.sf.setAttribute('x2', x1.toFixed(1));
+        s.sf.setAttribute('y2', y1.toFixed(1));
+        s.sf.style.display = !isStr && grow >= 1 && s.run && anim ? '' : 'none';
+        s.sn.setAttribute('cx', x1.toFixed(1));
+        s.sn.setAttribute('cy', y1.toFixed(1));
+        s.sn.setAttribute('r', (isStr && s.ix > 0 ? 0 : 3 * u).toFixed(1));
+        s.g.style.opacity = (line ? clamp(a * 4, 0, 1) * s.dm : 0).toFixed(3);
+        s.disc.style.transform = `translate(${(x - rd).toFixed(1)}px,${(y - rd).toFixed(1)}px) scale(${pop.toFixed(3)})`;
+        s.disc.style.opacity = s.dm < 1 ? s.dm.toFixed(3) : '';
+        s.disc.style.pointerEvents = s.dm < 0.5 ? 'none' : '';
+        const lw = s.lw;
+        const lh = s.lh;
+        const left = isStr && s.side < 0;
+        if (s.lft !== left) {
+          s.lft = left;
+          s.lab.classList.toggle('lft', left);
+        }
+        const lx = isStr ? (left ? x - rd - 12 * u - lw : x + rd + 12 * u) : x - lw / 2;
+        const ly = isStr ? y - lh / 2 : y + rd + 6 * u;
+        s.lab.style.transform = `translate(${lx.toFixed(1)}px,${ly.toFixed(1)}px)`;
+        s.lab.style.opacity = (fade * s.dm).toFixed(3);
+        s.lab.style.pointerEvents = s.dm < 0.5 ? 'none' : '';
+        // tlačidlá: dva rady pod popisom; nepárne posledné v strede
+        const ek = satBack(s.e);
+        const nb = s.btns.length;
+        for (let i = 0; i < nb; i++) {
+          const b = s.btns[i];
+          const alone = nb % 2 === 1 && i === nb - 1;
+          const bx = x + (alone ? 0 : (i % 2 ? 1 : -1) * 25 * u);
+          const by = y + rd + 6 * u + lh + 8 * u + P.rb + (i >> 1) * 48 * u;
+          b.el.style.transform = `translate(${(x + (bx - x) * ek - P.rb).toFixed(1)}px,${(y + (by - y) * ek - P.rb).toFixed(1)}px) scale(${(0.4 + 0.6 * s.e).toFixed(3)})`;
+          b.el.style.opacity = clamp(s.e * fade * 1.5, 0, 1).toFixed(3);
+        }
+      }
+      // štítok „Chcem“ na vodítku a rada pod poslednou korálkou
+      const hd = this._satHead;
+      if (hd) {
+        const ft = this._satFoot;
+        let ha = 0;
+        if (string) for (const s of live) ha = Math.max(ha, clamp((s.a - 0.5) / 0.5, 0, 1));
+        if (ha > 0) {
+          hd.style.transform = `translate(${(cx - hd._w / 2).toFixed(1)}px,${(y0 + P.head / 2 - hd._h / 2 - 3 * u).toFixed(1)}px)`;
+          ft.style.transform = `translate(${(cx - ft._w / 2).toFixed(1)}px,${(lastY + rd + 9 * u).toFixed(1)}px)`;
+        }
+        const op = ha.toFixed(2);
+        if (hd.style.opacity !== op) {
+          hd.style.opacity = op;
+          ft.style.opacity = op;
+        }
+      }
+      this._satKey = busy ? '' : key;
+      this._satBusy = busy;
     }
 
     /* jeden krok animácie: vysunutie, rozbalenie, obeh a polohy všetkých častí */
@@ -3860,6 +4296,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._satSpd += (want - this._satSpd) * (1 - Math.exp(-dt * 2.5));
       if (!want && this._satSpd < 0.004) this._satSpd = 0;
       if (cfg.period > 0 && this._satSpd) this._satAng = (this._satAng + (360 / cfg.period) * this._satSpd * dt) % 360;
+      if (!orbit) return this._satFrameCompact(dt, G, live, anim);
       let busy = false;
       let cx = 0;
       let cy = 0;
@@ -3891,7 +4328,11 @@ registerProcessor('hud-rec',HudRec);`;
       for (const s of Array.from(S.values())) {
         const ta = s.gone ? 0 : 1;
         let moved = key !== this._satKey;
-        if (s.a !== ta) {
+        if (ta && s.dl > 0 && anim) {
+          // vodiace satelity vystupujú jeden po druhom
+          s.dl -= dt;
+          busy = true;
+        } else if (s.a !== ta) {
           s.a = anim ? clamp(s.a + Math.sign(ta - s.a) * dt * (ta ? 0.95 : 2.6), 0, 1) : ta;
           busy = true;
           moved = true;
@@ -4383,11 +4824,15 @@ registerProcessor('hud-rec',HudRec);`;
         if (x.d === 'cover') this._hass.callService('cover', st.state === 'closed' || st.state === 'closing' ? 'open_cover' : 'close_cover', { entity_id: x.id });
         else this._hass.callService('homeassistant', 'toggle', { entity_id: x.id });
       };
-      const cols = el('div', 'wrooms');
-      const group = (title, items, top) => {
-        const g = el('div', 'wgrid');
-        const sec = this._winSec(top ? body : cols, title);
-        sec.append(g);
+      // posuvný pás: jedna miestnosť = jeden stĺpec; prechádza sa ťahom do strany alebo záložkou
+      const tabs = el('div', 'wtabs');
+      const slide = el('div', 'wslide');
+      const pages = [];
+      const smooth = this._config.animations !== false && !this._reduce;
+      const page = (title, items) => {
+        const p = el('section', 'wpage');
+        const col = el('div', 'wcol');
+        p.append(el('div', 'wh', title), col);
         for (const x of items) {
           const tile = this._winTile({ name: x.name, glyph: glyph(x), sub: ' ', onTap: () => act(x) });
           // v Home Assistantovi sa použije ikona entity (aj vlastná), inde vstavaný znak
@@ -4397,19 +4842,44 @@ registerProcessor('hud-rec',HudRec);`;
             tile._ic = ic;
           }
           tiles.push([x, tile]);
-          g.append(tile);
+          col.append(tile);
         }
+        const tab = el('button', 'wchip', title);
+        tab.type = 'button';
+        tab.addEventListener('click', () => slide.scrollTo({ left: p.offsetLeft, behavior: smooth ? 'smooth' : 'auto' }));
+        tabs.append(tab);
+        slide.append(p);
+        pages.push({ p, tab });
       };
-      const top = info.filter((x) => x.n > 0).sort(byUse).slice(0, 3);
-      if (info.length > 6 && top.length >= 2) group(t.winTop, top, true);
-      body.append(cols);
+      const top = info.filter((x) => x.n > 0).sort(byUse).slice(0, 4);
+      if (info.length > 6 && top.length >= 2) page(t.winTop, top);
       const rooms = new Map();
       for (const x of info) {
         if (!rooms.has(x.room)) rooms.set(x.room, []);
         rooms.get(x.room).push(x);
       }
       const sum = (arr) => arr.reduce((s, x) => s + x.n, 0);
-      for (const [room, arr] of Array.from(rooms.entries()).sort((p, q) => (p[0] === t.winOther) - (q[0] === t.winOther) || sum(q[1]) - sum(p[1]) || p[0].localeCompare(q[0], 'sk'))) group(room, arr.sort(byUse));
+      for (const [room, arr] of Array.from(rooms.entries()).sort((p, q) => (p[0] === t.winOther) - (q[0] === t.winOther) || sum(q[1]) - sum(p[1]) || p[0].localeCompare(q[0], 'sk'))) page(room, arr.sort(byUse));
+      body.append(tabs, slide);
+      // zvýraznená je záložka miestnosti, ktorá stojí na začiatku pásu
+      let raf = 0;
+      const mark = () => {
+        raf = 0;
+        let cur = pages[0];
+        for (const pg of pages) if (pg.p.offsetLeft <= slide.scrollLeft + 12) cur = pg;
+        for (const pg of pages) {
+          const on = pg === cur;
+          if (pg.tab.classList.contains('on') === on) continue;
+          pg.tab.classList.toggle('on', on);
+          if (on && tabs.scrollWidth > tabs.clientWidth) tabs.scrollTo({ left: pg.tab.offsetLeft - tabs.clientWidth / 2 + pg.tab.offsetWidth / 2, behavior: smooth ? 'smooth' : 'auto' });
+        }
+        // všetko sa zmestí vedľa seba: záložky netreba
+        tabs.hidden = slide.scrollWidth <= slide.clientWidth + 2;
+      };
+      slide.addEventListener('scroll', () => {
+        this._menuT = Date.now();
+        if (!raf) raf = requestAnimationFrame(mark);
+      }, { passive: true });
       const paint = () => {
         for (const [x, tile] of tiles) {
           const st = this._hass.states[x.id];
@@ -4430,6 +4900,7 @@ registerProcessor('hud-rec',HudRec);`;
         }
       };
       paint();
+      mark();
       this._winRefresh = paint;
       this._camDirty = true;
     }
@@ -4543,7 +5014,8 @@ registerProcessor('hud-rec',HudRec);`;
       const t = this._t;
       const entity = this._config.weather;
       const opt = o || {};
-      const { body, token } = this._winShell('weather', t.winWeather);
+      const { frame, body, token } = this._winShell('weather', t.winWeather);
+      frame.classList.add('wx');
       let daily = opt.daily;
       let hourly = opt.hourly;
       const pick = (r) => ((((r && r.response) || {})[entity]) || {}).forecast || [];
@@ -4563,105 +5035,171 @@ registerProcessor('hud-rec',HudRec);`;
       const a = (st && st.attributes) || {};
       const tr = this._config.translate || {};
       const word = (c) => tr[c] || c || '';
-      const deg = (v) => (v == null || Number.isNaN(Number(v)) ? '–' : `${Math.round(Number(v))}°`);
-      const num = (v, d) => (v == null || Number.isNaN(Number(v)) ? '–' : Number(v).toFixed(d || 0).replace('.', ','));
+      const ok = (v) => v != null && v !== '' && !Number.isNaN(Number(v));
+      const deg = (v) => (ok(v) ? `${Math.round(Number(v))}°` : '–');
+      const num = (v, d) => (ok(v) ? Number(v).toFixed(d || 0).replace('.', ',') : '–');
       const icon = (c, cls) => {
         const i = el('span', cls || 'ic');
         i.innerHTML = wxIcon(c);
         return i;
       };
-      if (opt.say) body.append(el('div', 'wxsay', opt.say));
-      // teraz
-      if (st) {
-        const now = el('div', 'wxnow');
-        const ts = this._config.weather_temp && this._hass.states[this._config.weather_temp];
-        const temp = ts && !unavailable(ts) ? Number(ts.state) : a.temperature;
-        const cd = this._hass.formatEntityState && !tr[st.state] ? this._hass.formatEntityState(st) : word(st.state);
-        const fx = el('div', 'fx');
-        const fact = (label, value) => {
-          const d = el('div');
-          d.append(el('b', '', label), document.createTextNode(value));
-          fx.append(d);
-        };
-        if (a.humidity != null) fact(t.wxHum, `${num(a.humidity)} %`);
-        if (a.wind_speed != null) fact(t.wxWindNow, `${num(a.wind_speed)} ${a.wind_speed_unit || 'km/h'}`);
-        if (a.pressure != null) fact(t.wxPres, `${num(a.pressure)} ${a.pressure_unit || 'hPa'}`);
-        now.append(icon(st.state), el('div', 'tp', deg(temp)), el('div', 'cd', cd), fx);
-        body.append(now);
-      }
+      const lang = (this._hass.locale && this._hass.locale.language) || 'sk';
+      const tm = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' });
+      const dow = new Intl.DateTimeFormat(lang, { weekday: 'short' });
       const days = (daily || []).filter((f) => f && !Number.isNaN(Date.parse(f.datetime))).slice(0, 7);
+      if (opt.say) body.append(el('div', 'wxsay', opt.say));
       if (!days.length) {
         body.append(el('div', 'wnote', t.wxErr));
         this._camDirty = true;
         return;
       }
-      // najbližšie dni: hlavičky, krivky teplôt, zrážky a vietor
+      const grid = el('div', 'wxgrid');
+      const colA = el('div', 'wxcol');
+      const colB = el('div', 'wxcol');
+      grid.append(colA, colB);
+      body.append(grid);
+      const windUnit = a.wind_speed_unit || 'km/h';
+      const arrow = (bearing) => {
+        const i = el('span', 'ar');
+        i.innerHTML = satIcon('<path d="M0 8V-8M-5-3 0-8l5 5"/>', WX_LINE);
+        i.style.transform = `rotate(${(Number(bearing) + 180) % 360}deg)`;
+        return i;
+      };
+      // ----- teraz: veľká teplota, stav a dnešný rozsah
+      const card = el('div', 'wxcard wxnow');
+      const ts = this._config.weather_temp && this._hass.states[this._config.weather_temp];
+      const temp = ts && !unavailable(ts) ? Number(ts.state) : a.temperature;
+      const cond = st ? st.state : days[0].condition;
+      const cd = st && this._hass.formatEntityState && !tr[cond] ? this._hass.formatEntityState(st) : word(cond);
+      const main = el('div', 'mn');
+      const txt = el('div', 'tx');
+      const rng = el('div', 'rg');
+      rng.append(el('span', 'up', `▲ ${deg(days[0].temperature)}`), el('span', 'dw', `▼ ${deg(days[0].templow)}`));
+      txt.append(el('div', 'cd', cd), rng);
+      main.append(icon(cond), el('div', 'tp', deg(temp)), txt);
+      card.append(main);
+      // ----- údaje okolo: vlhkosť, vietor, tlak, zrážky, slnko
+      const facts = el('div', 'wxfacts');
+      const fact = (label, value, unit, extra) => {
+        const d = el('div', 'wxf');
+        const v = el('span', 'v', value);
+        if (unit) v.append(el('small', '', ` ${unit}`));
+        if (extra) v.append(extra);
+        d.append(el('b', '', label), v);
+        facts.append(d);
+      };
+      if (ok(a.humidity)) fact(t.wxHum, num(a.humidity), '%');
+      if (ok(a.wind_speed)) {
+        let extra = null;
+        if (ok(a.wind_bearing)) {
+          extra = el('span', 'dir');
+          extra.append(arrow(a.wind_bearing), document.createTextNode(t.wxDirs[Math.round(Number(a.wind_bearing) / 45) % 8]));
+        }
+        fact(t.wxWindNow, num(a.wind_speed), windUnit, extra);
+      }
+      if (ok(a.pressure)) fact(t.wxPres, num(a.pressure), a.pressure_unit || 'hPa');
+      fact(t.wxRainDay, num(Math.max(0, Number(days[0].precipitation) || 0), 1), a.precipitation_unit || 'mm');
+      const sun = this._hass.states[this._config.sun || 'sun.sun'];
+      const sunAt = (k) => (sun && sun.attributes && !Number.isNaN(Date.parse(sun.attributes[k])) ? tm.format(new Date(sun.attributes[k])) : '');
+      if (sunAt('next_rising')) fact(t.wxRise, sunAt('next_rising'));
+      if (sunAt('next_setting')) fact(t.wxSet, sunAt('next_setting'));
+      card.append(facts);
+      colA.append(card);
+      // ----- najbližších 24 hodín: krivka teploty, zrážky po hodinách
+      const nowMs = Date.now();
+      const hrs = (hourly || []).filter((f) => f && Date.parse(f.datetime) >= nowMs - 3600000 && ok(f.temperature)).slice(0, 24);
+      if (hrs.length >= 6) {
+        const N = hrs.length;
+        const tv = hrs.map((f) => Number(f.temperature));
+        const max = Math.max(...tv);
+        const min = Math.min(...tv);
+        const span = Math.max(2, max - min);
+        const yOf = (v) => 34 + ((max - v) / span) * 34;
+        const xOf = (i) => ((i + 0.5) / N) * 1000;
+        const pts = tv.map((v, i) => [xOf(i), yOf(v)]);
+        // hladká krivka cez body (Catmull-Rom → Bézier)
+        let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(2)}`;
+        for (let i = 0; i < N - 1; i++) {
+          const p0 = pts[Math.max(0, i - 1)];
+          const p1 = pts[i];
+          const p2 = pts[i + 1];
+          const p3 = pts[Math.min(N - 1, i + 2)];
+          d += `C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)} ${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(2)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)} ${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(2)} ${p2[0].toFixed(1)} ${p2[1].toFixed(2)}`;
+        }
+        const rain = hrs.map((f) => Math.max(0, Number(f.precipitation) || 0));
+        const rmax = Math.max(1.5, ...rain);
+        const ticks = hrs.map((f, i) => (i % 3 === 0 ? `M${xOf(i).toFixed(1)} 24V86` : '')).join('');
+        const bars = rain.map((r, i) => (r > 0 ? `<rect x="${(xOf(i) - 0.32 * (1000 / N)).toFixed(1)}" width="${(0.64 * (1000 / N)).toFixed(1)}" y="${(86 - Math.max(1.2, (r / rmax) * 11)).toFixed(2)}" height="${Math.max(1.2, (r / rmax) * 11).toFixed(2)}"/>` : '')).join('');
+        const sec = el('div', 'wxcard');
+        const cap = el('div', 'wxcap');
+        cap.append(el('span', '', t.wxHours), el('span', 'lg', t.wxLegend));
+        const ch = el('div', 'wxc');
+        ch.innerHTML = `<svg class="a" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}L${pts[N - 1][0].toFixed(1)} 86L${pts[0][0].toFixed(1)} 86Z"/></svg>`
+          + `<svg class="l" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="tk" d="${ticks}"/><path class="bs" d="M0 86H1000"/>${bars}<path class="ln" d="${d}"/></svg>`;
+        hrs.forEach((f, i) => {
+          const dt = new Date(f.datetime);
+          const x = `${((i + 0.5) / N) * 100}%`;
+          if (i % 3 === 0) {
+            const ic = icon(f.condition, 'ci');
+            const lab = el('span', 'cv', deg(f.temperature));
+            const dot = el('i', i === 0 ? 'cd now' : 'cd');
+            const time = el('span', 'ct', i === 0 ? t.wxNow : tm.format(dt));
+            ic.style.left = lab.style.left = dot.style.left = time.style.left = x;
+            lab.style.top = dot.style.top = `${yOf(tv[i])}%`;
+            ch.append(ic, dot, lab, time);
+          }
+          // polnoc: zvislá čiara s dňom, ktorý sa začína
+          if (i > 0 && dt.getHours() === 0) {
+            const m = el('span', 'cm', dow.format(dt).replace('.', ''));
+            m.style.left = `${(i / N) * 100}%`;
+            ch.append(m);
+          }
+        });
+        sec.append(cap, ch);
+        colA.append(sec);
+      }
+      // ----- najbližšie dni: rozsah teplôt na spoločnej stupnici, zrážky a vietor
       const today = new Date();
       const d0 = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-      const off = (f) => { const d = new Date(f.datetime); return Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - d0) / 86400000); };
-      const lang = (this._hass.locale && this._hass.locale.language) || 'sk';
-      const dow = new Intl.DateTimeFormat(lang, { weekday: 'short' });
-      const focus = new Set(Array.isArray(opt.focus) ? opt.focus : []);
-      const n = days.length;
-      const sec = this._winSec(body, t.wxDays);
-      const head = el('div', 'wxdays');
-      head.style.setProperty('--n', n);
-      days.forEach((f) => {
-        const k = off(f);
-        const c = el('div', focus.has(k) ? 'wxd on' : 'wxd');
-        c.append(el('span', 'dn', k === 0 ? t.wxToday : k === 1 ? t.wxTomorrow : dow.format(new Date(f.datetime)).replace('.', '')), icon(f.condition));
-        c.title = word(f.condition);
-        head.append(c);
-      });
-      const hi = days.map((f) => Number(f.temperature));
-      const lo = days.map((f) => (f.templow == null ? null : Number(f.templow)));
-      const all = hi.concat(lo.filter((v) => v != null)).filter((v) => !Number.isNaN(v));
-      const max = Math.max(...all);
-      const min = Math.min(...all);
-      const y = (v) => 26 + ((max - v) / Math.max(1, max - min)) * 34;
-      const rain = days.map((f) => Math.max(0, Number(f.precipitation) || 0));
-      const rmax = Math.max(4, ...rain);
-      const chart = el('div', 'wxchart');
-      const pts = (arr) => arr.map((v, i) => (v == null || Number.isNaN(v) ? null : `${i + 0.5},${y(v).toFixed(1)}`)).filter(Boolean).join(' ');
-      chart.innerHTML = `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${rain.map((r, i) => (r > 0 ? `<rect x="${i + 0.3}" width="0.4" y="${(100 - (r / rmax) * 16).toFixed(1)}" height="${((r / rmax) * 16).toFixed(1)}"/>` : '')).join('')}<polyline class="lo" points="${pts(lo)}"/><polyline class="hi" points="${pts(hi)}"/></svg>`;
-      days.forEach((f, i) => {
-        const x = `${((i + 0.5) / n) * 100}%`;
-        const put = (v, cls) => {
-          if (v == null || Number.isNaN(v)) return;
-          const dot = el('i', cls);
-          const lab = el('span', cls, deg(v));
-          dot.style.left = lab.style.left = x;
-          dot.style.top = lab.style.top = `${y(v)}%`;
-          chart.append(dot, lab);
-        };
-        put(hi[i], '');
-        if (lo[i] != null && Math.round(lo[i]) !== Math.round(hi[i])) put(lo[i], 'l');
-      });
-      const line = (cap, vals) => {
-        const r = el('div', 'wxrow');
-        r.style.setProperty('--n', n);
-        for (const v of vals) r.append(el('span', '', v));
-        sec.append(el('div', 'wxcap', cap), r);
+      const off = (f) => {
+        const dd = new Date(f.datetime);
+        return Math.round((new Date(dd.getFullYear(), dd.getMonth(), dd.getDate()).getTime() - d0) / 86400000);
       };
-      sec.append(head, chart);
-      line(t.wxRain, rain.map((r) => (r > 0 ? num(r, r < 10 ? 1 : 0) : '–')));
-      if (days.some((f) => f.wind_speed != null)) line(t.wxWind(a.wind_speed_unit || 'km/h'), days.map((f) => num(f.wind_speed)));
-      // najbližšie hodiny
-      const nowMs = Date.now();
-      const hours = (hourly || []).filter((f) => f && Date.parse(f.datetime) >= nowMs - 1800000).filter((f, i) => i % 3 === 0).slice(0, 8);
-      if (hours.length >= 4) {
-        const hs = this._winSec(body, t.wxHours);
-        const row = el('div', 'wxhours');
-        row.style.setProperty('--n', hours.length);
-        const tm = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' });
-        for (const f of hours) {
-          const c = el('div', 'wxh');
-          const p = Number(f.precipitation) || 0;
-          c.append(el('span', 'tm', tm.format(new Date(f.datetime))), icon(f.condition), el('span', '', deg(f.temperature)), el('span', 'pp', p > 0 ? `${num(p, 1)} mm` : ''));
-          row.append(c);
-        }
-        hs.append(row);
+      const focus = new Set(Array.isArray(opt.focus) ? opt.focus : []);
+      const all = [];
+      for (const f of days) {
+        if (ok(f.temperature)) all.push(Number(f.temperature));
+        if (ok(f.templow)) all.push(Number(f.templow));
       }
+      const gmax = Math.max(...all);
+      const gmin = Math.min(...all);
+      const gs = Math.max(1, gmax - gmin);
+      const list = el('div', 'wxcard wxdays');
+      const dcap = el('div', 'wxcap');
+      dcap.append(el('span', '', t.wxDays), el('span', 'lg', `${t.wxRain} · ${t.wxWind(windUnit)}`));
+      list.append(dcap);
+      for (const f of days) {
+        const k = off(f);
+        const hi = Number(f.temperature);
+        const lo = ok(f.templow) ? Number(f.templow) : hi;
+        const row = el('div', focus.has(k) ? 'wxr on' : 'wxr');
+        row.title = word(f.condition);
+        const bar = el('span', 'br');
+        const fill = el('i');
+        fill.style.left = `${((lo - gmin) / gs) * 100}%`;
+        fill.style.width = `${Math.max(4, ((hi - lo) / gs) * 100)}%`;
+        fill.style.background = `linear-gradient(90deg,${wxTempCol(lo)},${wxTempCol(hi)})`;
+        bar.append(fill);
+        const r = Math.max(0, Number(f.precipitation) || 0);
+        const rn = el('span', r > 0 ? 'rn' : 'rn no', r > 0 ? num(r, r < 10 ? 1 : 0) : '–');
+        const wd = el('span', 'wd');
+        if (ok(f.wind_bearing)) wd.append(arrow(f.wind_bearing));
+        wd.append(document.createTextNode(num(f.wind_speed)));
+        row.append(el('span', 'dn', k === 0 ? t.wxToday : k === 1 ? t.wxTomorrow : dow.format(new Date(f.datetime)).replace('.', '')), icon(f.condition),
+          el('span', 'lo', ok(f.templow) ? deg(lo) : ''), bar, el('span', 'hi', deg(hi)), rn, wd);
+        list.append(row);
+      }
+      colB.append(list);
       this._camDirty = true;
     }
 
@@ -4692,6 +5230,7 @@ registerProcessor('hud-rec',HudRec);`;
       hud.tabIndex = 0;
       hud.setAttribute('role', 'button');
       this._hud = hud;
+      hud.classList.toggle('noglass', this._config.glass === false);
 
       // horná lišta: stavová hláška (ťuknutím sa otvorí prehľad)
       const top = el('header', 'top');
@@ -5993,6 +6532,7 @@ registerProcessor('hud-rec',HudRec);`;
         this._camGeo = {
           dpr,
           rect: { x: (wr.left - fr.left) * dpr, y: (wr.top - fr.top) * dpr, w: wr.width * dpr, h: wr.height * dpr },
+          r: Math.min((parseFloat(getComputedStyle(frame).borderTopLeftRadius) || 0) * dpr, (wr.width * dpr) / 2, (wr.height * dpr) / 2),
           ox: (or.left - fr.left) * dpr,
           oy: (or.top - fr.top) * dpr,
           k: (dpr * or.width) / Math.max(1, orb.c.width),

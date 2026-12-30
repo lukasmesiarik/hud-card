@@ -194,6 +194,8 @@ insets: { top: 30 }        # ručný odstup obsahu v px (top, right, bottom, lef
 
 Kým satelity bežia, entita im ustúpi: zmenší sa a posunie tak, aby sa celý obeh zmestil medzi údaje vľavo, okraj obrazovky a text rozhovoru pod entitou. Na tablete 1280 × 800 je to asi o štvrtinu. Keď posledný satelit zmizne, entita sa vráti. Na úzkej obrazovke (telefón na výšku, okno 4 : 3) stoja satelity v riadku pod entitou a tlačidlá sa rozbalia pod popisom.
 
+Na malej obrazovke (telefón, tablet na výšku, nízke okno), kde sa obeh nezmestí, stoja satelity po stranách entity: popis pod diskom, tlačidlá v dvoch radoch pod popisom. Tok karty sa pritom nemení, entita sa len plynule zmenší a ustúpi, takže nič neposkočí.
+
 | Druh | Kedy sa ukáže | Čo ukazuje | Tlačidlá |
 | --- | --- | --- | --- |
 | Hudba | prehrávač Music Assistanta hrá (sám, bez štítku); pozastavený ostane 10 minút | obrázok, skladba, interpret, kde hrá | prehrať alebo pozastaviť, vypnúť, hlasitosť − a + |
@@ -226,6 +228,8 @@ Pre toho, kto z nejakého dôvodu nemôže hovoriť. **Dlhé stlačenie entity**
 | Chcem vysávať | celý dom alebo miestnosti priradené k oblastiam pri entite vysávača; počas behu pauza a dok |
 | Chcem predpoveď počasia | teraz, najbližšie dni (teploty, zrážky, vietor) a najbližšie hodiny |
 | Chcem vidieť kamery | mriežku kamier naživo |
+
+Na malej obrazovke sú satelity ponuky navlečené na vodítku pod entitou, popisy striedavo vpravo a vľavo, a vystupujú jeden po druhom; údaje pod nimi na ten čas zhasnú. V okne Zapnúť / vypnúť sú miestnosti posuvný pás do strany so záložkami. Okno predpovede ukazuje počasie teraz s údajmi okolo (vlhkosť, vietor so smerom, tlak, zrážky, východ a západ slnka), krivku teploty a zrážky na 24 hodín a 7 dní s pruhmi teplôt na spoločnej stupnici. Všetky vyskakovacie okná (aj kamera a prehľad stavu) sú matné sklo s leskom a oblými rohmi; `glass: false` rozmazanie pozadia vypne (slabšie zariadenia).
 
 Satelit sa ukáže, len keď má čo ponúknuť (prehrávač Music Assistanta, aspoň jedna entita so štítkom, vysávač, entita `weather`, kamery). Okná majú rovnaký rám ako okno kamery. Ťuknutie mimo satelitu ponuku zavrie, bez dotyku sa zavrie sama po `seconds`; okno po `window_seconds`. Po voľbe, ktorá niečo spustí (rádio, vysávanie), sa zavrie okno aj ponuka a bežiaca činnosť vystúpi ako satelit prvej vrstvy. Kým je ponuka otvorená, satelity prvej vrstvy ustúpia.
 
