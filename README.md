@@ -217,6 +217,19 @@ satellites:                 # false = funkciu vypnúť; všetko ostatné je voli
 
 Pri `animations: false` alebo zmenšenom pohybe v systéme satelity neobiehajú a ukážu sa hneď.
 
+### Satelit len na pozeranie a limit behu
+
+Čo sa z chodby ovládať nemá (čerpadlo, dúchadlo), dostane štítok **HUD satelit info** (`hud_satelit_info`). Satelit potom ukáže stav a ako dlho beží, ale nemá tlačidlá a ťuknutie nič neprepne. Snímače (`binary_sensor`, `sensor`) sú len na pozeranie vždy.
+
+Štítok **HUD limit 20 min** (`hud_limit_20_min`, číslo je ľubovoľné) určí, po koľkých minútach behu satelit zmení farbu na výstražnú a napíše „Beží pridlho“. Hlášku hore a správu na telefón rieši Home Assistant: stavový senzor triedy „problém“ so štítkom stupňa (napríklad `hud_vystraha`) sa hlási len svojím názvom, preto ho pomenuj vetou („Čerpadlo žumpy beží pridlho“).
+
+```yaml
+satellites:
+  info_label: hud_satelit_info     # false = štítok nečítať
+  readonly: [switch.x]             # len na pozeranie bez štítku
+  limits: { binary_sensor.x: 20 }  # limit behu v minútach bez štítku
+```
+
 ## Druhá vrstva: ponuka bez hlasu
 
 Pre toho, kto z nejakého dôvodu nemôže hovoriť. **Dlhé stlačenie entity** (0,55 s): body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace satelity:

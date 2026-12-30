@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.21.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.22.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -54,6 +54,7 @@
  *       HUD výstraha     (hud_vystraha)      oranžová · maják s rozpadom
  *       HUD poplach      (hud_poplach)       červená · maják s rozpadom naplno, okraje obrazovky pulzujú
  *   Hlási sa stav zapnuté, otvorené, odomknuté alebo spustené. Text hlášky je názov entity a jej stav.
+ *   Senzor triedy „problém“ sa hlási len názvom, preto ho pomenuj vetou („Čerpadlo žumpy beží pridlho“).
  *   status_labels: false            # štítky nečítať; alebo vlastné: { info: ..., notice: ..., serious: ..., alert: ... }
  *   escalate_minutes: 30            # upozornenie, ktoré trvá tak dlho, prejde na výstrahu; 0 = nikdy
  *   unrest: false                   # entita pri hlásení len zmení farbu, bez nepokoja
@@ -138,10 +139,17 @@
  *     kúrenie   entita climate so štítkom (napr. sauna): teplota a cieľ · vypnúť
  *     iné       čokoľvek so štítkom, čo má stav zapnuté: názov a ako dlho beží · vypnúť
  *   Štítok v Home Assistantovi: HUD satelit (hud_satelit).
+ *   LEN NA POZERANIE: štítok HUD satelit info (hud_satelit_info) – satelit ukáže stav a ako dlho beží, tlačidlá nemá.
+ *   Snímače (binary_sensor, sensor) sú také vždy. Hodí sa na to, čo sa z chodby ovládať nemá (čerpadlo, dúchadlo).
+ *   LIMIT BEHU: štítok HUD limit 20 min (hud_limit_20_min, číslo je ľubovoľné) – po toľkých minútach satelit
+ *   zmení farbu na výstražnú a napíše „Beží pridlho“. Hlášku a správu na telefón má na starosti Home Assistant.
  *   satellites: false               # celú funkciu vypnúť; inak voliteľné doladenie:
  *   satellites:
  *     media: auto                   # auto = prehrávače Music Assistanta · false · alebo zoznam entít media_player
  *     label: hud_satelit            # iný štítok, alebo false = štítky nečítať
+ *     info_label: hud_satelit_info  # štítok satelitu len na pozeranie; false = nečítať
+ *     readonly: [switch.x]          # len na pozeranie bez štítku
+ *     limits: { binary_sensor.x: 20 }   # limit behu v minútach bez štítku
  *     entities: [vacuum.x, { entity: climate.sauna, name: Sauna }]   # doplnenie k štítkom; pri vysávači aj room: a progress:
  *     names: { vacuum.x: Rudolf }   # meno do popisu („Rudolf vysáva“)
  *     rooms: { Bedroom: Izba Laura }   # preklad názvov miestností z mapy vysávača
@@ -191,7 +199,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.21.0';
+  const VERSION = '2.22.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -440,7 +448,7 @@
       takeTitle: 'Posledný povel', takeNone: 'nič som nerozpoznal', takePlay: 'Prehrať záznam mikrofónu', takeStop: 'Zastaviť prehrávanie',
       takeMic: (sec) => `mikrofón naskočil za ${sec} s`,
       takeLevel: (pct, peak) => `signál ${peak < 0.08 ? 'veľmi slabý' : peak < 0.2 ? 'slabší' : peak > 0.985 ? 'prebudený' : 'dobrý'} (${pct} %)`,
-      satMusic: 'Hudba', satPaused: 'pozastavené', satVac: 'Vysávač', satOn: 'Beží', satOpen: 'Ťuknutím rozbalíš ovládanie',
+      satMusic: 'Hudba', satPaused: 'pozastavené', satVac: 'Vysávač', satOn: 'Beží', satLong: 'Beží pridlho', satOver: (d, lim) => `${d} · limit ${lim}`, satOpen: 'Ťuknutím rozbalíš ovládanie',
       satVolume: (n) => `Hlasitosť ${n}`, satTarget: (v) => `Cieľ ${v}`,
       vacState: { cleaning: 'vysáva', returning: 'sa vracia do doku', paused: 'stojí', error: 'má problém' },
       satBtn: { play: 'Prehrať', pause: 'Pozastaviť', resume: 'Pokračovať', off: 'Vypnúť', vdn: 'Tichšie', vup: 'Hlasnejšie', dock: 'Poslať do doku' },
@@ -479,7 +487,7 @@
       takeTitle: 'Last command', takeNone: 'nothing recognised', takePlay: 'Play the microphone recording', takeStop: 'Stop playback',
       takeMic: (sec) => `microphone ready after ${sec} s`,
       takeLevel: (pct, peak) => `signal ${peak < 0.08 ? 'very weak' : peak < 0.2 ? 'weak' : peak > 0.985 ? 'clipped' : 'good'} (${pct} %)`,
-      satMusic: 'Music', satPaused: 'paused', satVac: 'Vacuum', satOn: 'Running', satOpen: 'Tap for controls',
+      satMusic: 'Music', satPaused: 'paused', satVac: 'Vacuum', satOn: 'Running', satLong: 'Running too long', satOver: (d, lim) => `${d} · limit ${lim}`, satOpen: 'Tap for controls',
       satVolume: (n) => `Volume ${n}`, satTarget: (v) => `Target ${v}`,
       vacState: { cleaning: 'is cleaning', returning: 'is returning to the dock', paused: 'is paused', error: 'has a problem' },
       satBtn: { play: 'Play', pause: 'Pause', resume: 'Resume', off: 'Turn off', vdn: 'Quieter', vup: 'Louder', dock: 'Send to the dock' },
@@ -771,11 +779,16 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sv .so{fill:none;stroke:${MIX('--hud-accent', 46)};stroke-width:${U(1.2)};stroke-dasharray:${U(2)} ${U(7)};stroke-linecap:round;transition:opacity .5s linear}
 .sv g{--sc:var(--hud-accent)}
 .sv g.t-heat{--sc:var(--hud-warn)}
+.sv g.over{--sc:var(--hud-l3)}
 .sv .sg{stroke:var(--sc);stroke-opacity:.09;stroke-width:${U(5)};stroke-linecap:round}
 .sv .st{stroke:var(--sc);stroke-opacity:.66;stroke-width:${U(1.4)};stroke-linecap:round}
 .sv .sn{fill:var(--sc)}
 .sat{--sc:var(--hud-accent)}
 .sat.t-heat{--sc:var(--hud-warn)}
+.sat.over{--sc:var(--hud-l3)}
+.sat.ro .sbs{display:none}
+.sat.ro .sd,.sat.ro .sl{cursor:default}
+.sd.nod .gl{animation:satnod .42s ease-out}
 .sfl{position:absolute;left:0;top:0;width:0;height:${U(5)};margin-top:${U(-2.5)};overflow:hidden;transform-origin:0 50%;pointer-events:none;opacity:.9}
 .sfl[hidden]{display:none}
 .sfl i{position:absolute;left:${U(-44)};right:0;top:0;bottom:0;will-change:transform;animation:satflow 2.4s linear infinite;
@@ -820,6 +833,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sats.flank .sl{max-width:${U(108)}}
 .sats.flank .sl .k{font-size:${U(10)};letter-spacing:.12em}
 .sats.flank .sl .t{font-size:${U(14.5)}}
+.sats.flank .sl .t.lng{font-size:${U(12.6)}}
 .sats.flank .sl .s{font-size:${U(12.5)}}
 .sats.flank.t1 .sl .s,.sats.flank.t2 .sl .s,.sats.flank.t2 .sl .k{display:none}
 .sats.flank.t2 .sd{width:${U(42)};height:${U(42)}}
@@ -840,6 +854,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sats.string.tight .sat.t-guide .sl .t{font-size:${U(16)}}
 .sats.orbit .sd,.sats.orbit .sl,.sv{will-change:transform}
 .hud.camopen .sfl i,.hud.camopen .sat .sr,.hud.camopen .sat .rob,.hud.camopen .sat .hw{animation-play-state:paused}
+@keyframes satnod{0%{transform:scale(1)}35%{transform:scale(.84)}100%{transform:scale(1)}}
 @keyframes satflow{to{transform:translateX(calc(var(--u) * 44))}}
 @keyframes satspin{to{transform:rotate(270deg)}}
 @keyframes satrob{0%,100%{transform:translate(-10%,5%)}50%{transform:translate(10%,-5%)}}
@@ -2617,6 +2632,11 @@ registerProcessor('hud-rec',HudRec);`;
 
   /* ---------- satelitná funkcia: čo práve beží, obieha okolo entity na spoločnej dráhe ---------- */
   const SAT_LABEL = 'hud_satelit';
+  // satelit len na pozeranie: bez tlačidiel (snímače sú také vždy, lebo sa nedajú ovládať)
+  const SAT_INFO_LABEL = 'hud_satelit_info';
+  const SAT_INFO_DOMAINS = new Set(['binary_sensor', 'sensor']);
+  // štítok „HUD limit 20 min“ (hud_limit_20_min): po toľkých minútach behu satelit zmení farbu na výstražnú
+  const SAT_LIMIT_RE = /^hud_limit_(\d+)/;
   // dráha leží tesne za otáčavými oblúkmi entity (tie sú v 1,68 polomeru gule)
   const SAT_KZ = 1.74;
   const SAT_NS = 'http://www.w3.org/2000/svg';
@@ -3470,6 +3490,9 @@ registerProcessor('hud-rec',HudRec);`;
       this._satCfg = {
         media: o.media === undefined ? 'auto' : o.media,
         label: o.label === undefined ? SAT_LABEL : o.label,
+        infoLabel: o.info_label === undefined ? SAT_INFO_LABEL : o.info_label,
+        readonly: new Set([].concat(o.readonly || []).map(String)),
+        limits: o.limits && typeof o.limits === 'object' ? o.limits : {},
         entities: (o.entities || []).map(asEnt).filter((x) => x.entity),
         period: o.period == null ? 240 : Math.max(0, Number(o.period) || 0),
         pauseMs: (o.pause_minutes == null ? 10 : Math.max(0, Number(o.pause_minutes) || 0)) * 60000,
@@ -3510,7 +3533,12 @@ registerProcessor('hud-rec',HudRec);`;
       if (sc.label) {
         for (const id in ents) {
           const ls = ents[id] && ents[id].labels;
-          if (ls && ls.includes(sc.label)) add(id);
+          if (ls && (ls.includes(sc.label) || (sc.infoLabel && ls.includes(sc.infoLabel)))) add(id);
+        }
+      } else if (sc.infoLabel) {
+        for (const id in ents) {
+          const ls = ents[id] && ents[id].labels;
+          if (ls && ls.includes(sc.infoLabel)) add(id);
         }
       }
       if (sc.media === 'auto' || sc.media === true) {
@@ -3519,6 +3547,22 @@ registerProcessor('hud-rec',HudRec);`;
           const a = states[id] && states[id].attributes;
           if (a && (a.mass_player_type || a.app_id === 'music_assistant')) add(id);
         }
+      }
+      for (const c of list.values()) {
+        const ls = (ents[c.entity] && ents[c.entity].labels) || [];
+        c.ro = c.readonly === true || sc.readonly.has(c.entity) || SAT_INFO_DOMAINS.has(c.entity.split('.')[0])
+          || (!!sc.infoLabel && ls.includes(sc.infoLabel));
+        let lim = Number(c.limit != null ? c.limit : sc.limits[c.entity]);
+        if (!(lim > 0)) {
+          for (const l of ls) {
+            const m = SAT_LIMIT_RE.exec(l);
+            if (m) {
+              lim = Number(m[1]);
+              break;
+            }
+          }
+        }
+        c.lim = lim > 0 ? lim : 0;
       }
       this._satCands = Array.from(list.values());
     }
@@ -3604,6 +3648,19 @@ registerProcessor('hud-rec',HudRec);`;
           if (a.type === 'guide') s.dl = fresh++ * 0.085;
           changed = true;
         }
+        if (a.type !== 'guide') {
+          const ro = !!a.c.ro;
+          if (s.ro !== ro) {
+            s.ro = ro;
+            s.el.classList.toggle('ro', ro);
+            if (ro) {
+              this._satOpen(s, false);
+              s.disc.removeAttribute('aria-expanded');
+            } else s.disc.setAttribute('aria-expanded', String(s.open));
+            s.sig = '';
+          }
+          s.lim = a.c.lim || 0;
+        }
         this._satRender(s, a.st);
       }
       if (changed) this._satLayout(false);
@@ -3645,7 +3702,7 @@ registerProcessor('hud-rec',HudRec);`;
       const bbox = el('div', 'sbs');
       const s = {
         id: c.entity, type, cfg: c, el: node, disc, gl, img, eq, lab, kEl, tEl, sEl, pr: disc.querySelector('.pr'), btns: [],
-        a: 0, e: 0, open: false, gone: false, off: null, offT: 0, lw: 0, lh: 0, sig: '', pic: '', run: true, vol: null, volT: 0, eqT: 0, eqPx: 0, extra: null,
+        ro: false, lim: 0, a: 0, e: 0, open: false, gone: false, off: null, offT: 0, lw: 0, lh: 0, sig: '', pic: '', run: true, vol: null, volT: 0, eqT: 0, eqPx: 0, extra: null,
         seq: ++this._satSeq,
       };
       for (const a of T.buttons) {
@@ -3755,6 +3812,7 @@ registerProcessor('hud-rec',HudRec);`;
       let pic = '';
       let p = null;
       let run = true;
+      let over = false;
       if (s.type === 'media_player') {
         run = st.state !== 'paused';
         const where = this._satArea(s.id) || String(name || fname).split(/\s+/)[0];
@@ -3801,13 +3859,21 @@ registerProcessor('hud-rec',HudRec);`;
         title = name || fname;
         const min = Math.max(0, (Date.now() - Date.parse(st.last_changed)) / 60000);
         sub = min >= 1 ? this._dur(min) : t.justNow;
+        // beží dlhšie, než má: satelit zmení farbu a povie to
+        if (s.lim > 0 && min >= s.lim) {
+          over = true;
+          k = t.satLong;
+          sub = t.satOver(this._dur(min), s.lim);
+        }
       }
-      const sig = [k, title, sub, pic, p == null ? 'x' : Math.round(p * 250), run, st.state].join('|');
+      const sig = [k, title, sub, pic, p == null ? 'x' : Math.round(p * 250), run, st.state, over, s.ro].join('|');
       if (sig === s.sig) return;
       s.sig = sig;
       s.run = run;
       s.kEl.textContent = k;
       s.tEl.textContent = title;
+      // na malej obrazovke sa názov s 15 až 17 znakmi zmestí o stupeň menším písmom namiesto troch bodiek
+      s.tEl.classList.toggle('lng', title.length >= 15 && title.length <= 17);
       s.sEl.textContent = sub;
       s.sEl.hidden = !sub;
       if (pic !== s.pic) {
@@ -3821,9 +3887,11 @@ registerProcessor('hud-rec',HudRec);`;
       }
       s.el.classList.toggle('spin', p == null && run);
       s.el.classList.toggle('run', run);
+      s.el.classList.toggle('over', over);
+      s.g.classList.toggle('over', over);
       s.pr.style.strokeDasharray = p == null ? '22 100' : `${(p * 100).toFixed(1)} 100`;
       s.pr.style.strokeOpacity = p == null && !run ? '0' : '';
-      s.disc.setAttribute('aria-label', `${title}${sub ? ', ' + sub : ''}. ${t.satOpen}`);
+      s.disc.setAttribute('aria-label', `${title}${sub ? ', ' + sub : ''}${s.ro ? '' : `. ${t.satOpen}`}`);
       // tlačidlá, ktoré podľa stavu menia význam: prehrať ↔ pozastaviť
       for (const b of s.btns) {
         let icon = b.a;
@@ -3857,6 +3925,13 @@ registerProcessor('hud-rec',HudRec);`;
 
     _satToggle(s) {
       if (s.type === 'guide') return this._menuPick(s.cfg.guide);
+      if (s.ro) {
+        // len na pozeranie: disk krátko zareaguje, ovládanie nemá
+        s.disc.classList.remove('nod');
+        void s.disc.offsetWidth;
+        s.disc.classList.add('nod');
+        return;
+      }
       const on = !s.open;
       for (const o of this._sats.values()) this._satOpen(o, o === s && on);
       this._satTouchT = on ? Date.now() : 0;
@@ -3885,7 +3960,7 @@ registerProcessor('hud-rec',HudRec);`;
 
     _satAct(s, b) {
       const st = this._hass && this._hass.states[s.id];
-      if (!st) return;
+      if (!st || s.ro) return;
       this._satTouchT = Date.now();
       b.el.classList.add('hot');
       setTimeout(() => b.el.classList.remove('hot'), 260);
@@ -5738,7 +5813,7 @@ registerProcessor('hud-rec',HudRec);`;
         } else {
           row.active = a.when != null ? [].concat(a.when).map(String).includes(st.state) : isActive(st);
           row.state = this._stateText(st);
-          if (row.active && !a.name) row.text = `${label}: ${String(row.state).toLowerCase()}`;
+          if (row.active && !a.name) row.text = dom === 'binary_sensor' && dc === 'problem' ? label : `${label}: ${String(row.state).toLowerCase()}`;
           if (row.active && row.level === 'notice') {
             // stupňovanie po čase
             const after = a.after != null ? Number(a.after) : escMin;
