@@ -215,6 +215,39 @@ satellites:                 # false = funkciu vypnúť; všetko ostatné je voli
 
 Pri `animations: false` alebo zmenšenom pohybe v systéme satelity neobiehajú a ukážu sa hneď.
 
+## Druhá vrstva: ponuka bez hlasu
+
+Pre toho, kto z nejakého dôvodu nemôže hovoriť. **Dlhé stlačenie entity** (0,55 s): body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace satelity:
+
+| Satelit | Čo otvorí |
+|---|---|
+| Chcem prehrať hudbu | obľúbené rádiá a playlisty z Music Assistanta podľa počtu prehratí a výber prehrávača |
+| Chcem zapnúť / vypnúť | entity so štítkom `hud_prepinac`, po miestnostiach, radené podľa toho, koľkokrát sa za 14 dní zapli |
+| Chcem vysávať | celý dom alebo miestnosti priradené k oblastiam pri entite vysávača; počas behu pauza a dok |
+| Chcem predpoveď počasia | teraz, najbližšie dni (teploty, zrážky, vietor) a najbližšie hodiny |
+| Chcem vidieť kamery | mriežku kamier naživo |
+
+Satelit sa ukáže, len keď má čo ponúknuť (prehrávač Music Assistanta, aspoň jedna entita so štítkom, vysávač, entita `weather`, kamery). Okná majú rovnaký rám ako okno kamery. Ťuknutie mimo satelitu ponuku zavrie, bez dotyku sa zavrie sama po `seconds`; okno po `window_seconds`. Po voľbe, ktorá niečo spustí (rádio, vysávanie), sa zavrie okno aj ponuka a bežiaca činnosť vystúpi ako satelit prvej vrstvy. Kým je ponuka otvorená, satelity prvej vrstvy ustúpia.
+
+Zámky a alarm sa v okne Zapnúť / vypnúť neponúkajú, ani keby mali štítok. Okno s predpoveďou sa otvorí aj pri hlasovej predpovedi („ako bude zajtra“) a zvýrazní deň, na ktorý sa pýtaš; `weather_window: false` to vypne.
+
+```yaml
+menu:                       # false = druhá vrstva vypnutá
+  items: [music, switch, vacuum, weather, cameras]
+  hold_ms: 550
+  seconds: 20
+  window_seconds: 60
+  switch_label: hud_prepinac
+  names:
+    cover.zaluzia: Žalúzia
+  music:
+    player: media_player.soundbar      # predvolený prehrávač
+    start_volume:                      # hlasitosť pri štarte, keď na prehrávači nič nehrá
+      media_player.soundbar: 8
+    max: 12
+  vacuum: vacuum.robot
+```
+
 ## Vydania
 
 Číslo verzie je v súbore `hud-card.js` (`const VERSION`). Po každej zmene súboru v hlavnej vetve vytvorí GitHub Actions vydanie s týmto číslom, ak ešte neexistuje. Marketplace ho potom ponúkne ako aktualizáciu.

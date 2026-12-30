@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.18.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.19.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -99,6 +99,20 @@
  *   sun: sun.sun                    # entita slnka pre deň/noc a výšku nad obzorom
  *   depth: true                     # priestorové tieňovanie entity a tkanina, ktorá sa pod ňou prehýba; false = vypnuté
  *   weather_icons: { cloudy: ☁️ }   # vlastné emoji pre stavy počasia
+ *   menu:                           # druhá vrstva: ponuka po dlhom stlačení entity (pre toho, kto nehovorí); false = vypnuté
+ *     items: [music, switch, vacuum, weather, cameras]   # čo a v akom poradí; chýbajúce možnosti sa samy vynechajú
+ *     hold_ms: 550                  # ako dlho treba entitu držať
+ *     seconds: 20                   # po koľkých sekundách bez dotyku sa ponuka zavrie
+ *     window_seconds: 60            # po koľkých sekundách bez dotyku sa zavrie okno ponuky
+ *     switch_label: hud_prepinac    # štítok entít do okna Zapnúť / vypnúť (zámky a alarm sa neponúkajú nikdy)
+ *     switches: [light.x]           # ďalšie entity do toho istého okna
+ *     names: { cover.x: Žalúzia }   # vlastné názvy dlaždíc a prehrávačov
+ *     music:
+ *       player: media_player.x      # predvolený prehrávač (inak ten, čo hrá, naposledy zvolený, prvý)
+ *       start_volume: { media_player.x: 8 }   # hlasitosť pri štarte, keď na prehrávači nič nehrá (číslo = pre všetky)
+ *       max: 12                     # najviac rádií a najviac playlistov
+ *     vacuum: vacuum.x              # vysávač (inak prvý nájdený)
+ *   weather_window: true            # false = hlasová predpoveď bez okna s predpoveďou
  *   camera_seconds: 30              # po koľkých sekundách sa kamera sama zavrie
  *   cameras:                        # poradie = číslo kamery ("ukáž kameru 3")
  *     - entity: camera.x              # otáčanie (PTZ) si karta nájde sama na zariadení kamery; ptz: false ho vypne,
@@ -139,6 +153,15 @@
  *   "aká je predpoveď" / "ako bude zajtra" / "bude v sobotu pršať" / "ako bude večer" / "predpoveď na týždeň"
  *                                                         → predpoveď z entity weather (text aj hlasom)
  *   Obraz kamery zavrieš ťuknutím alebo krížikom, inak sa zavrie sám po camera_seconds.
+ *
+ * DRUHÁ VRSTVA (ponuka bez hlasu)
+ *   Dlhé stlačenie entity: body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace
+ *   satelity „Chcem prehrať hudbu / zapnúť, vypnúť / vysávať / predpoveď počasia / vidieť kamery“. Ťuknutie na satelit
+ *   otvorí okno v ráme kamery, ťuknutie inde ponuku zavrie. Bežiace činnosti (prvá vrstva) počas ponuky ustúpia.
+ *   Hudba: obľúbené rádiá a playlisty z Music Assistanta podľa počtu prehratí a výber prehrávača.
+ *   Zapnúť / vypnúť: entity so štítkom, po miestnostiach, radené podľa toho, koľkokrát sa za 14 dní zapli.
+ *   Vysávať: celý dom alebo miestnosti priradené k oblastiam pri entite vysávača; počas behu pauza a dok.
+ *   Predpoveď: teraz, najbližšie dni (teploty, zrážky, vietor) a hodiny; otvorí sa aj pri hlasovej predpovedi.
  *   Živý obraz ide cez prehrávač Home Assistanta (WebRTC, záložne HLS); v hlavičke okna je napísané, čím práve ide.
  *   V mriežke sa kamery pripájajú postupne; kde živý obraz do 10 s nenabehne, ukáže sa fotka a obnovuje sa.
  *   Kamera s otáčaním má pod obrazom uložené predvoľby a šípky (držanie = pohyb, pustenie = stop).
@@ -159,7 +182,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.18.0';
+  const VERSION = '2.19.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -391,6 +414,15 @@
       menuShown: 'Menu a horná lišta sú zobrazené.', menuHidden: 'Menu a horná lišta sú skryté.',
       menuShow: 'Zobraziť menu a lištu HA', menuHide: 'Skryť menu a lištu HA',
       allCams: 'Všetky kamery', camClose: 'Zavrieť okno',
+      guideK: 'Chcem', guide: { music: 'prehrať hudbu', switch: 'zapnúť / vypnúť', vacuum: 'vysávať', weather: 'predpoveď počasia', cameras: 'vidieť kamery' },
+      menuPhase: 'Čo chceš?', menuHint: 'Ťukni na satelit. Ťuknutie inde ponuku zavrie.',
+      winMusic: 'Prehrať hudbu', winWhere: 'Kde prehrať', winRadios: 'Rádiá', winPlaylists: 'Playlisty', winLoading: 'Načítavam…',
+      winNoMusic: 'V Music Assistantovi nie sú obľúbené rádiá ani playlisty.', winMusicErr: 'Music Assistant neodpovedá.',
+      winSwitch: 'Zapnúť / vypnúť', winTop: 'Najčastejšie', winOther: 'Ostatné',
+      winVacuum: 'Vysávať', winRooms: 'Miestnosti (bez výberu celý dom)', winAll: 'Vysávať celý dom', winSel: (n) => `Vysávať vybrané (${n})`,
+      winPause: 'Pozastaviť', winResume: 'Pokračovať', winDock: 'Do doku', winVacErr: 'Vysávač povel neprijal.',
+      winWeather: 'Predpoveď počasia', wxDays: 'Najbližšie dni', wxHours: 'Najbližšie hodiny', wxRain: 'Zrážky mm', wxWind: (u) => `Vietor ${u}`, wxWindNow: 'Vietor',
+      wxHum: 'Vlhkosť', wxPres: 'Tlak', wxToday: 'Dnes', wxTomorrow: 'Zajtra', wxErr: 'Predpoveď teraz nie je dostupná.',
       ptz: { left: 'Otočiť vľavo', right: 'Otočiť vpravo', up: 'Otočiť hore', down: 'Otočiť dole', zoom_in: 'Priblížiť', zoom_out: 'Oddialiť' }, camClosed: 'Kamera zatvorená.', noCam: (n) => `Kameru ${n} tu nemám.`, cam: 'Kamera',
       statusTitle: 'Stav domu', allOk: 'bez hlásení', count: (n) => (n === 1 ? '1 hlásenie' : `${n} ${n >= 2 && n <= 4 ? 'hlásenia' : 'hlásení'}`),
       noSignal: 'neodpovedá', missing: 'entita neexistuje', closeHint: 'Ťukni pre zatvorenie', justNow: 'práve teraz', since: 'od',
@@ -420,6 +452,15 @@
       menuShown: 'The menu and header are shown.', menuHidden: 'The menu and header are hidden.',
       menuShow: 'Show the HA menu and header', menuHide: 'Hide the HA menu and header',
       allCams: 'All cameras', camClose: 'Close window',
+      guideK: 'I want to', guide: { music: 'play music', switch: 'switch on / off', vacuum: 'vacuum', weather: 'see the forecast', cameras: 'see the cameras' },
+      menuPhase: 'What would you like?', menuHint: 'Tap a satellite. Tap elsewhere to close.',
+      winMusic: 'Play music', winWhere: 'Where to play', winRadios: 'Radio', winPlaylists: 'Playlists', winLoading: 'Loading…',
+      winNoMusic: 'There are no favourite radio stations or playlists in Music Assistant.', winMusicErr: 'Music Assistant is not responding.',
+      winSwitch: 'Switch on / off', winTop: 'Most used', winOther: 'Other',
+      winVacuum: 'Vacuum', winRooms: 'Rooms (none selected = whole home)', winAll: 'Vacuum the whole home', winSel: (n) => `Vacuum selected (${n})`,
+      winPause: 'Pause', winResume: 'Resume', winDock: 'Return to dock', winVacErr: 'The vacuum did not accept the command.',
+      winWeather: 'Weather forecast', wxDays: 'Next days', wxHours: 'Next hours', wxRain: 'Rain mm', wxWind: (u) => `Wind ${u}`, wxWindNow: 'Wind',
+      wxHum: 'Humidity', wxPres: 'Pressure', wxToday: 'Today', wxTomorrow: 'Tomorrow', wxErr: 'The forecast is not available right now.',
       ptz: { left: 'Pan left', right: 'Pan right', up: 'Tilt up', down: 'Tilt down', zoom_in: 'Zoom in', zoom_out: 'Zoom out' }, camClosed: 'Camera closed.', noCam: (n) => `There is no camera ${n}.`, cam: 'Camera',
       statusTitle: 'Home status', allOk: 'nothing to report', count: (n) => (n === 1 ? '1 notice' : `${n} notices`),
       noSignal: 'not responding', missing: 'entity not found', closeHint: 'Tap to close', justNow: 'just now', since: 'since',
@@ -582,6 +623,77 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .cambody img{object-fit:contain}
 .cambar{height:${U(3)};background:${MIX('--hud-accent', 18)}}
 .cambar i{display:block;height:100%;width:100%;background:var(--hud-accent);transform-origin:left}
+.sat.t-guide .sd{background:color-mix(in srgb,var(--sc) 13%,var(--hud-bg))}
+.sat.t-guide .sl .t{font-size:${U(16.5)}}
+.sat.t-guide .sr .pr{stroke-opacity:.55}
+.orbwrap{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.camframe.win{width:min(88%,${U(900)})}
+.winbody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:${U(6)} ${U(16)} ${U(16)};cursor:default;
+  display:flex;flex-direction:column;gap:${U(16)}}
+.wsec{display:flex;flex-direction:column;gap:${U(8)}}
+.wh{font-family:var(--f-label);font-size:${U(11)};letter-spacing:.24em;text-transform:uppercase;color:var(--hud-accent)}
+.wnote{padding:${U(14)} 0;color:${MIX('--hud-text', 72)};font-size:${U(15)}}
+.wrow,.wchips{display:flex;flex-wrap:wrap;gap:${U(8)};align-items:center}
+.wchip{all:unset;box-sizing:border-box;cursor:pointer;min-height:${U(44)};padding:0 ${U(16)};display:inline-flex;align-items:center;gap:${U(8)};
+  border:1px solid ${MIX('--hud-accent', 42)};font-family:var(--f-label);font-size:${U(14.5)};letter-spacing:.05em;touch-action:manipulation}
+.wchip.on{background:${MIX('--hud-accent', 22)};border-color:var(--hud-accent)}
+.wchip.play::before{content:'';flex:none;width:${U(7)};height:${U(7)};border-radius:50%;background:var(--hud-accent);animation:blink 1.6s steps(2) infinite}
+.wgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:${U(8)}}
+.wtile{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:${U(10)};min-width:0;min-height:${U(58)};padding:${U(7)} ${U(10)};
+  border:1px solid ${MIX('--hud-accent', 30)};touch-action:manipulation}
+.wtile .th{flex:none;width:${U(42)};height:${U(42)};display:grid;place-items:center;overflow:hidden;color:var(--hud-accent);background:${MIX('--hud-accent', 10)}}
+.wtile .th img{display:block;width:100%;height:100%;object-fit:cover}
+.wtile .th svg{width:58%;height:58%}
+.wtile .th ha-state-icon{display:flex;--mdc-icon-size:${U(24)};color:inherit}
+.wtile .tx{min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.wtile .nm{font-size:${U(15)};overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.wtile .sb{font-size:${U(12)};color:${MIX('--hud-text', 62)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wtile.on{border-color:var(--hud-accent);background:${MIX('--hud-accent', 15)}}
+.wtile.on .th{background:var(--hud-accent);color:var(--hud-bg)}
+.wtile.off .th{color:${MIX('--hud-text', 58)}}
+.wtile.na{opacity:.45;pointer-events:none}
+.wtile.busy{opacity:.55;pointer-events:none}
+.wtile.err{border-color:var(--hud-warn)}
+.wbtn{all:unset;box-sizing:border-box;cursor:pointer;min-height:${U(50)};padding:0 ${U(22)};display:inline-flex;align-items:center;justify-content:center;gap:${U(10)};
+  border:1px solid var(--hud-accent);background:${MIX('--hud-accent', 16)};font-family:var(--f-label);font-size:${U(15)};letter-spacing:.14em;text-transform:uppercase;
+  touch-action:manipulation}
+.wbtn.ghost{background:none;border-color:${MIX('--hud-accent', 42)}}
+.wbtn svg{width:${U(16)};height:${U(16)}}
+.wtile:active,.wchip:active,.wbtn:active{background:${MIX('--hud-accent', 26)}}
+.wtile:focus-visible,.wchip:focus-visible,.wbtn:focus-visible{outline:2px solid var(--hud-text);outline-offset:2px}
+.wxsay{font-size:${U(15.5)};line-height:1.4;color:${MIX('--hud-text', 86)}}
+.wxnow{display:flex;align-items:center;gap:${U(16)};flex-wrap:wrap}
+.wxnow .ic{flex:none;width:${U(62)};height:${U(62)};color:var(--hud-accent)}
+.wxnow .ic svg,.wxd .ic svg,.wxh .ic svg{display:block;width:100%;height:100%}
+.wxnow .tp{font-size:${U(50)};font-weight:300;line-height:1}
+.wxnow .cd{font-size:${U(18)}}
+.wxnow .fx{margin-left:auto;display:flex;gap:${U(20)};font-size:${U(14)};color:${MIX('--hud-text', 80)}}
+.wxnow .fx b{display:block;font-family:var(--f-label);font-weight:400;font-size:${U(10)};letter-spacing:.2em;text-transform:uppercase;color:var(--hud-accent)}
+.wxdays,.wxrow,.wxhours{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.wxd{display:flex;flex-direction:column;align-items:center;gap:${U(4)};padding:${U(6)} 0 ${U(2)};min-width:0}
+.wxd.on{background:${MIX('--hud-accent', 15)}}
+.wxd .dn{font-family:var(--f-label);font-size:${U(12)};letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+.wxd .ic{width:${U(30)};height:${U(30)};color:var(--hud-accent)}
+.wxchart{position:relative;height:${U(104)}}
+.wxchart svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.wxchart polyline{fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.wxchart .hi{stroke:var(--hud-accent)}
+.wxchart .lo{stroke:${MIX('--hud-text', 42)}}
+.wxchart rect{fill:${MIX('--hud-accent', 32)}}
+.wxchart span{position:absolute;transform:translate(-50%,-128%);font-size:${U(14.5)};white-space:nowrap}
+.wxchart span.l{transform:translate(-50%,28%);font-size:${U(12.5)};color:${MIX('--hud-text', 66)}}
+.wxchart i{position:absolute;width:${U(6)};height:${U(6)};margin:${U(-3)} 0 0 ${U(-3)};border-radius:50%;background:var(--hud-accent)}
+.wxchart i.l{background:${MIX('--hud-text', 55)}}
+.wxcap{margin-top:${U(4)};font-family:var(--f-label);font-size:${U(10)};letter-spacing:.2em;text-transform:uppercase;color:${MIX('--hud-accent', 82)}}
+.wxrow{font-size:${U(13)};text-align:center;color:${MIX('--hud-text', 80)}}
+.wxh{display:flex;flex-direction:column;align-items:center;gap:${U(3)};min-width:0;font-size:${U(14)}}
+.wxh .tm{font-family:var(--f-label);font-size:${U(11)};letter-spacing:.08em;color:${MIX('--hud-text', 70)}}
+.wxh .ic{width:${U(24)};height:${U(24)};color:var(--hud-accent)}
+.wxh .pp{font-size:${U(11)};color:${MIX('--hud-text', 60)}}
+.wsec[hidden],.wtile .sb[hidden]{display:none}
+.wrooms{columns:3;column-gap:${U(8)}}
+.wrooms .wsec{break-inside:avoid;margin-bottom:${U(14)}}
+.wrooms .wgrid{grid-template-columns:minmax(0,1fr)}
 .camhead{position:relative;padding-right:${U(54)}}
 .camhead .k{font-size:${U(10)};letter-spacing:.22em;text-transform:uppercase;color:${MIX('--hud-text', 46)};white-space:nowrap}
 .camx{all:unset;cursor:pointer;position:absolute;right:0;top:0;bottom:0;width:${U(48)};display:grid;place-items:center;color:var(--hud-accent)}
@@ -663,6 +775,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .row .sl{position:relative;max-width:100%}
 .row .sl .t{font-size:${U(14.5)}}
 .row .sl .s{font-size:${U(12.5)}}
+.row .sat.t-guide{max-width:${U(150)}}
+.row .sat.t-guide .sl .t{font-size:${U(14.5)}}
 .row .se,.row .sv{display:none}
 .row .sbs{position:relative;width:auto;height:auto;display:none;gap:${U(10)};margin-top:${U(6)}}
 .row .sat.open .sbs{display:flex}
@@ -696,6 +810,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .stack .camframe.hasptz{width:min(96%,calc((94cqh - ${U(198)}) * 16 / 9))}
 .stack .camptz{flex-wrap:wrap}
 .stack .camptz .ps{flex-basis:100%;flex-wrap:wrap;overflow:visible}
+.stack .camframe.win{width:96%}
+.stack .wgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.stack .wrooms{columns:2}
+.stack .wxnow .fx{margin-left:0;flex-basis:100%}
 .stack .camgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .stack .pbox{margin:calc(var(--it) + ${U(46)}) auto 0;width:min(94%,calc(100% - var(--il) - var(--ir)))}
 /* okno také malé, že by písmo nebolo čitateľné: stránka sa posúva */
@@ -973,6 +1091,11 @@ registerProcessor('hud-rec',HudRec);`;
       this.zoomS = 1;
       this.off = [0, 0];
       this.offS = [0, 0];
+      // druhá vrstva: čiastočné rozídenie a zamrznutie (cieľ, vyhladená hodnota), krátke zneistenie a skutočný čas
+      this.hold = 0;
+      this.holdS = 0;
+      this.kick = 0;
+      this.rt = 0;
       // priestor: farba tela gule, tieňovanie a tkanina; slnko/mesiac na obežnej dráhe
       this.bg = [44, 35, 28];
       this.depth = true;
@@ -1808,7 +1931,7 @@ registerProcessor('hud-rec',HudRec);`;
     }
 
     get busy() {
-      return !!(this.fxWave || this.fxOk || this.fxNo || this.win);
+      return !!(this.fxWave || this.fxOk || this.fxNo || this.win || this.kick > 0 || Math.abs(this.hold - this.holdS) > 0.004);
     }
 
     frame(dt) {
@@ -1817,7 +1940,17 @@ registerProcessor('hud-rec',HudRec);`;
       const h = this.c.height;
       if ((this._geoN = (this._geoN || 0) + 1) % 20 === 0 && (this.c.clientWidth !== this._cw || this.c.clientHeight !== this._ch)) this.resize();
       if (w < 4 || h < 4) return;
-      this.t += dt;
+      this.rt += dt;
+      this.holdS += (this.hold - this.holdS) * (1 - Math.exp(-dt * 5));
+      if (!this.hold && this.holdS < 0.003) this.holdS = 0;
+      this.kick *= Math.exp(-dt * 2.4);
+      if (this.kick < 0.01) this.kick = 0;
+      const hold = this.holdS;
+      const kick = this.kick;
+      const rt = this.rt;
+      // zamrznutie: čas entity takmer stojí, ostáva mikropohyb
+      const flow = 1 - 0.94 * hold;
+      this.t += dt * flow;
       const t = this.t;
       const k = 1 - Math.exp(-dt * 4);
       const tg = TARGET[this.phase] || TARGET.idle;
@@ -1935,7 +2068,7 @@ registerProcessor('hud-rec',HudRec);`;
           dv = clamp(0.3 + 0.7 * m, 0, 1) * Math.min(1, m * 8);
         }
       }
-      this.ang += (p.spin + spinAdd) * dt;
+      this.ang += (p.spin + spinAdd) * dt * flow;
 
       this.heatS += (this.heat - this.heatS) * (1 - Math.exp(-dt * 1.5));
       this.coldS += (this.cold - this.coldS) * (1 - Math.exp(-dt * 1.5));
@@ -2102,7 +2235,7 @@ registerProcessor('hud-rec',HudRec);`;
 
       if (sky && this.nightS > 0.02 && this.starKS > 0.02 && ringsAlpha > 0.3) this._stars(g, cx, cy, R, px, t, this.nightS * this.starKS * ringsAlpha);
       g.strokeStyle = g.fillStyle = `rgb(${col})`;
-      if (ringsAlpha > 0.5) this._weather(g, cx, cy, R, px, dt, t, col);
+      if (ringsAlpha > 0.5) this._weather(g, cx, cy, R, px, dt * flow, t, col);
 
       // obežné dráhy: zadná polovica a telesá za guľou sa kreslia pred ňou, predná polovica až po nej
       let emojiAt = null;
@@ -2213,6 +2346,8 @@ registerProcessor('hud-rec',HudRec);`;
         }
         const nz = Math.sin(3.1 * x0 + t * 0.9) * Math.sin(2.3 * y0 + t * 1.3) * Math.sin(2.7 * z0 - t * 0.7);
         let rr = R * (1 + disp * nz + p.band * 0.07 * Math.sin(9 * y0 - t * 7));
+        // čiastočné rozídenie: väčšina bodov sa len nadvihne, časť odletí ďalej
+        if (hold > 0) rr *= 1 + hold * (0.04 + 0.52 * rnd[i] * rnd[i] * rnd[i]);
         const x1 = x0 * ca + z0 * sa;
         const z1 = -x0 * sa + z0 * ca;
         const y2 = y0 * ct - z1 * st;
@@ -2254,6 +2389,13 @@ registerProcessor('hud-rec',HudRec);`;
           const jit = m * R * 0.03 * rnd[i];
           sx += Math.sin(t * 50 + i * 12.9898) * jit;
           sy += Math.cos(t * 47 + i * 78.233) * jit;
+        }
+        if (hold > 0) {
+          // mikropohyb zamrznutých bodov; hneď po rozídení sa krátko zachvejú silnejšie
+          const q = hold * R * 0.0055;
+          const kq = kick * hold * R * 0.014 * rnd[i];
+          sx += Math.sin(rt * (1.2 + 2.2 * rnd[i]) + i * 12.9898) * q + Math.sin(rt * 43 + i * 3.7) * kq;
+          sy += Math.cos(rt * (1.05 + 2.4 * rnd[i]) + i * 78.233) * q + Math.cos(rt * 39 + i * 5.1) * kq;
         }
         if (sweep != null) {
           // body, cez ktoré práve prešiel lúč, sa rozsvietia a pomaly hasnú
@@ -2341,7 +2483,7 @@ registerProcessor('hud-rec',HudRec);`;
 
       g.globalCompositeOperation = 'lighter';
       g.globalAlpha = 1;
-      if (ringsAlpha > 0.5) this._fire(g, cx, cy, R, px, dt, t);
+      if (ringsAlpha > 0.5) this._fire(g, cx, cy, R, px, dt * flow, t);
 
       // emoji počasia obieha po prvej dráhe (voliteľné)
       if (emojiAt) {
@@ -2443,6 +2585,46 @@ registerProcessor('hud-rec',HudRec);`;
     return { rd, rb, rf: rd + 12 * u, g: rd + 14 * u, hw: 78 * u, hh: 28 * u, row: 24 * u, col: [first, first + 2 * Math.asin(Math.min(0.9, (52 * u) / (2 * Ro)))] };
   };
 
+  /* ---------- druhá vrstva: ponuka pre toho, kto nehovorí ---------- */
+  const MENU_LABEL = 'hud_prepinac';
+  // zámky a alarm sa do ponuky nedostanú ani so štítkom
+  const MENU_NEVER = new Set(['lock', 'alarm_control_panel']);
+  const MENU_ON = new Set(['on', 'open', 'opening', 'playing', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only', 'cleaning']);
+  const GUIDE_ST = { state: 'on', attributes: {} };
+  const WX_LINE = 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
+  const WX_SUN = '<circle r="4.2"/><path d="M0-10v2.2M0 7.8V10M-10 0h2.2M7.8 0H10M-7.1-7.1l1.6 1.6M5.5 5.5l1.6 1.6M-7.1 7.1l1.6-1.6M5.5-5.5l1.6-1.6"/>';
+  const wxCloud = (dx, dy, k) => `<path transform="translate(${dx} ${dy}) scale(${k})" d="M-6.5 4.5a3.8 3.8 0 0 1-.3-7.6 5.3 5.3 0 0 1 10.2-.4 3.9 3.9 0 0 1 .9 8z" fill="var(--hud-bg)"/>`;
+  const WX_BOLT = '<path d="M1.5 2.5-2 7h3.4L-.8 11.5"/>';
+  const WX_WIND = '<path d="M-9-3.5H1a3 3 0 1 0-3-3M-9 1.5H6a3 3 0 1 1-3 3M-9 6.5h7"/>';
+  const WX_ICON = {
+    sunny: WX_SUN,
+    'clear-night': '<path d="M-3.4-8.4A8.9 8.9 0 1 0 5.5 6.2 10 10 0 0 1-3.4-8.4z"/>',
+    partlycloudy: `<g transform="translate(4.6 -4.6) scale(.6)">${WX_SUN}</g>${wxCloud(-1.5, 2.6, 0.95)}`,
+    cloudy: wxCloud(0, 0, 1.2),
+    fog: '<path d="M-8-5H8M-10 0H5M-5 5h15"/>',
+    rainy: `${wxCloud(0, -3, 1)}<path d="M-4 5l-1.4 4M.5 5l-1.4 4M5 5 3.6 9"/>`,
+    pouring: `${wxCloud(0, -3.5, 1)}<path d="M-5.5 4l-2 6M-1.5 4l-2 6M2.5 4l-2 6M6.5 4l-2 6"/>`,
+    snowy: `${wxCloud(0, -3, 1)}<path d="M-4.5 6.5v.1M0 9.5v.1M4.5 6.5v.1" stroke-width="2.8"/>`,
+    'snowy-rainy': `${wxCloud(0, -3, 1)}<path d="M-4 5l-1.4 4M5 5 3.6 9"/><path d="M.4 7.5v.1" stroke-width="2.8"/>`,
+    hail: `${wxCloud(0, -3, 1)}<circle cx="-4.5" cy="7" r="1.3"/><circle cx="0" cy="9.3" r="1.3"/><circle cx="4.5" cy="7" r="1.3"/>`,
+    lightning: `${wxCloud(0, -3.5, 1)}${WX_BOLT}`,
+    'lightning-rainy': `${wxCloud(0, -3.5, 1)}${WX_BOLT}<path d="M-5 4.5l-1.4 4M6 4.5l-1.4 4"/>`,
+    windy: WX_WIND,
+    'windy-variant': WX_WIND,
+    exceptional: '<path d="M0-9 9.5 8h-19zM0-3v5.5M0 5.5v.1"/>',
+  };
+  const wxIcon = (cond) => satIcon(WX_ICON[cond] || WX_ICON.cloudy, WX_LINE);
+  Object.assign(SAT_ICON, {
+    wx: satIcon(WX_ICON.partlycloudy, SAT_LINE),
+    cam: satIcon('<path d="M-9.5-5H4v10h-13.5zM4-1.2l6-3.5v9.4l-6-3.5"/>', SAT_LINE),
+    radio: satIcon('<path d="M-9-2.5H9v11H-9zM-6.5-2.5 6-9"/><circle cx="-3.5" cy="3" r="2.6"/><path d="M3 1.5h3M3 5h3"/>', WX_LINE),
+    bulb: satIcon('<path d="M-4.5 3.5a6.5 6.5 0 1 1 9 0c-1 1-1.5 2-1.5 3.5h-6c0-1.5-.5-2.5-1.5-3.5zM-2.5 10.5h5"/>', WX_LINE),
+    plug: satIcon('<path d="M-4-10.5v5M4-10.5v5M-7-5.5H7v3.5a7 7 0 0 1-14 0zM0 5v5.5"/>', WX_LINE),
+    blind: satIcon('<path d="M-9-9.5H9M-7-9.5v19M7-9.5v19M-7-4.5H7M-7 .5H7M-7 5.5H7M-7 9.5H7"/>', WX_LINE),
+  });
+  const GUIDE_GLYPH = { music: 'note', switch: 'off', vacuum: 'vac', weather: 'wx', cameras: 'cam' };
+  SAT_TYPES.guide = { cls: 't-guide', glyph: 'dot', buttons: [], active: () => true };
+
   /* ---------- kamery: čím obraz práve ide a ovládanie otáčania ---------- */
   // prejde aj tieňové stromy vložených prvkov Home Assistanta
   const deepAll = (root, sel, out = []) => {
@@ -2516,6 +2698,7 @@ registerProcessor('hud-rec',HudRec);`;
       else if (hass.entities !== this._entsSeen) this._syncLabels();
       this._update(false);
       if (this._camLive && this._camLive.setHass) this._camLive.setHass(hass);
+      if (this._winRefresh) this._winRefresh();
     }
 
     getCardSize() {
@@ -2561,6 +2744,7 @@ registerProcessor('hud-rec',HudRec);`;
       clearTimeout(this._takeTimer);
       this._take = null;
       this._closeCam(false);
+      this._pressCancel();
       clearInterval(this._kioskBoot);
       clearTimeout(this._kioskTimer);
       this._kioskPause = false;
@@ -3119,6 +3303,8 @@ registerProcessor('hud-rec',HudRec);`;
       }
       // rozbalené ovládanie sa po chvíli bez dotyku samo zbalí
       if (this._satTouchT && now - this._satTouchT > 12000) this._satCollapse();
+      // ponuka bez dotyku sa po chvíli sama zavrie
+      if (this._menuOn && !this._camOpen && now - this._menuT > this._menuCfg.secs * 1000) this._menuClose();
       this._satSync(true);
     }
 
@@ -3164,9 +3350,11 @@ registerProcessor('hud-rec',HudRec);`;
         for (const a of arr) if (a !== keep) drop.add(a);
       }
       // satelity, ktoré už bežia, držia svoje miesto; nové sa pridávajú za ne
-      const list = act.filter((a) => !drop.has(a))
+      let list = act.filter((a) => !drop.has(a))
         .sort((a, b) => (this._sats.has(a.c.entity) ? 0 : 1) - (this._sats.has(b.c.entity) ? 0 : 1))
         .slice(0, this._satCfg.max);
+      // otvorená ponuka: namiesto bežiacich činností vystúpia vodiace satelity
+      if (this._menuOn) list = this._menuGuides().map((g) => ({ c: { entity: `guide:${g}`, guide: g }, st: GUIDE_ST, type: 'guide' }));
       const want = new Set(list.map((a) => a.c.entity));
       let changed = false;
       for (const s of this._sats.values()) {
@@ -3200,7 +3388,7 @@ registerProcessor('hud-rec',HudRec);`;
       disc.setAttribute('aria-expanded', 'false');
       disc.innerHTML = '<svg class="sr" viewBox="0 0 100 100" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="47"/><circle class="pr" cx="50" cy="50" r="47" pathLength="100"/></svg>';
       const gl = el('span', 'gl');
-      gl.innerHTML = SAT_ICON[T.glyph];
+      gl.innerHTML = SAT_ICON[(type === 'guide' && GUIDE_GLYPH[c.guide]) || T.glyph];
       const img = el('img');
       img.alt = '';
       img.hidden = true;
@@ -3308,6 +3496,23 @@ registerProcessor('hud-rec',HudRec);`;
 
     _satRender(s, st) {
       const t = this._t;
+      if (s.type === 'guide') {
+        // vodiaci satelit ponuky: „Chcem“ + čo
+        const title = t.guide[s.cfg.guide] || '';
+        if (s.sig === title) return;
+        s.sig = title;
+        s.kEl.textContent = t.guideK;
+        s.tEl.textContent = title;
+        s.sEl.hidden = true;
+        s.el.classList.add('run');
+        s.pr.style.strokeDasharray = '100 100';
+        s.disc.removeAttribute('aria-expanded');
+        s.disc.setAttribute('aria-label', `${t.guideK} ${title}`);
+        s.lw = s.lab.offsetWidth;
+        s.lh = s.lab.offsetHeight;
+        this._satKey = '';
+        return;
+      }
       const a = st.attributes || {};
       const name = s.cfg.name || this._satCfg.names[s.id] || '';
       const fname = a.friendly_name || s.id;
@@ -3418,6 +3623,7 @@ registerProcessor('hud-rec',HudRec);`;
     }
 
     _satToggle(s) {
+      if (s.type === 'guide') return this._menuPick(s.cfg.guide);
       const on = !s.open;
       for (const o of this._sats.values()) this._satOpen(o, o === s && on);
       this._satTouchT = on ? Date.now() : 0;
@@ -3650,7 +3856,7 @@ registerProcessor('hud-rec',HudRec);`;
         if (s.open) open = true;
       }
       // obeh: stojí, kým je niektorý satelit rozbalený, aby tlačidlá neutekali spod prsta
-      const want = orbit && anim && cfg.period > 0 && !open ? 1 : 0;
+      const want = orbit && anim && cfg.period > 0 && !open && !this._menuOn ? 1 : 0;
       this._satSpd += (want - this._satSpd) * (1 - Math.exp(-dt * 2.5));
       if (!want && this._satSpd < 0.004) this._satSpd = 0;
       if (cfg.period > 0 && this._satSpd) this._satAng = (this._satAng + (360 / cfg.period) * this._satSpd * dt) % 360;
@@ -3817,6 +4023,648 @@ registerProcessor('hud-rec',HudRec);`;
       g.stroke();
     }
 
+    /* ---------- druhá vrstva: ponuka po dlhom stlačení entity ---------- */
+    _menuSetup() {
+      const m = this._config.menu;
+      clearTimeout(this._press && this._press.cue);
+      clearTimeout(this._press && this._press.fire);
+      this._press = null;
+      this._holdFired = false;
+      this._menuOn = false;
+      this._menuT = 0;
+      this._winKind = null;
+      this._winRefresh = null;
+      this._menuCfg = null;
+      if (this._orb) this._orb.hold = 0;
+      if (m === false || !this._satCfg) return;
+      const o = m && typeof m === 'object' ? m : {};
+      const mu = o.music && typeof o.music === 'object' ? o.music : {};
+      this._menuCfg = {
+        items: (Array.isArray(o.items) && o.items.length ? o.items : ['music', 'switch', 'vacuum', 'weather', 'cameras']).filter((k) => GUIDE_GLYPH[k]),
+        holdMs: clamp(Number(o.hold_ms) || 550, 300, 2000),
+        secs: clamp(Number(o.seconds) || 20, 8, 120),
+        winSecs: clamp(Number(o.window_seconds) || 60, 15, 600),
+        label: o.switch_label === undefined ? MENU_LABEL : o.switch_label,
+        switches: (o.switches || []).map(asEnt).filter((x) => x.entity),
+        names: o.names || {},
+        music: o.music === false ? null : { player: mu.player || '', startVol: mu.start_volume == null ? {} : mu.start_volume, max: clamp(Math.round(Number(mu.max) || 12), 3, 30) },
+        vacuum: o.vacuum === false ? null : typeof o.vacuum === 'string' ? o.vacuum : '',
+      };
+    }
+
+    /* stlačenie na entite: po chvíli sa body začnú rozchádzať, po hold_ms sa otvorí ponuka */
+    _pressStart(e) {
+      this._holdFired = false;
+      this._pressCancel();
+      if (!this._menuCfg || this._menuOn || this._camOpen || (this._panel && !this._panel.hidden)) return;
+      if (e.button != null && e.button > 0) return;
+      if (this._phase !== 'idle' && this._phase !== 'error') return;
+      const orb = this._orb;
+      const r = orb && orb.c.getBoundingClientRect();
+      if (!r || !r.width || !orb.c.width) return;
+      const k = r.width / orb.c.width;
+      if (Math.hypot(e.clientX - (r.left + orb.geo.cx * k), e.clientY - (r.top + orb.geo.cy * k)) > orb.geo.R * k * 1.25) return;
+      const p = (this._press = { x: e.clientX, y: e.clientY });
+      p.cue = setTimeout(() => {
+        if (this._press === p) orb.hold = 0.45;
+      }, 170);
+      p.fire = setTimeout(() => {
+        if (this._press !== p) return;
+        this._press = null;
+        this._holdFired = true;
+        this._menuOpen();
+      }, this._menuCfg.holdMs);
+    }
+
+    _pressCancel() {
+      const p = this._press;
+      if (!p) return;
+      this._press = null;
+      clearTimeout(p.cue);
+      clearTimeout(p.fire);
+      if (!this._menuOn && this._orb) this._orb.hold = 0;
+    }
+
+    /* čo ponuka práve vie ponúknuť */
+    _menuGuides() {
+      const mc = this._menuCfg;
+      if (!mc || !this._hass) return [];
+      const st = this._hass.states;
+      const ok = {
+        music: () => !!mc.music && this._menuPlayers().length > 0,
+        switch: () => this._menuSwitches().length > 0,
+        vacuum: () => !!this._menuVacuum(),
+        weather: () => !!(this._config.weather && st[this._config.weather]),
+        cameras: () => !!(this._cams && this._cams.length),
+      };
+      return mc.items.filter((k) => ok[k]());
+    }
+
+    _menuOpen() {
+      const items = this._menuGuides();
+      const orb = this._orb;
+      if (!items.length) {
+        orb.hold = 0;
+        return;
+      }
+      this._menuOn = true;
+      this._menuT = Date.now();
+      // entita sa čiastočne rozíde, zneistí a zamrzne
+      orb.hold = 1;
+      orb.kick = 1;
+      try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) { /* bez vibrácie */ }
+      this._satCollapse();
+      this._satAng = items.length % 2 ? 270 : 270 - 180 / items.length;
+      this._hud.classList.add('menu');
+      this._phaseEl.textContent = this._t.menuPhase;
+      this._heardEl.textContent = '';
+      this._replyEl.textContent = this._t.menuHint;
+      this._replyEl.classList.add('hint');
+      this._replyEl.classList.remove('long');
+      this._refit();
+      this._satSync(true);
+    }
+
+    _menuClose() {
+      if (!this._menuOn) return;
+      this._menuOn = false;
+      if (this._orb) this._orb.hold = 0;
+      this._hud.classList.remove('menu');
+      this._setPhase(this._phase);
+      if (this._phase === 'idle' || this._phase === 'error') this._showHint();
+      this._satSync(true);
+    }
+
+    _menuPick(kind) {
+      this._menuT = Date.now();
+      if (kind === 'music') this._winMusic();
+      else if (kind === 'switch') this._winSwitch();
+      else if (kind === 'vacuum') this._winVacuum();
+      else if (kind === 'weather') this._winWeather();
+      else if (kind === 'cameras') {
+        this._openGrid();
+        this._winKind = 'cameras';
+      }
+    }
+
+    _menuName(id, fname) {
+      const mc = this._menuCfg;
+      const own = (mc && mc.names[id]) || (this._satCfg && this._satCfg.names[id]);
+      if (own) return own;
+      return String(fname || id).replace(/^switch\s+\d+\s+/i, '').replace(/\s+switch$/i, '').trim() || id;
+    }
+
+    /* ---------- okná ponuky (rovnaký rám ako okno kamery) ---------- */
+    _winShell(kind, title, label) {
+      const secs = this._menuCfg ? this._menuCfg.winSecs : 60;
+      const { frame, bar, token } = this._camShell(title, label || '', secs);
+      this._winKind = kind;
+      frame.classList.add('win');
+      const body = el('div', 'winbody');
+      // ťuknutie do obsahu okno nezavrie a nanovo odpočíta čas
+      body.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._winTouch();
+      });
+      body.addEventListener('pointerdown', () => this._winTouch());
+      frame.append(body, bar);
+      return { frame, body, token };
+    }
+
+    _winTouch() {
+      this._menuT = Date.now();
+      if (this._camOpen && this._camTimer) this._camExtend({});
+    }
+
+    _winSec(body, title) {
+      const s = el('div', 'wsec');
+      if (title) s.append(el('div', 'wh', title));
+      body.append(s);
+      return s;
+    }
+
+    _winTile(o) {
+      const b = el('button', 'wtile');
+      b.type = 'button';
+      const th = el('span', 'th');
+      th.innerHTML = SAT_ICON[o.glyph] || SAT_ICON.dot;
+      if (o.image && /^(https?:|data:|\/)/.test(o.image)) {
+        const img = new Image();
+        img.alt = '';
+        img.onload = () => th.replaceChildren(img);
+        img.src = o.image.charAt(0) === '/' && this._hass.hassUrl ? this._hass.hassUrl(o.image) : o.image;
+      }
+      const tx = el('span', 'tx');
+      const nm = el('span', 'nm', o.name);
+      const sb = el('span', 'sb', o.sub || '');
+      sb.hidden = !o.sub;
+      tx.append(nm, sb);
+      b.append(th, tx);
+      b._sb = sb;
+      if (o.onTap) b.addEventListener('click', () => o.onTap(b));
+      return b;
+    }
+
+    /* ----- Chcem prehrať hudbu ----- */
+    _menuPlayers() {
+      const out = [];
+      const states = this._hass.states;
+      for (const id in states) {
+        if (id.charCodeAt(0) !== 109 || !id.startsWith('media_player.')) continue;
+        const st = states[id];
+        const a = st.attributes || {};
+        if (!(a.mass_player_type || a.app_id === 'music_assistant') || st.state === 'unavailable') continue;
+        out.push({ id, name: this._menuName(id, a.friendly_name), group: a.mass_player_type === 'group' ? 1 : 0 });
+      }
+      return out.sort((p, q) => p.group - q.group || p.name.localeCompare(q.name, 'sk'));
+    }
+
+    async _menuLib() {
+      const now = Date.now();
+      if (this._lib && now - this._lib.t < 600000) return this._lib;
+      const players = this._menuPlayers();
+      if (!players.length) throw new Error('bez prehrávača');
+      if (!this._maEntry) {
+        const reg = await this._hass.callWS({ type: 'config/entity_registry/get', entity_id: players[0].id });
+        this._maEntry = reg && reg.config_entry_id;
+      }
+      const get = async (media_type) => {
+        const r = await this._hass.callWS({
+          type: 'call_service', domain: 'music_assistant', service: 'get_library',
+          service_data: { config_entry_id: this._maEntry, media_type, favorite: true, limit: 50, order_by: 'play_count_desc' }, return_response: true,
+        });
+        return ((r && r.response && r.response.items) || []).filter((i) => i && i.uri && i.name);
+      };
+      const [radios, playlists] = await Promise.all([get('radio'), get('playlist')]);
+      return (this._lib = { t: now, radios, playlists });
+    }
+
+    async _winMusic() {
+      const t = this._t;
+      const mc = this._menuCfg.music;
+      const { body, token } = this._winShell('music', t.winMusic);
+      const players = this._menuPlayers();
+      let saved = '';
+      try { saved = localStorage.getItem('hud-card-player') || ''; } catch (e) { /* bez úložiska */ }
+      const has = (id) => players.find((p) => p.id === id);
+      const playing = (id) => { const st = this._hass.states[id]; return !!st && (st.state === 'playing' || st.state === 'buffering'); };
+      let target = (has(mc.player) || players.find((p) => playing(p.id)) || has(saved) || players[0]).id;
+      const chips = el('div', 'wchips');
+      this._winSec(body, t.winWhere).append(chips);
+      const paint = () => {
+        for (const b of chips.children) {
+          b.classList.toggle('on', b.dataset.id === target);
+          b.classList.toggle('play', playing(b.dataset.id));
+          b.setAttribute('aria-pressed', String(b.dataset.id === target));
+        }
+      };
+      for (const p of players) {
+        const b = el('button', 'wchip', p.name);
+        b.type = 'button';
+        b.dataset.id = p.id;
+        b.addEventListener('click', () => {
+          target = p.id;
+          try { localStorage.setItem('hud-card-player', p.id); } catch (e) { /* bez úložiska */ }
+          paint();
+        });
+        chips.append(b);
+      }
+      paint();
+      this._winRefresh = paint;
+      const wait = el('div', 'wnote', t.winLoading);
+      body.append(wait);
+      let lib = null;
+      try { lib = await this._menuLib(); } catch (e) { console.warn('hud-card: knižnica hudby', e); }
+      if (this._camToken !== token) return;
+      wait.remove();
+      if (!lib || (!lib.radios.length && !lib.playlists.length)) {
+        body.append(el('div', 'wnote', lib ? t.winNoMusic : t.winMusicErr));
+        this._camDirty = true;
+        return;
+      }
+      const grid = (title, items, type) => {
+        if (!items.length) return;
+        const g = el('div', 'wgrid');
+        this._winSec(body, title).append(g);
+        for (const it of items.slice(0, mc.max)) {
+          g.append(this._winTile({ name: it.name, image: it.image, glyph: type === 'radio' ? 'radio' : 'note', onTap: (tile) => this._menuPlay(it, type, target, tile) }));
+        }
+      };
+      grid(t.winRadios, lib.radios, 'radio');
+      grid(t.winPlaylists, lib.playlists, 'playlist');
+      this._camDirty = true;
+    }
+
+    async _menuPlay(item, type, player, tile) {
+      const st = this._hass.states[player];
+      const sv = this._menuCfg.music.startVol;
+      const vol = typeof sv === 'number' ? sv : sv && sv[player];
+      tile.classList.remove('err');
+      tile.classList.add('busy');
+      try {
+        // štart na tichšej hlasitosti, len keď na prehrávači práve nič nehrá
+        if (vol != null && st && st.state !== 'playing' && st.state !== 'buffering') {
+          await this._hass.callService('media_player', 'volume_set', { entity_id: player, volume_level: clamp(Number(vol) / 100, 0, 1) });
+        }
+        await this._hass.callService('music_assistant', 'play_media', { entity_id: player, media_id: item.uri, media_type: type, enqueue: 'replace' });
+      } catch (e) {
+        console.warn('hud-card: prehranie', e);
+        tile.classList.remove('busy');
+        tile.classList.add('err');
+        return;
+      }
+      this._orb.confirm();
+      this._closeCam(undefined, 'done');
+    }
+
+    /* ----- Chcem zapnúť / vypnúť ----- */
+    _menuSwitches() {
+      const mc = this._menuCfg;
+      const ents = this._hass.entities || {};
+      const states = this._hass.states;
+      const seen = new Map();
+      const add = (id, cfg) => {
+        if (MENU_NEVER.has(id.split('.')[0]) || seen.has(id) || !states[id]) return;
+        seen.set(id, Object.assign({ entity: id }, cfg || {}));
+      };
+      for (const s of mc.switches) add(s.entity, s);
+      if (mc.label) {
+        for (const id in ents) {
+          const ls = ents[id] && ents[id].labels;
+          if (ls && ls.includes(mc.label)) add(id);
+        }
+      }
+      return Array.from(seen.values());
+    }
+
+    /* koľkokrát sa entita za 14 dní zapla: podľa toho sa radia dlaždice */
+    async _menuUsage(ids) {
+      const now = Date.now();
+      if (this._use && now - this._use.t < 1800000 && ids.every((id) => id in this._use.n)) return this._use.n;
+      const n = Object.fromEntries(ids.map((id) => [id, 0]));
+      try {
+        const res = await this._hass.callWS({
+          type: 'history/history_during_period', start_time: new Date(now - 14 * 86400000).toISOString(), entity_ids: ids,
+          minimal_response: true, no_attributes: true, significant_changes_only: false,
+        });
+        for (const id of ids) {
+          let prev = null;
+          for (const r of (res && res[id]) || []) {
+            const s = r.s != null ? r.s : r.state;
+            if (prev != null && s !== prev && MENU_ON.has(s)) n[id]++;
+            prev = s;
+          }
+        }
+        this._use = { t: now, n };
+      } catch (e) {
+        console.warn('hud-card: história použitia', e);
+      }
+      return n;
+    }
+
+    async _winSwitch() {
+      const t = this._t;
+      const { body, token } = this._winShell('switch', t.winSwitch);
+      const list = this._menuSwitches();
+      const ids = list.map((s) => s.entity);
+      // krátko sa počká na históriu, aby dlaždice po vykreslení neposkakovali
+      const use = await Promise.race([this._menuUsage(ids), new Promise((res) => setTimeout(() => res(null), 700))]) || {};
+      if (this._camToken !== token) return;
+      const info = list.map((s) => {
+        const a = (this._hass.states[s.entity] || {}).attributes || {};
+        return { id: s.entity, d: s.entity.split('.')[0], name: s.name || this._menuName(s.entity, a.friendly_name), room: this._satArea(s.entity) || t.winOther, n: use[s.entity] || 0, dc: a.device_class };
+      });
+      const byUse = (p, q) => q.n - p.n || p.name.localeCompare(q.name, 'sk');
+      const tiles = [];
+      const glyph = (x) => (x.d === 'light' ? 'bulb' : x.d === 'cover' ? 'blind' : x.d === 'switch' && x.dc !== 'switch' ? 'plug' : 'off');
+      const act = (x) => {
+        const st = this._hass.states[x.id];
+        if (!st) return;
+        if (x.d === 'cover') this._hass.callService('cover', st.state === 'closed' || st.state === 'closing' ? 'open_cover' : 'close_cover', { entity_id: x.id });
+        else this._hass.callService('homeassistant', 'toggle', { entity_id: x.id });
+      };
+      const cols = el('div', 'wrooms');
+      const group = (title, items, top) => {
+        const g = el('div', 'wgrid');
+        const sec = this._winSec(top ? body : cols, title);
+        sec.append(g);
+        for (const x of items) {
+          const tile = this._winTile({ name: x.name, glyph: glyph(x), sub: ' ', onTap: () => act(x) });
+          // v Home Assistantovi sa použije ikona entity (aj vlastná), inde vstavaný znak
+          if (customElements.get('ha-state-icon')) {
+            const ic = document.createElement('ha-state-icon');
+            tile.querySelector('.th').replaceChildren(ic);
+            tile._ic = ic;
+          }
+          tiles.push([x, tile]);
+          g.append(tile);
+        }
+      };
+      const top = info.filter((x) => x.n > 0).sort(byUse).slice(0, 3);
+      if (info.length > 6 && top.length >= 2) group(t.winTop, top, true);
+      body.append(cols);
+      const rooms = new Map();
+      for (const x of info) {
+        if (!rooms.has(x.room)) rooms.set(x.room, []);
+        rooms.get(x.room).push(x);
+      }
+      const sum = (arr) => arr.reduce((s, x) => s + x.n, 0);
+      for (const [room, arr] of Array.from(rooms.entries()).sort((p, q) => (p[0] === t.winOther) - (q[0] === t.winOther) || sum(q[1]) - sum(p[1]) || p[0].localeCompare(q[0], 'sk'))) group(room, arr.sort(byUse));
+      const paint = () => {
+        for (const [x, tile] of tiles) {
+          const st = this._hass.states[x.id];
+          const na = !st || st.state === 'unavailable' || st.state === 'unknown';
+          const on = !na && (x.d === 'cover' ? st.state !== 'closed' : st.state === 'on');
+          const sig = `${na}|${on}|${st && st.state}`;
+          if (tile._sig === sig) continue;
+          tile._sig = sig;
+          if (tile._ic && st) {
+            tile._ic.hass = this._hass;
+            tile._ic.stateObj = st;
+          }
+          tile.classList.toggle('na', na);
+          tile.classList.toggle('on', on);
+          tile.classList.toggle('off', !on);
+          tile.setAttribute('aria-pressed', String(on));
+          tile._sb.textContent = st ? (this._hass.formatEntityState ? this._hass.formatEntityState(st) : st.state) : '';
+        }
+      };
+      paint();
+      this._winRefresh = paint;
+      this._camDirty = true;
+    }
+
+    /* ----- Chcem vysávať ----- */
+    _menuVacuum() {
+      const mc = this._menuCfg;
+      if (!mc || mc.vacuum === null) return '';
+      const st = this._hass.states;
+      if (mc.vacuum && st[mc.vacuum]) return mc.vacuum;
+      for (const c of this._satCands || []) if (c.entity.startsWith('vacuum.') && st[c.entity] && st[c.entity].state !== 'unavailable') return c.entity;
+      for (const id in st) if (id.charCodeAt(0) === 118 && id.startsWith('vacuum.') && st[id].state !== 'unavailable') return id;
+      return '';
+    }
+
+    /* miestnosti vysávača priradené k oblastiam HA (nastavuje sa pri entite vysávača) */
+    async _menuRooms(id) {
+      if (this._vacMap && this._vacMap.id === id && Date.now() - this._vacMap.t < 600000) return this._vacMap.rooms;
+      let rooms = [];
+      try {
+        const reg = await this._hass.callWS({ type: 'config/entity_registry/get', entity_id: id });
+        const map = (reg && reg.options && reg.options.vacuum && reg.options.vacuum.area_mapping) || {};
+        const areas = this._hass.areas || {};
+        rooms = Object.keys(map).filter((a) => map[a] && map[a].length).map((a) => ({ id: a, name: (areas[a] && areas[a].name) || a }))
+          .sort((p, q) => p.name.localeCompare(q.name, 'sk'));
+        this._vacMap = { id, t: Date.now(), rooms };
+      } catch (e) {
+        console.warn('hud-card: miestnosti vysávača', e);
+      }
+      return rooms;
+    }
+
+    async _winVacuum() {
+      const t = this._t;
+      const id = this._menuVacuum();
+      const { body, token } = this._winShell('vacuum', t.winVacuum);
+      const st0 = this._hass.states[id];
+      const canArea = !!(st0 && Number(st0.attributes.supported_features) & 16384);
+      const rooms = canArea ? await this._menuRooms(id) : [];
+      if (this._camToken !== token) return;
+      const picked = new Set();
+      const note = el('div', 'wxsay');
+      body.append(note);
+      const secRooms = this._winSec(body, rooms.length ? t.winRooms : '');
+      const chips = el('div', 'wchips');
+      secRooms.append(chips);
+      const row = el('div', 'wrow');
+      body.append(row);
+      const btn = (label, glyph, ghost, fn) => {
+        const b = el('button', ghost ? 'wbtn ghost' : 'wbtn');
+        b.type = 'button';
+        b.innerHTML = SAT_ICON[glyph];
+        b.append(el('span', '', label));
+        b.addEventListener('click', fn);
+        return b;
+      };
+      const call = (service, data) => this._hass.callService('vacuum', service, Object.assign({ entity_id: id }, data || {}));
+      let sig = '';
+      const paint = () => {
+        const st = this._hass.states[id];
+        if (!st) return;
+        const run = st.state === 'cleaning' || st.state === 'returning' || st.state === 'paused';
+        const next = `${st.state}|${[...picked].join(',')}`;
+        if (next === sig) return;
+        sig = next;
+        const state = this._hass.formatEntityState ? this._hass.formatEntityState(st) : st.state;
+        note.textContent = `${this._menuName(id, st.attributes.friendly_name)}: ${state}`;
+        secRooms.hidden = run || !rooms.length;
+        for (const b of chips.children) {
+          b.classList.toggle('on', picked.has(b.dataset.id));
+          b.setAttribute('aria-pressed', String(picked.has(b.dataset.id)));
+        }
+        row.textContent = '';
+        if (run) {
+          if (st.state === 'paused') row.append(btn(t.winResume, 'play', false, () => call('start')));
+          else if (st.state === 'cleaning') row.append(btn(t.winPause, 'pause', false, () => call('pause')));
+          row.append(btn(t.winDock, 'dock', true, () => call('return_to_base')));
+        } else {
+          row.append(btn(picked.size ? t.winSel(picked.size) : t.winAll, 'play', false, async () => {
+            try {
+              if (picked.size) await call('clean_area', { cleaning_area_id: [...picked] });
+              else await call('start');
+            } catch (e) {
+              console.warn('hud-card: vysávanie', e);
+              note.textContent = t.winVacErr;
+              return;
+            }
+            this._orb.confirm();
+            this._closeCam(undefined, 'done');
+          }));
+        }
+        this._camDirty = true;
+      };
+      for (const r of rooms) {
+        const b = el('button', 'wchip', r.name);
+        b.type = 'button';
+        b.dataset.id = r.id;
+        b.addEventListener('click', () => {
+          if (picked.has(r.id)) picked.delete(r.id);
+          else picked.add(r.id);
+          paint();
+        });
+        chips.append(b);
+      }
+      paint();
+      this._winRefresh = paint;
+    }
+
+    /* ----- Chcem predpoveď počasia (otvára sa aj pri hlasovej predpovedi) ----- */
+    async _winWeather(o) {
+      const t = this._t;
+      const entity = this._config.weather;
+      const opt = o || {};
+      const { body, token } = this._winShell('weather', t.winWeather);
+      let daily = opt.daily;
+      let hourly = opt.hourly;
+      const pick = (r) => ((((r && r.response) || {})[entity]) || {}).forecast || [];
+      const get = (type) => this._hass.callWS({ type: 'call_service', domain: 'weather', service: 'get_forecasts', service_data: { type }, target: { entity_id: entity }, return_response: true });
+      const wait = el('div', 'wnote', t.winLoading);
+      if (!daily) body.append(wait);
+      try {
+        const [d, h] = await Promise.all([daily ? null : get('daily'), hourly && hourly.length ? null : get('hourly').catch(() => null)]);
+        if (d) daily = pick(d);
+        if (h) hourly = pick(h);
+      } catch (e) {
+        console.warn('hud-card: predpoveď', e);
+      }
+      if (this._camToken !== token) return;
+      wait.remove();
+      const st = this._hass.states[entity];
+      const a = (st && st.attributes) || {};
+      const tr = this._config.translate || {};
+      const word = (c) => tr[c] || c || '';
+      const deg = (v) => (v == null || Number.isNaN(Number(v)) ? '–' : `${Math.round(Number(v))}°`);
+      const num = (v, d) => (v == null || Number.isNaN(Number(v)) ? '–' : Number(v).toFixed(d || 0).replace('.', ','));
+      const icon = (c, cls) => {
+        const i = el('span', cls || 'ic');
+        i.innerHTML = wxIcon(c);
+        return i;
+      };
+      if (opt.say) body.append(el('div', 'wxsay', opt.say));
+      // teraz
+      if (st) {
+        const now = el('div', 'wxnow');
+        const ts = this._config.weather_temp && this._hass.states[this._config.weather_temp];
+        const temp = ts && !unavailable(ts) ? Number(ts.state) : a.temperature;
+        const cd = this._hass.formatEntityState && !tr[st.state] ? this._hass.formatEntityState(st) : word(st.state);
+        const fx = el('div', 'fx');
+        const fact = (label, value) => {
+          const d = el('div');
+          d.append(el('b', '', label), document.createTextNode(value));
+          fx.append(d);
+        };
+        if (a.humidity != null) fact(t.wxHum, `${num(a.humidity)} %`);
+        if (a.wind_speed != null) fact(t.wxWindNow, `${num(a.wind_speed)} ${a.wind_speed_unit || 'km/h'}`);
+        if (a.pressure != null) fact(t.wxPres, `${num(a.pressure)} ${a.pressure_unit || 'hPa'}`);
+        now.append(icon(st.state), el('div', 'tp', deg(temp)), el('div', 'cd', cd), fx);
+        body.append(now);
+      }
+      const days = (daily || []).filter((f) => f && !Number.isNaN(Date.parse(f.datetime))).slice(0, 7);
+      if (!days.length) {
+        body.append(el('div', 'wnote', t.wxErr));
+        this._camDirty = true;
+        return;
+      }
+      // najbližšie dni: hlavičky, krivky teplôt, zrážky a vietor
+      const today = new Date();
+      const d0 = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+      const off = (f) => { const d = new Date(f.datetime); return Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - d0) / 86400000); };
+      const lang = (this._hass.locale && this._hass.locale.language) || 'sk';
+      const dow = new Intl.DateTimeFormat(lang, { weekday: 'short' });
+      const focus = new Set(Array.isArray(opt.focus) ? opt.focus : []);
+      const n = days.length;
+      const sec = this._winSec(body, t.wxDays);
+      const head = el('div', 'wxdays');
+      head.style.setProperty('--n', n);
+      days.forEach((f) => {
+        const k = off(f);
+        const c = el('div', focus.has(k) ? 'wxd on' : 'wxd');
+        c.append(el('span', 'dn', k === 0 ? t.wxToday : k === 1 ? t.wxTomorrow : dow.format(new Date(f.datetime)).replace('.', '')), icon(f.condition));
+        c.title = word(f.condition);
+        head.append(c);
+      });
+      const hi = days.map((f) => Number(f.temperature));
+      const lo = days.map((f) => (f.templow == null ? null : Number(f.templow)));
+      const all = hi.concat(lo.filter((v) => v != null)).filter((v) => !Number.isNaN(v));
+      const max = Math.max(...all);
+      const min = Math.min(...all);
+      const y = (v) => 26 + ((max - v) / Math.max(1, max - min)) * 34;
+      const rain = days.map((f) => Math.max(0, Number(f.precipitation) || 0));
+      const rmax = Math.max(4, ...rain);
+      const chart = el('div', 'wxchart');
+      const pts = (arr) => arr.map((v, i) => (v == null || Number.isNaN(v) ? null : `${i + 0.5},${y(v).toFixed(1)}`)).filter(Boolean).join(' ');
+      chart.innerHTML = `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${rain.map((r, i) => (r > 0 ? `<rect x="${i + 0.3}" width="0.4" y="${(100 - (r / rmax) * 16).toFixed(1)}" height="${((r / rmax) * 16).toFixed(1)}"/>` : '')).join('')}<polyline class="lo" points="${pts(lo)}"/><polyline class="hi" points="${pts(hi)}"/></svg>`;
+      days.forEach((f, i) => {
+        const x = `${((i + 0.5) / n) * 100}%`;
+        const put = (v, cls) => {
+          if (v == null || Number.isNaN(v)) return;
+          const dot = el('i', cls);
+          const lab = el('span', cls, deg(v));
+          dot.style.left = lab.style.left = x;
+          dot.style.top = lab.style.top = `${y(v)}%`;
+          chart.append(dot, lab);
+        };
+        put(hi[i], '');
+        if (lo[i] != null && Math.round(lo[i]) !== Math.round(hi[i])) put(lo[i], 'l');
+      });
+      const line = (cap, vals) => {
+        const r = el('div', 'wxrow');
+        r.style.setProperty('--n', n);
+        for (const v of vals) r.append(el('span', '', v));
+        sec.append(el('div', 'wxcap', cap), r);
+      };
+      sec.append(head, chart);
+      line(t.wxRain, rain.map((r) => (r > 0 ? num(r, r < 10 ? 1 : 0) : '–')));
+      if (days.some((f) => f.wind_speed != null)) line(t.wxWind(a.wind_speed_unit || 'km/h'), days.map((f) => num(f.wind_speed)));
+      // najbližšie hodiny
+      const nowMs = Date.now();
+      const hours = (hourly || []).filter((f) => f && Date.parse(f.datetime) >= nowMs - 1800000).filter((f, i) => i % 3 === 0).slice(0, 8);
+      if (hours.length >= 4) {
+        const hs = this._winSec(body, t.wxHours);
+        const row = el('div', 'wxhours');
+        row.style.setProperty('--n', hours.length);
+        const tm = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' });
+        for (const f of hours) {
+          const c = el('div', 'wxh');
+          const p = Number(f.precipitation) || 0;
+          c.append(el('span', 'tm', tm.format(new Date(f.datetime))), icon(f.condition), el('span', '', deg(f.temperature)), el('span', 'pp', p > 0 ? `${num(p, 1)} mm` : ''));
+          row.append(c);
+        }
+        hs.append(row);
+      }
+      this._camDirty = true;
+    }
+
     /* ---------- stavba ---------- */
     _build() {
       const c = this._config;
@@ -3965,6 +4813,7 @@ registerProcessor('hud-rec',HudRec);`;
       talk.append(this._phaseEl, this._heardEl, this._replyEl);
       stage.append(wrap, talk);
       this._satSetup(wrap);
+      this._menuSetup();
 
       const main = el('div', 'main');
       main.append(info, stage);
@@ -4072,7 +4921,29 @@ registerProcessor('hud-rec',HudRec);`;
         if (a.mode === 'dialog' || !Recorder.supported) return;
         try { Recorder.graph(); } catch (e) { /* ignore */ }
       }, { passive: true });
+      // dlhé stlačenie entity otvorí ponuku pre toho, kto nehovorí
+      const pressEnd = () => this._pressCancel();
+      hud.addEventListener('pointerdown', (e) => this._pressStart(e));
+      hud.addEventListener('pointerup', pressEnd);
+      hud.addEventListener('pointercancel', pressEnd);
+      hud.addEventListener('pointerleave', pressEnd);
+      hud.addEventListener('pointermove', (e) => {
+        if (this._press && Math.hypot(e.clientX - this._press.x, e.clientY - this._press.y) > 14) this._pressCancel();
+      });
+      hud.addEventListener('contextmenu', (e) => {
+        if (this._press || this._holdFired || this._menuOn) e.preventDefault();
+      });
       hud.addEventListener('click', (e) => {
+        if (this._holdFired) {
+          // pustenie prsta po dlhom stlačení nie je ťuknutie
+          this._holdFired = false;
+          return;
+        }
+        if (this._menuOn) {
+          // ťuknutie mimo satelitu ponuku zavrie
+          this._menuClose();
+          return;
+        }
         this._satCollapse();
         this._touch(e);
         this._tap();
@@ -4313,6 +5184,8 @@ registerProcessor('hud-rec',HudRec);`;
         this._hud.classList.toggle('m-fail', fail);
       }
       if (this._phaseEl) this._phaseEl.textContent = fail && phase !== 'error' ? this._t.deny : wait ? this._t.micWait : this._t[phase] || phase;
+      // otvorená ponuka si drží svoj nápis
+      if (this._menuOn && this._phaseEl && (phase === 'idle' || phase === 'error')) this._phaseEl.textContent = this._t.menuPhase;
     }
 
     /* dotyk rozvlní guľu od miesta, kde sa jej prst dotkol */
@@ -4341,7 +5214,7 @@ registerProcessor('hud-rec',HudRec);`;
         this._setPhase(this._phase);
       }
       this._heardEl.textContent = '';
-      this._replyEl.textContent = this._config.hint || this._t.hint;
+      this._replyEl.textContent = this._menuOn ? this._t.menuHint : this._config.hint || this._t.hint;
       this._replyEl.classList.add('hint');
       this._replyEl.classList.remove('long');
       this._refit();
@@ -4601,6 +5474,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._continue = false;
       const entity = this._config.weather;
       let out = null;
+      let win = null;
       try {
         const types = q.part ? ['daily', 'hourly'] : ['daily'];
         const res = await Promise.all(types.map((type) => this._hass.callWS({
@@ -4610,6 +5484,7 @@ registerProcessor('hud-rec',HudRec);`;
         const pick = (r) => ((((r && r.response) || {})[entity]) || {}).forecast || [];
         const st = this._hass.states[entity];
         out = hudForecastText(q, pick(res[0]), q.part ? pick(res[1]) : [], new Date(), st && st.attributes);
+        if (out && out.ok && this._config.weather_window !== false) win = { say: out.text, focus: q.days === 'all' ? null : q.days, daily: pick(res[0]), hourly: q.part ? pick(res[1]) : null };
       } catch (e) {
         console.warn('hud-card: predpoveď', e);
       }
@@ -4619,7 +5494,8 @@ registerProcessor('hud-rec',HudRec);`;
         this._orb.deny();
         this._setPhase('idle');
       } else {
-        this._orb.confirm();
+        if (win) this._winWeather(win);
+        else this._orb.confirm();
         this._setPhase('accept');
       }
       const text = out ? out.text : this._t.noForecast;
@@ -4715,7 +5591,7 @@ registerProcessor('hud-rec',HudRec);`;
     }
 
     /* ---------- kamery ---------- */
-    _camShell(title, label) {
+    _camShell(title, label, seconds) {
       const layer = this._camLayer;
       clearTimeout(this._camTimer);
       clearTimeout(this._gridTimer);
@@ -4729,7 +5605,7 @@ registerProcessor('hud-rec',HudRec);`;
         frame = el('div', 'camframe');
         layer.append(el('div', 'camdim'), frame);
       } else frame.textContent = '';
-      frame.classList.remove('hasptz');
+      frame.classList.remove('hasptz', 'win');
       const head = el('div', 'camhead');
       // tlačidlo na zavretie: pre toho, kto okno nezavrie hlasom
       const x = el('button', 'camx');
@@ -4761,7 +5637,7 @@ registerProcessor('hud-rec',HudRec);`;
       }
       this._camDirty = true;
 
-      const secs = Math.max(5, Number(this._config.camera_seconds) || 30);
+      const secs = (this._camSecs = Math.max(5, Number(seconds) || Number(this._config.camera_seconds) || 30));
       const bar = el('div', 'cambar');
       const fill = el('i');
       bar.append(fill);
@@ -4769,7 +5645,7 @@ registerProcessor('hud-rec',HudRec);`;
         fill.style.transition = `transform ${secs}s linear`;
         fill.style.transform = 'scaleX(0)';
       });
-      this._camTimer = setTimeout(() => this._camToken === token && this._closeCam(), secs * 1000);
+      this._camTimer = setTimeout(() => this._camToken === token && this._closeCam(undefined, 'timeout'), secs * 1000);
       return { frame, bar, token };
     }
 
@@ -4782,7 +5658,7 @@ registerProcessor('hud-rec',HudRec);`;
         head.querySelector('.t').textContent = title;
         head.querySelector('.n').textContent = cam.name || `${this._t.cam} ${cam.number}`;
       }
-      const secs = Math.max(5, Number(this._config.camera_seconds) || 30);
+      const secs = this._camSecs || Math.max(5, Number(this._config.camera_seconds) || 30);
       clearTimeout(this._camTimer);
       const fill = this._camLayer && this._camLayer.querySelector('.cambar i');
       if (fill) {
@@ -4794,7 +5670,7 @@ registerProcessor('hud-rec',HudRec);`;
           fill.style.transform = 'scaleX(0)';
         });
       }
-      this._camTimer = setTimeout(() => this._camToken === token && this._closeCam(), secs * 1000);
+      this._camTimer = setTimeout(() => this._camToken === token && this._closeCam(undefined, 'timeout'), secs * 1000);
     }
 
     /* Živý obraz kamery: prehrávač Home Assistanta (WebRTC, záložne HLS); mimo HA prúd MJPEG. */
@@ -4851,6 +5727,7 @@ registerProcessor('hud-rec',HudRec);`;
     _camQuiet() {
       clearTimeout(this._camWatchT);
       this._camKinds = null;
+      this._winRefresh = null;
       this._ptzStop();
     }
 
@@ -5047,7 +5924,14 @@ registerProcessor('hud-rec',HudRec);`;
       return null;
     }
 
-    _closeCam(animate) {
+    _closeCam(animate, why) {
+      // okno ponuky: po zavretí sa vráti ponuka; po vykonaní voľby alebo po vypršaní času sa zavrie aj ona
+      const kind = this._winKind;
+      this._winKind = null;
+      if (kind && this._menuOn) {
+        if (why === 'done' || why === 'timeout') this._menuClose();
+        else this._menuT = Date.now();
+      }
       clearTimeout(this._camTimer);
       clearTimeout(this._gridTimer);
       clearTimeout(this._camHide);
