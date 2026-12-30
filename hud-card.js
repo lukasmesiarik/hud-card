@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.20.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.21.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -114,6 +114,8 @@
  *     vacuum: vacuum.x              # vysávač (inak prvý nájdený)
  *   weather_window: true            # false = hlasová predpoveď bez okna s predpoveďou
  *   glass: true                     # vyskakovacie okná ako matné sklo s leskom; false = plné pozadie (slabšie zariadenia)
+ *   adaptive: true                  # regulátor plynulosti: keď zariadenie nestíha, plátna sa kreslia v nižšom rozlíšení
+ *                                   # (najviac o 40 %) a po čase sa vrátia; výkon ukazuje prehľad stavu (ťuknutie na hlášku); false = vždy plné
  *   camera_seconds: 30              # po koľkých sekundách sa kamera sama zavrie
  *   cameras:                        # poradie = číslo kamery ("ukáž kameru 3")
  *     - entity: camera.x              # otáčanie (PTZ) si karta nájde sama na zariadení kamery; ptz: false ho vypne,
@@ -189,7 +191,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.20.0';
+  const VERSION = '2.21.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -420,7 +422,7 @@
       today: 'dnes', tomorrow: 'zajtra', inDays: (n) => `za ${n} ${n >= 2 && n <= 4 ? 'dni' : 'dní'}`,
       menuShown: 'Menu a horná lišta sú zobrazené.', menuHidden: 'Menu a horná lišta sú skryté.',
       menuShow: 'Zobraziť menu a lištu HA', menuHide: 'Skryť menu a lištu HA',
-      allCams: 'Všetky kamery', camClose: 'Zavrieť okno',
+      allCams: 'Všetky kamery', camClose: 'Zavrieť okno', perf: (fps, pct, min) => `Výkon: ${fps} snímok/s${min == null ? '' : ` · najmenej ${min}`} · rozlíšenie ${pct} %`,
       guideK: 'Chcem', guide: { music: 'prehrať hudbu', switch: 'zapnúť / vypnúť', vacuum: 'vysávať', weather: 'predpoveď počasia', cameras: 'vidieť kamery' },
       menuPhase: 'Čo chceš?', menuFoot: 'Ťuknutie inde ponuku zavrie', menuHint: 'Ťukni na satelit. Ťuknutie inde ponuku zavrie.',
       winMusic: 'Prehrať hudbu', winWhere: 'Kde prehrať', winRadios: 'Rádiá', winPlaylists: 'Playlisty', winLoading: 'Načítavam…',
@@ -459,7 +461,7 @@
       today: 'today', tomorrow: 'tomorrow', inDays: (n) => `in ${n} days`,
       menuShown: 'The menu and header are shown.', menuHidden: 'The menu and header are hidden.',
       menuShow: 'Show the HA menu and header', menuHide: 'Hide the HA menu and header',
-      allCams: 'All cameras', camClose: 'Close window',
+      allCams: 'All cameras', camClose: 'Close window', perf: (fps, pct, min) => `Performance: ${fps} fps${min == null ? '' : ` · lowest ${min}`} · resolution ${pct} %`,
       guideK: 'I want to', guide: { music: 'play music', switch: 'switch on / off', vacuum: 'vacuum', weather: 'see the forecast', cameras: 'see the cameras' },
       menuPhase: 'What would you like?', menuFoot: 'Tap elsewhere to close', menuHint: 'Tap a satellite. Tap elsewhere to close.',
       winMusic: 'Play music', winWhere: 'Where to play', winRadios: 'Radio', winPlaylists: 'Playlists', winLoading: 'Loading…',
@@ -610,6 +612,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .pend{position:sticky;bottom:${U(-4)};background:var(--hud-bg)}
 .pmenu{display:block;width:100%;margin:0;padding:${U(13)} 0;background:none;border:0;border-top:1px solid ${MIX('--hud-accent', 14)};font-family:var(--f-label);font-size:${U(12)};
   letter-spacing:.2em;text-transform:uppercase;text-align:left;color:var(--hud-accent);cursor:pointer}
+.pperf{padding:${U(9)} 0 0;font-size:${U(12)};font-variant-numeric:tabular-nums;color:${MIX('--hud-text', 58)}}
 .pfoot{padding:${U(10)} 0 ${U(8)};border-top:1px solid ${MIX('--hud-accent', 14)};font-family:var(--f-label);font-size:${U(10.5)};letter-spacing:.2em;
   text-transform:uppercase;color:${MIX('--hud-text', 38)}}
 
@@ -770,10 +773,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sv g.t-heat{--sc:var(--hud-warn)}
 .sv .sg{stroke:var(--sc);stroke-opacity:.09;stroke-width:${U(5)};stroke-linecap:round}
 .sv .st{stroke:var(--sc);stroke-opacity:.66;stroke-width:${U(1.4)};stroke-linecap:round}
-.sv .sf{stroke:var(--sc);stroke-opacity:.9;stroke-width:${U(4)};stroke-linecap:round;stroke-dasharray:0 ${U(44)};animation:satflow 2.4s linear infinite}
 .sv .sn{fill:var(--sc)}
 .sat{--sc:var(--hud-accent)}
 .sat.t-heat{--sc:var(--hud-warn)}
+.sfl{position:absolute;left:0;top:0;width:0;height:${U(5)};margin-top:${U(-2.5)};overflow:hidden;transform-origin:0 50%;pointer-events:none;opacity:.9}
+.sfl[hidden]{display:none}
+.sfl i{position:absolute;left:${U(-44)};right:0;top:0;bottom:0;will-change:transform;animation:satflow 2.4s linear infinite;
+  background:radial-gradient(circle at ${U(22)} 50%,var(--sc) 0,var(--sc) calc(${U(2)} - .3px),transparent calc(${U(2)} + .2px)) 0 0/${U(44)} 100% repeat-x}
 .orbit .sat{position:absolute;left:0;top:0;width:0;height:0}
 .sd{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;width:${U(68)};height:${U(68)};border-radius:50%;cursor:pointer;pointer-events:auto;
   background:color-mix(in srgb,var(--hud-bg) 94%,transparent);box-shadow:0 0 0 ${U(1.2)} color-mix(in srgb,var(--sc) 70%,transparent);transform-origin:50% 50%}
@@ -832,11 +838,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sats.string.tight .sr,.sats.string.tight .sfoot{display:none}
 .sats.string .sd{width:var(--sdz,${U(50)});height:var(--sdz,${U(50)})}
 .sats.string.tight .sat.t-guide .sl .t{font-size:${U(16)}}
-@keyframes satflow{to{stroke-dashoffset:calc(var(--u) * -44)}}
+.sats.orbit .sd,.sats.orbit .sl,.sv{will-change:transform}
+.hud.camopen .sfl i,.hud.camopen .sat .sr,.hud.camopen .sat .rob,.hud.camopen .sat .hw{animation-play-state:paused}
+@keyframes satflow{to{transform:translateX(calc(var(--u) * 44))}}
 @keyframes satspin{to{transform:rotate(270deg)}}
-@keyframes satrob{0%,100%{transform:translate(-2.4px,1.2px)}50%{transform:translate(2.4px,-1.2px)}}
-@keyframes sathw{0%,100%{transform:translateY(1.2px)}50%{transform:translateY(-1.6px)}}
-@media (prefers-reduced-motion:reduce){.sv .sf{display:none}.sat.spin .sr,.sat.run .rob,.sat .hw{animation:none}}
+@keyframes satrob{0%,100%{transform:translate(-10%,5%)}50%{transform:translate(10%,-5%)}}
+@keyframes sathw{0%,100%{transform:translateY(5%)}50%{transform:translateY(-6.67%)}}
+@media (prefers-reduced-motion:reduce){.sfl{display:none}.sat.spin .sr,.sat.run .rob,.sat .hw{animation:none}}
 
 /* vyskakovacie okná: matné sklo s leskom a oblé rohy (glass: false ho vypne) */
 .camdim,.panel{background:color-mix(in srgb,var(--hud-bg) 60%,transparent)}
@@ -1973,9 +1981,14 @@ registerProcessor('hud-rec',HudRec);`;
       return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : null;
     }
 
+    /* rozlíšenie plátna: pomer bodov displeja (najviac 2) krát kvalita z regulátora plynulosti */
+    scaleOf(base) {
+      return Math.max(Math.min(1, base), base * (this.q || 1));
+    }
+
     resize() {
       const r = this.c.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = this.scaleOf(Math.min(window.devicePixelRatio || 1, 2));
       const w = Math.max(1, Math.round(r.width * dpr));
       const h = Math.max(1, Math.round(r.height * dpr));
       if (this.c.width !== w || this.c.height !== h) {
@@ -1988,7 +2001,7 @@ registerProcessor('hud-rec',HudRec);`;
       const sc = this.spaceC;
       if (sc) {
         const sr = sc.getBoundingClientRect();
-        const sd = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2e6 / Math.max(1, sr.width * sr.height)));
+        const sd = this.scaleOf(Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2e6 / Math.max(1, sr.width * sr.height))));
         const sw = Math.max(1, Math.round(sr.width * sd));
         const sh = Math.max(1, Math.round(sr.height * sd));
         if (sc.width !== sw || sc.height !== sh) {
@@ -2614,7 +2627,7 @@ registerProcessor('hud-rec',HudRec);`;
   };
   const SAT_FILL = 'fill="currentColor"';
   const SAT_LINE = 'fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"';
-  const satIcon = (body, paint) => `<svg viewBox="-12 -12 24 24" aria-hidden="true" ${paint || SAT_FILL}>${body}</svg>`;
+  const satIcon = (body, paint, cls) => `<svg${cls ? ` class="${cls}"` : ''} viewBox="-12 -12 24 24" aria-hidden="true" ${paint || SAT_FILL}>${body}</svg>`;
   const SAT_ICON = {
     play: satIcon('<path d="M-5.5-8.5 9 0-5.5 8.5z"/>'),
     pause: satIcon('<path d="M-7.5-8.5h5v17h-5zM2.5-8.5h5v17h-5z"/>'),
@@ -2624,10 +2637,10 @@ registerProcessor('hud-rec',HudRec);`;
     dock: satIcon('<path d="M-10-1 0-10 10-1M-7-3.5V9H7V-3.5"/>', SAT_LINE),
     // obrázky do disku, keď satelit nemá vlastný (obal skladby)
     note: satIcon('<path d="M-3.5-10v12.3a4.2 4.2 0 1 0 2.6 3.9V-5.2h7V-10z"/>'),
-    vac: satIcon('<g class="rob"><circle r="7.4"/><circle cy="-2.2" r="2.3"/><path d="M-5.6 3.6a7.4 7.4 0 0 0 11.2 0" stroke-width="2.6"/></g>',
-      'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"'),
-    heat: satIcon('<g class="hw"><path d="M-6.5 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/><path d="M0 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/><path d="M6.5 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/></g>',
-      'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"'),
+    vac: satIcon('<g><circle r="7.4"/><circle cy="-2.2" r="2.3"/><path d="M-5.6 3.6a7.4 7.4 0 0 0 11.2 0" stroke-width="2.6"/></g>',
+      'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"', 'rob'),
+    heat: satIcon('<g><path d="M-6.5 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/><path d="M0 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/><path d="M6.5 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/></g>',
+      'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"', 'hw'),
     dot: satIcon('<circle r="4.5"/>'),
   };
   /* Druhy satelitov. Nový druh = nový riadok: trieda vzhľadu, obrázok, tlačidlá a kedy je činnosť živá.
@@ -3165,6 +3178,14 @@ registerProcessor('hud-rec',HudRec);`;
       if (this._fullSync()) this._resize();
       if (!this._built || document.hidden) return;
       const now = new Date();
+      // prehľad stavu ukazuje aj skutočný výkon na tomto zariadení
+      if (this._panel && !this._panel.hidden) {
+        const pf = this._panel.querySelector('.pperf');
+        if (pf) {
+          const txt = this._perfText();
+          if (pf.textContent !== txt) pf.textContent = txt;
+        }
+      }
       const m = now.getMinutes();
       if (m !== this._lastMinute) {
         this._lastMinute = m;
@@ -3173,8 +3194,96 @@ registerProcessor('hud-rec',HudRec);`;
       if (this._satCfg) this._satTick();
     }
 
+    /* Regulátor plynulosti. Meria skutočný odstup vykreslených snímok po oknách (45 snímok alebo 1,5 s).
+     * Rozhoduje stredná hodnota okna, takže jedno zaváhanie nič nespustí. Keď zariadenie dve okná po sebe nestíha
+     * (viac než polovica snímok mešká), plátna sa začnú kresliť v nižšom rozlíšení (krok 0,8, najmenej 0,6).
+     * Ak to nepomôže aspoň o desatinu, príčina nie je v kreslení: rozlíšenie sa vráti a 5 minút sa neznižuje
+     * (po ďalšom neúspechu 10, 20 … najviac 60 minút).
+     * Keď má zariadenie dlhšie rezervu (asi 20 s), rozlíšenie sa skúsi vrátiť; po neúspechu čaká dlhšie. */
+    _govern(gap, target) {
+      const Q = this._q || (this._q = { scale: 1, gaps: [], sum: 0, slow: 0, ok: 0, fps: 0, raiseAfter: 14, noLower: 0, raised: 0, judged: false, verify: 0, before: 0, from: 1, t0: performance.now() });
+      if (gap > 1500 || gap <= 0) return;                 // prestávka (skrytá stránka, prepnutie) sa neráta
+      Q.gaps.push(gap);
+      Q.sum += gap;
+      if (Q.gaps.length < 45 && (Q.sum < 1500 || Q.gaps.length < 4)) return;
+      const g = Q.gaps.sort((x, y) => x - y);
+      const mid = g[g.length >> 1];
+      Q.fps = (1000 * g.length) / Q.sum;
+      Q.gaps = [];
+      Q.sum = 0;
+      const now = performance.now();
+      if (now - Q.t0 < 8000) return;                      // rozbeh stránky (načítanie HA, písma) sa neposudzuje
+      // najslabšie okno od posledného zavretia prehľadu: ukáže, čo karta zvládala pri hlase, ponuke či kamerách
+      Q.min = Q.min ? Math.min(Q.min, Q.fps) : Q.fps;
+      if (this._config.adaptive === false) {
+        if (Q.scale !== 1) this._quality(1);
+        return;
+      }
+      if (Q.verify > 0) {
+        // prvé okno po zmene rozlíšenia sa neráta (zmena veľkosti plátna sama niečo stojí)
+        if (--Q.verify > 0) return;
+        if (mid > Q.before * 0.9) {
+          // nepomohlo: späť, ďalší pokus o 5 minút, po každom ďalšom neúspechu o dvojnásobok (najviac hodinu)
+          this._quality(Q.from);
+          Q.block = Math.min(3600000, (Q.block || 150000) * 2);
+          Q.noLower = now + Q.block;
+        } else Q.block = 0;
+        Q.slow = 0;
+        Q.ok = 0;
+        return;
+      }
+      if (mid > target * 1.3) {
+        Q.slow++;
+        Q.ok = 0;
+      } else if (mid < target * 1.12) {
+        Q.ok++;
+        Q.slow = 0;
+      } else {
+        Q.slow = 0;
+        Q.ok = 0;
+      }
+      if (Q.slow >= 2 && Q.scale > 0.6 && now >= Q.noLower) {
+        if (Q.raised && !Q.judged && now - Q.raised < 15000) {
+          // posledné zvýšenie bolo predčasné: nabudúce sa čaká dvakrát dlhšie (najviac 5 minút)
+          Q.raiseAfter = Math.min(200, Q.raiseAfter * 2);
+          Q.judged = true;
+        } else if (!Q.raised || now - Q.raised > 600000) Q.raiseAfter = 14;
+        Q.before = mid;
+        Q.from = Q.scale;
+        Q.verify = 2;
+        Q.slow = 0;
+        this._quality(Math.max(0.6, Q.scale * 0.8));
+      } else if (Q.ok >= Q.raiseAfter && Q.scale < 1) {
+        Q.ok = 0;
+        Q.raised = now;
+        Q.judged = false;
+        this._quality(Math.min(1, Q.scale / 0.8));
+      }
+    }
+
+    _quality(scale) {
+      const Q = this._q;
+      if (!Q || !this._orb || Math.abs(scale - Q.scale) < 0.001) return;
+      Q.scale = scale > 0.995 ? 1 : scale;
+      this._orb.q = Q.scale;
+      this._orb.resize();
+      this._camDirty = true;
+      // zmena veľkosti plátno vymaže: hneď sa prekreslí, aby entita ani na snímku nezmizla
+      this._camStep(performance.now());
+      this._orb.frame(0);
+      this._satLayout(true);
+    }
+
+    _perfText() {
+      const Q = this._q;
+      const fps = Q && Q.fps ? Math.round(Q.fps) : null;
+      const min = Q && Q.min ? Math.round(Q.min) : null;
+      return this._t.perf(fps == null ? '–' : fps, Math.round((Q ? Q.scale : 1) * 100), fps != null && min != null && min < fps ? min : null);
+    }
+
     _loop() {
       let last = performance.now();
+      let drawn = last;
       let acc = 0;
       const step = (now) => {
         if (!this.isConnected) return;
@@ -3191,6 +3300,8 @@ registerProcessor('hud-rec',HudRec);`;
         this._orb.frame(calm ? acc * 0.25 : acc);
         this._satFrame(acc);
         acc = 0;
+        if (!calm) this._govern(now - drawn, interval * 1000);
+        drawn = now;
       };
       cancelAnimationFrame(this._raf);
       this._raf = requestAnimationFrame(step);
@@ -3556,9 +3667,12 @@ registerProcessor('hud-rec',HudRec);`;
       s.g = g;
       s.sg = satSvg('line', 'sg');
       s.st = satSvg('line', 'st');
-      s.sf = satSvg('line', 'sf');
       s.sn = satSvg('circle', 'sn');
-      g.append(s.sg, s.st, s.sf, s.sn);
+      g.append(s.sg, s.st, s.sn);
+      s.fl = el('div', 'sfl');
+      s.fl.append(el('i'));
+      s.fl.hidden = true;
+      node.prepend(s.fl);
       g.style.opacity = '0';
       this._satSv.append(g);
       // ťuknutie na satelit patrí satelitu, nie hlasu
@@ -4031,6 +4145,7 @@ registerProcessor('hud-rec',HudRec);`;
       // ponuka na malej obrazovke leží cez údaje: tie na chvíľu ustúpia
       hud.classList.toggle('cmenu', !!geo && geo.mode === 'string' && !!this._menuOn);
       if (geo) {
+        geo.dq = Math.min(window.devicePixelRatio || 1, 3);
         this._orb.zoom = geo.s;
         this._orb.off = geo.off;
       } else {
@@ -4047,6 +4162,7 @@ registerProcessor('hud-rec',HudRec);`;
             e.style.pointerEvents = '';
           }
           s.eqPx = 0;
+          s.bOn = s.e > 0 || s.open;
           if (hard) {
             s.px = null;
             s.py = null;
@@ -4114,7 +4230,9 @@ registerProcessor('hud-rec',HudRec);`;
       const all = key !== this._satKey;
       let prevY = cy + R * 1.01;                        // string: kde končí predchádzajúci úsek vodítka
       let lastY = y0 + P.head;
-      for (const s of Array.from(S.values())) {
+      const dq = G.dq || 1;
+      const snap = (v) => Math.round(v * dq) / dq;
+      for (const s of S.values()) {
         const ta = s.gone ? 0 : 1;
         let moved = all;
         if (ta && s.dl > 0 && anim) {
@@ -4216,16 +4334,12 @@ registerProcessor('hud-rec',HudRec);`;
           ln.setAttribute('x2', x2.toFixed(1));
           ln.setAttribute('y2', y2.toFixed(1));
         }
-        s.sf.setAttribute('x1', x2.toFixed(1));
-        s.sf.setAttribute('y1', y2.toFixed(1));
-        s.sf.setAttribute('x2', x1.toFixed(1));
-        s.sf.setAttribute('y2', y1.toFixed(1));
-        s.sf.style.display = !isStr && grow >= 1 && s.run && anim ? '' : 'none';
+        this._satFlow(s, x2, y2, x1, y1, !isStr && grow >= 1 && s.run && anim);
         s.sn.setAttribute('cx', x1.toFixed(1));
         s.sn.setAttribute('cy', y1.toFixed(1));
         s.sn.setAttribute('r', (isStr && s.ix > 0 ? 0 : 3 * u).toFixed(1));
         s.g.style.opacity = (line ? clamp(a * 4, 0, 1) * s.dm : 0).toFixed(3);
-        s.disc.style.transform = `translate(${(x - rd).toFixed(1)}px,${(y - rd).toFixed(1)}px) scale(${pop.toFixed(3)})`;
+        s.disc.style.transform = `translate(${snap(x - rd)}px,${snap(y - rd)}px) scale(${pop.toFixed(3)})`;
         s.disc.style.opacity = s.dm < 1 ? s.dm.toFixed(3) : '';
         s.disc.style.pointerEvents = s.dm < 0.5 ? 'none' : '';
         const lw = s.lw;
@@ -4237,10 +4351,12 @@ registerProcessor('hud-rec',HudRec);`;
         }
         const lx = isStr ? (left ? x - rd - 12 * u - lw : x + rd + 12 * u) : x - lw / 2;
         const ly = isStr ? y - lh / 2 : y + rd + 6 * u;
-        s.lab.style.transform = `translate(${lx.toFixed(1)}px,${ly.toFixed(1)}px)`;
+        s.lab.style.transform = `translate(${snap(lx)}px,${snap(ly)}px)`;
         s.lab.style.opacity = (fade * s.dm).toFixed(3);
         s.lab.style.pointerEvents = s.dm < 0.5 ? 'none' : '';
-        // tlačidlá: dva rady pod popisom; nepárne posledné v strede
+        // tlačidlá: dva rady pod popisom; nepárne posledné v strede. Zbalené sa neprepisujú.
+        if (s.e <= 0 && !s.bOn) continue;
+        s.bOn = s.e > 0;
         const ek = satBack(s.e);
         const nb = s.btns.length;
         for (let i = 0; i < nb; i++) {
@@ -4248,7 +4364,7 @@ registerProcessor('hud-rec',HudRec);`;
           const alone = nb % 2 === 1 && i === nb - 1;
           const bx = x + (alone ? 0 : (i % 2 ? 1 : -1) * 25 * u);
           const by = y + rd + 6 * u + lh + 8 * u + P.rb + (i >> 1) * 48 * u;
-          b.el.style.transform = `translate(${(x + (bx - x) * ek - P.rb).toFixed(1)}px,${(y + (by - y) * ek - P.rb).toFixed(1)}px) scale(${(0.4 + 0.6 * s.e).toFixed(3)})`;
+          b.el.style.transform = `translate(${snap(x + (bx - x) * ek - P.rb)}px,${snap(y + (by - y) * ek - P.rb)}px) scale(${(0.4 + 0.6 * s.e).toFixed(3)})`;
           b.el.style.opacity = clamp(s.e * fade * 1.5, 0, 1).toFixed(3);
         }
       }
@@ -4259,8 +4375,17 @@ registerProcessor('hud-rec',HudRec);`;
         let ha = 0;
         if (string) for (const s of live) ha = Math.max(ha, clamp((s.a - 0.5) / 0.5, 0, 1));
         if (ha > 0) {
-          hd.style.transform = `translate(${(cx - hd._w / 2).toFixed(1)}px,${(y0 + P.head / 2 - hd._h / 2 - 3 * u).toFixed(1)}px)`;
-          ft.style.transform = `translate(${(cx - ft._w / 2).toFixed(1)}px,${(lastY + rd + 9 * u).toFixed(1)}px)`;
+          // štítok a rada sa prepisujú len pri zmene polohy
+          const th = `translate(${snap(cx - hd._w / 2)}px,${snap(y0 + P.head / 2 - hd._h / 2 - 3 * u)}px)`;
+          const tf = `translate(${snap(cx - ft._w / 2)}px,${snap(lastY + rd + 9 * u)}px)`;
+          if (hd._tr !== th) {
+            hd._tr = th;
+            hd.style.transform = th;
+          }
+          if (ft._tr !== tf) {
+            ft._tr = tf;
+            ft.style.transform = tf;
+          }
         }
         const op = ha.toFixed(2);
         if (hd.style.opacity !== op) {
@@ -4292,7 +4417,8 @@ registerProcessor('hud-rec',HudRec);`;
         if (s.open) open = true;
       }
       // obeh: stojí, kým je niektorý satelit rozbalený, aby tlačidlá neutekali spod prsta
-      const want = orbit && anim && cfg.period > 0 && !open && !this._menuOn ? 1 : 0;
+      // pod otvoreným oknom obeh stojí tiež: nie je ho vidieť a matné sklo by sa prepočítavalo zbytočne
+      const want = orbit && anim && cfg.period > 0 && !open && !this._menuOn && !this._camOpen ? 1 : 0;
       this._satSpd += (want - this._satSpd) * (1 - Math.exp(-dt * 2.5));
       if (!want && this._satSpd < 0.004) this._satSpd = 0;
       if (cfg.period > 0 && this._satSpd) this._satAng = (this._satAng + (360 / cfg.period) * this._satSpd * dt) % 360;
@@ -4321,11 +4447,16 @@ registerProcessor('hud-rec',HudRec);`;
         }
         this._satOrbit.style.opacity = live.length ? '1' : '0';
       }
+      // obeh je pomalý: uhol sa zaokrúhli na krok jedného pixela displeja, takže polohy sa prepisujú len pri skutočnom posune
+      const dq = G.dq || 1;
+      const snap = (v) => Math.round(v * dq) / dq;
+      const stepDeg = 57.29578 / (dq * G.Ro);
+      const angQ = Math.round(this._satAng / stepDeg) * stepDeg;
       // nič sa nehýbe (stojaci obeh, žiadna animácia): polohy sa neprepisujú
-      const key = orbit ? `${this._satAng.toFixed(3)}|${cx.toFixed(1)}|${cy.toFixed(1)}|${R.toFixed(1)}|${live.length}` : 'row';
+      const key = `${angQ.toFixed(3)}|${cx.toFixed(1)}|${cy.toFixed(1)}|${R.toFixed(1)}|${live.length}`;
       const n = live.length;
       const D = Math.PI / 180;
-      for (const s of Array.from(S.values())) {
+      for (const s of S.values()) {
         const ta = s.gone ? 0 : 1;
         let moved = key !== this._satKey;
         if (ta && s.dl > 0 && anim) {
@@ -4367,7 +4498,7 @@ registerProcessor('hud-rec',HudRec);`;
         }
         if (s.eq) this._satEq(s, dt, anim && s.run, P, u);
         if (!moved) continue;
-        const th = (this._satAng + s.off) * D;
+        const th = (angQ + s.off) * D;
         const c = Math.cos(th);
         const sn = Math.sin(th);
         const x = cx + c * G.Ro;
@@ -4385,23 +4516,22 @@ registerProcessor('hud-rec',HudRec);`;
           ln.setAttribute('x2', x2.toFixed(1));
           ln.setAttribute('y2', y2.toFixed(1));
         }
-        s.sf.setAttribute('x1', x2.toFixed(1));
-        s.sf.setAttribute('y1', y2.toFixed(1));
-        s.sf.setAttribute('x2', x1.toFixed(1));
-        s.sf.setAttribute('y2', y1.toFixed(1));
-        s.sf.style.display = grow >= 1 && s.run && anim ? '' : 'none';
+        this._satFlow(s, x2, y2, x1, y1, grow >= 1 && s.run && anim);
         s.sn.setAttribute('cx', x1.toFixed(1));
         s.sn.setAttribute('cy', y1.toFixed(1));
         s.sn.setAttribute('r', (3 * u).toFixed(1));
         s.g.style.opacity = clamp(s.a * 4, 0, 1).toFixed(3);
-        s.disc.style.transform = `translate(${(x - P.rd).toFixed(1)}px,${(y - P.rd).toFixed(1)}px) scale(${pop.toFixed(3)})`;
+        s.disc.style.transform = `translate(${snap(x - P.rd)}px,${snap(y - P.rd)}px) scale(${pop.toFixed(3)})`;
         // popis sa vlečie za satelitom po dotyčnici; text ostáva vodorovne
         const hw = s.lw / 2;
         const hh = s.lh / 2;
         const [lx, ly] = satLabel(c, sn, G.Ro, hw, hh, P);
-        s.lab.style.transform = `translate(${(cx + lx - hw).toFixed(1)}px,${(cy + ly - hh).toFixed(1)}px)`;
+        s.lab.style.transform = `translate(${snap(cx + lx - hw)}px,${snap(cy + ly - hh)}px)`;
         s.lab.style.opacity = fade.toFixed(3);
         // tlačidlá: dva rady (vnútorný a vonkajší oblúk) pozdĺž dráhy pred satelitom; nepárne posledné sedí na dráhe
+        // zbalené tlačidlá sú neviditeľné: prepisujú sa len počas rozbalenia a raz pri zbalení
+        if (s.e <= 0 && !s.bOn) continue;
+        s.bOn = s.e > 0;
         const ek = satBack(s.e);
         const nb = s.btns.length;
         for (let i = 0; i < nb; i++) {
@@ -4411,12 +4541,34 @@ registerProcessor('hud-rec',HudRec);`;
           const ang = th + P.col[Math.min(i >> 1, 1)];
           const px = x + (cx + Math.cos(ang) * rad - x) * ek;
           const py = y + (cy + Math.sin(ang) * rad - y) * ek;
-          b.el.style.transform = `translate(${(px - P.rb).toFixed(1)}px,${(py - P.rb).toFixed(1)}px) scale(${(0.4 + 0.6 * s.e).toFixed(3)})`;
+          b.el.style.transform = `translate(${snap(px - P.rb)}px,${snap(py - P.rb)}px) scale(${(0.4 + 0.6 * s.e).toFixed(3)})`;
           b.el.style.opacity = clamp(s.e * fade * 1.5, 0, 1).toFixed(3);
         }
       }
       this._satKey = busy ? '' : key;
       this._satBusy = busy;
+    }
+
+    /* bodky tečúce po vodítku od satelitu k entite: pásik leží na vodítku, jeho posun beží mimo skriptu */
+    _satFlow(s, xa, ya, xb, yb, on) {
+      const f = s.fl;
+      if (!on) {
+        if (!f.hidden) f.hidden = true;
+        return;
+      }
+      const dx = xb - xa;
+      const dy = yb - ya;
+      const w = Math.hypot(dx, dy).toFixed(1);
+      if (f._w !== w) {
+        f._w = w;
+        f.style.width = `${w}px`;
+      }
+      const tr = `translate(${xa.toFixed(1)}px,${ya.toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(4)}rad)`;
+      if (f._tr !== tr) {
+        f._tr = tr;
+        f.style.transform = tr;
+      }
+      if (f.hidden) f.hidden = false;
     }
 
     /* hudba: krátke čiarky okolo obrázka, ktoré tepú, kým hrá */
@@ -4429,13 +4581,14 @@ registerProcessor('hud-rec',HudRec);`;
         s.eqPx = px;
         cv.width = px;
         cv.height = px;
+        s.eqG = cv.getContext('2d');
         s.eqOn = null;
         s.eqCol = getComputedStyle(s.el).getPropertyValue('--sc').trim() || '#ecd0aa';
       }
       if (!on) {
         if (s.eqOn !== false) {
           s.eqOn = false;
-          cv.getContext('2d').clearRect(0, 0, px, px);
+          s.eqG.clearRect(0, 0, px, px);
         }
         return;
       }
@@ -4444,7 +4597,7 @@ registerProcessor('hud-rec',HudRec);`;
       s.eqOn = true;
       const t = (s.eqClock = (s.eqClock || 0) + s.eqT);
       s.eqT = 0;
-      const g = cv.getContext('2d');
+      const g = s.eqG;
       const k = px / (half * 2);
       g.setTransform(k, 0, 0, k, 0, 0);
       g.clearRect(0, 0, half * 2, half * 2);
@@ -5688,7 +5841,7 @@ registerProcessor('hud-rec',HudRec);`;
       });
       // tlačidlo a pätička ostávajú na spodku okna viditeľné aj pri dlhom zozname
       const end = el('div', 'pend');
-      end.append(menu, el('div', 'pfoot', t.closeHint));
+      end.append(menu, el('div', 'pperf', this._perfText()), el('div', 'pfoot', t.closeHint));
       box.append(end);
       this._panel.textContent = '';
       this._panel.append(box);
@@ -5704,6 +5857,7 @@ registerProcessor('hud-rec',HudRec);`;
 
     _closePanel() {
       clearTimeout(this._panelTimer);
+      if (this._q && this._panel && !this._panel.hidden) this._q.min = 0;
       this._stopTake();
       if (!this._panel) return;
       this._panel.hidden = true;
@@ -6158,6 +6312,7 @@ registerProcessor('hud-rec',HudRec);`;
       head.append(el('span', 't', title), el('span', 'k', ''), el('span', 'n', label || ''), x);
       frame.append(head);
       this._camOpen = true;
+      this._hud.classList.add('camopen');
       this._camCur = null;
 
       const instant = this._config.animations === false || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -6477,6 +6632,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._camQuiet();
       this._camToken = null;
       this._camOpen = false;
+      if (this._hud) this._hud.classList.remove('camopen');
       this._camCur = null;
       const layer = this._camLayer;
       const finish = () => {
@@ -6520,7 +6676,7 @@ registerProcessor('hud-rec',HudRec);`;
         fly.hidden = false;
         const fr = fly.getBoundingClientRect();
         if (!fr.width || !fr.height) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.4e6 / (fr.width * fr.height)));
+        const dpr = orb.scaleOf(Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.4e6 / (fr.width * fr.height))));
         const W = Math.round(fr.width * dpr);
         const H = Math.round(fr.height * dpr);
         if (fly.width !== W || fly.height !== H) {

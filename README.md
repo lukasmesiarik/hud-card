@@ -252,6 +252,19 @@ menu:                       # false = druhá vrstva vypnutá
   vacuum: vacuum.robot
 ```
 
+## Plynulosť
+
+Karta kreslí 31 snímok za sekundu. Všetko, čo sa len posúva (satelity na dráhe, bodky tečúce po vodítku, kývanie vysávača), robí grafický čip bez práce skriptu; polohy sa prepisujú len pri posune o celý pixel displeja a pod otvoreným oknom satelity stoja.
+
+**Regulátor plynulosti.** Karta priebežne meria, koľko snímok zariadenie naozaj stihne. Keď ich viac než polovica mešká, plátna sa začnú kresliť v nižšom rozlíšení (o pätinu, najviac o 40 %, nikdy pod jeden bod na pixel). Ak to nepomôže, rozlíšenie sa vráti, lebo príčina je inde. Keď má zariadenie asi 20 sekúnd rezervu, rozlíšenie sa skúsi vrátiť. Rozloženie, texty a okná sa pritom nemenia.
+
+**Koľko to robí u mňa.** Ťukni na stavovú hlášku hore. Prehľad „Stav domu“ ukáže riadok `Výkon: 30 snímok/s · najmenej 22 · rozlíšenie 100 %`: aktuálny stav, najslabšiu chvíľu od posledného zavretia prehľadu (napríklad počas hlasu alebo kamier) a rozlíšenie plátien.
+
+```yaml
+adaptive: false     # regulátor vypnutý, plátna vždy v plnom rozlíšení
+glass: false        # okná bez matného skla (najlacnejšie na slabom čipe)
+```
+
 ## Vydania
 
 Číslo verzie je v súbore `hud-card.js` (`const VERSION`). Po každej zmene súboru v hlavnej vetve vytvorí GitHub Actions vydanie s týmto číslom, ak ešte neexistuje. Marketplace ho potom ponúkne ako aktualizáciu.
