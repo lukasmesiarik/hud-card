@@ -215,11 +215,11 @@ insets: { top: 30 }        # ručný odstup obsahu v px (top, right, bottom, lef
 
 ## Satelitná funkcia
 
-Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Satelity sú z priesvitného skla so žiarou vo farbe entity, aby neboli ostrejšie ani tmavšie než ona. Popis je vždy vodorovne a vlečie sa za satelitom. Ťuknutím na satelit sa pred ním rozbalí lišta tlačidiel (oproti popisu, pozdĺž dráhy: hore a dole vodorovná, po stranách zvislá; ak tam nie je miesto, nájde si najbližšie voľné pri satelite) a ostatné satelity ustúpia do pozadia; kým sú rozbalené, obeh stojí, a po 12 sekundách bez dotyku sa zbalia. Ťuknutie mimo satelitu je hlas ako doteraz.
+Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Satelity sú z priesvitného skla so žiarou vo farbe entity, aby neboli ostrejšie ani tmavšie než ona. Popis je vždy vodorovne a vlečie sa za satelitom. Ťuknutím sa satelit s ovládaním **zväčší na dvojnásobok** a odsunie od entity: popis (názov skladby, stav) vojde dovnútra disku, obal albumu ho vyplní a cez spodok disku sa rozloží **sklenený pás tlačidiel v jednom riadku**. Zväčšený satelit si miesto hľadá sám tak, aby neprekryl entitu, tlačidlo ponuky ani hlášku hore. Ostatné satelity ustúpia do pozadia; kým je satelit rozbalený, obeh stojí, a po 12 sekundách bez dotyku sa zbalí. Zbalí ho aj ťuknutie na disk. Ťuknutie mimo satelitu je hlas ako doteraz.
 
-Kým satelity bežia, entita im ustúpi: zmenší sa a posunie tak, aby sa celý obeh zmestil medzi údaje vľavo, okraj obrazovky a text rozhovoru pod entitou. Na tablete 1280 × 800 je to asi o štvrtinu. Keď posledný satelit zmizne, entita sa vráti. Na úzkej obrazovke (telefón na výšku, okno 4 : 3) stoja satelity v riadku pod entitou a tlačidlá sa rozbalia pod popisom.
+Kým satelity bežia, entita im ustúpi: zmenší sa a posunie tak, aby sa celý obeh zmestil medzi údaje vľavo, okraj obrazovky a text rozhovoru pod entitou. Na tablete 1280 × 800 je to asi o štvrtinu. Keď posledný satelit zmizne, entita sa vráti. 
 
-Na malej obrazovke (telefón, tablet na výšku, nízke okno), kde sa obeh nezmestí, stoja satelity po stranách entity: popis pod diskom, tlačidlá na podložke pod popisom (prehrávač v radoch 3 + 2). Tok karty sa pritom nemení, entita sa len plynule zmenší a ustúpi, takže nič neposkočí.
+Na malej obrazovke (telefón, tablet na výšku, nízke okno), kde sa obeh nezmestí, stoja satelity po stranách entity s popisom pod diskom; rozbalenie je rovnaké ako na dráhe (dvojnásobný disk, pás tlačidiel cez jeho spodok), len bez obrázka vnútri disku. Tok karty sa pritom nemení, entita sa len plynule zmenší a ustúpi, takže nič neposkočí.
 
 | Druh | Kedy sa ukáže | Čo ukazuje | Tlačidlá |
 | --- | --- | --- | --- |

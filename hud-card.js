@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.28.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.29.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -214,7 +214,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.28.0';
+  const VERSION = '2.29.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -950,20 +950,44 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sl .s{font-size:${U(13.5)};font-weight:300;color:${MIX('--hud-text', 74)}}
 .sl .s[hidden]{display:none}
 .sbs{position:absolute;left:0;top:0;width:0;height:0}
-.sbb{position:absolute;left:0;top:0;opacity:0;pointer-events:none;border-radius:${U(27)};background:color-mix(in srgb,var(--hud-bg) 80%,transparent);
-  box-shadow:0 0 0 ${U(1)} color-mix(in srgb,var(--sc) 42%,transparent),0 ${U(6)} ${U(18)} rgba(0,0,0,.28);backdrop-filter:blur(${U(8)});-webkit-backdrop-filter:blur(${U(8)})}
-.noglass .sbb{background:color-mix(in srgb,var(--hud-bg) 96%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
+.sbb{position:absolute;left:0;top:0;opacity:0;pointer-events:none;border-radius:${U(23)};
+  background:linear-gradient(180deg,color-mix(in srgb,var(--sc) 20%,transparent),color-mix(in srgb,var(--sc) 7%,transparent)),color-mix(in srgb,var(--hud-bg) 50%,transparent);
+  box-shadow:0 0 0 ${U(1)} color-mix(in srgb,var(--sc) 30%,transparent),0 0 ${U(22)} color-mix(in srgb,var(--sc) 22%,transparent),inset 0 0 ${U(12)} color-mix(in srgb,var(--sc) 12%,transparent);
+  backdrop-filter:blur(${U(6)});-webkit-backdrop-filter:blur(${U(6)})}
+.sbb i{position:absolute;top:50%;width:${U(1)};height:${U(20)};margin-top:${U(-10)};background:color-mix(in srgb,var(--sc) 30%,transparent)}
+.noglass .sbb{background:linear-gradient(180deg,color-mix(in srgb,var(--sc) 20%,transparent),color-mix(in srgb,var(--sc) 7%,transparent)),color-mix(in srgb,var(--hud-bg) 90%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
 .sat.open .sbb{pointer-events:auto;cursor:default}
-.sat.open .sbs{z-index:3}
-.sbn{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;width:${U(40)};height:${U(40)};border-radius:50%;display:grid;place-items:center;cursor:pointer;
-  pointer-events:none;opacity:0;color:var(--hud-text)}
+.sat.open .sbs{z-index:4}
+/* rozbalený satelit: dvojnásobný disk (veľkosť píše skript), sklo má podklad, aby sa v ňom dal čítať popis */
+.sd{transition:box-shadow .3s ease}
+.sat.open .sd{z-index:2;background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--sc) 30%,transparent) 0,color-mix(in srgb,var(--sc) 12%,transparent) 55%,color-mix(in srgb,var(--sc) 5%,transparent) 100%),color-mix(in srgb,var(--hud-bg) 55%,transparent);
+  box-shadow:0 0 0 ${U(1.2)} color-mix(in srgb,var(--sc) 34%,transparent),0 0 ${U(40)} color-mix(in srgb,var(--sc) 26%,transparent),inset 0 0 ${U(26)} color-mix(in srgb,var(--sc) 14%,transparent);
+  backdrop-filter:blur(${U(5)});-webkit-backdrop-filter:blur(${U(5)})}
+.noglass .sat.open .sd{background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--sc) 30%,transparent) 0,color-mix(in srgb,var(--sc) 12%,transparent) 55%,color-mix(in srgb,var(--sc) 5%,transparent) 100%),color-mix(in srgb,var(--hud-bg) 90%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
+.sd .gl{transition:transform .28s ease,opacity .2s linear}
+.sat.open .sd .gl{transform:translateY(-27%) scale(.4)}
+/* malý disk (telefón): na obrázok vnútri nie je miesto, ostane názov a druhý riadok */
+.sats.cmp .sat.open .sd .gl{opacity:0}
+.sats.cmp .sat.open .sl .t,.sats.cmp .sat.open .sl .t.lng{font-size:${U(13)}}
+.sat.open .sl .t{font-size:${U(16.5)}}
+.sd img{transition:filter .3s ease}
+.sat.open .sd img{filter:brightness(.42) saturate(.8)}
+.sd canvas.se{transition:opacity .15s linear}
+.sat.open .sd canvas.se{opacity:0}
+.sat.open .sl{z-index:3}
+.sat.open .sl .k{display:none}
+.sat.open .sl span{text-shadow:0 0 ${U(6)} var(--hud-bg)}
+.sbn{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;width:${U(36)};height:${U(36)};border-radius:50%;display:grid;place-items:center;cursor:pointer;
+  pointer-events:none;opacity:0;color:color-mix(in srgb,var(--sc) 70%,var(--hud-text))}
+.sbn.pri{background:color-mix(in srgb,var(--sc) 20%,transparent);box-shadow:0 0 0 ${U(1)} color-mix(in srgb,var(--sc) 46%,transparent)}
 .sbn.na{color:${MIX('--hud-text', 30)};cursor:default}
 /* kým je jeden satelit rozbalený, ostatné na dráhe ustúpia do pozadia */
 .sats.focus .sat:not(.open) .sd,.sats.focus .sat:not(.open) .sl{opacity:.38 !important}
-.sbn svg{width:46%;height:46%}
-.sbn::after{content:"";position:absolute;inset:${U(-4)};border-radius:50%}
+.sbn svg{width:48%;height:48%;filter:drop-shadow(0 0 ${U(4)} color-mix(in srgb,var(--sc) 55%,transparent))}
+.sbn.na svg{filter:none}
+.sbn::after{content:"";position:absolute;inset:${U(-6)} ${U(-2.5)};border-radius:${U(12)}}
 .sat.open .sbn{pointer-events:auto}
-.sbn:active,.sbn.hot{background:color-mix(in srgb,var(--sc) 32%,transparent)}
+.sbn:active,.sbn.hot{background:color-mix(in srgb,var(--sc) 38%,transparent)}
 .sbn.na:active{background:none}
 .sbn:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(3)}}
 /* malá obrazovka: satelity po stranách entity (flank) a ponuka navlečená na vodítku pod ňou (string); tok karty sa nemení */
@@ -2815,7 +2839,7 @@ registerProcessor('hud-rec',HudRec);`;
   };
   const SAT_TYPES = {
     media_player: {
-      cls: 't-media', glyph: 'note', buttons: ['prev', 'play', 'next', 'vdn', 'vup'], groups: [3, 2], vseq: [0, 1, 2, 4, 3],
+      cls: 't-media', glyph: 'note', buttons: ['prev', 'play', 'next', 'vdn', 'vup'], groups: [3, 2],
       active: (st, cfg, now) => st.state === 'playing' || st.state === 'buffering' || (st.state === 'paused' && now - Date.parse(st.last_changed) < cfg.pauseMs),
     },
     vacuum: { cls: 't-vac', glyph: 'vac', buttons: ['pause', 'dock'], active: (st) => st.state === 'cleaning' || st.state === 'returning' || st.state === 'paused' || st.state === 'error' },
@@ -2857,55 +2881,84 @@ registerProcessor('hud-rec',HudRec);`;
     }
     return [lx, ly];
   };
-  // Lišta tlačidiel: obdĺžnik pri disku satelitu, najradšej tesne pred ním v smere obehu (tx, ty), teda oproti vlečenému popisu,
-  // a pozdĺž dráhy: kde dráha ide skôr zvislo, je zvislá. Keď tam nie je miesto (okraj voľnej plochy, entita, popis, sused),
-  // hľadá sa najbližšie voľné miesto okolo disku; až potom druhá orientácia. Súradnice sú voči stredu disku.
-  // len × thick = polovice dlhšej a kratšej strany. cost(x, y, hw, hh): 0 = voľné, kladné číslo = o koľko pixelov zasahuje
-  // tam, kde by nemala (entita, sused), Infinity = nesmie tam byť (mimo plochy, cez vlastný popis). Vracia [x, y, zvislá].
-  const satBar = (tx, ty, len, thick, P, u, vert0, cost) => {
-    let best = null;                 // najbližšie úplne voľné miesto
-    let bestS = Infinity;
-    let soft = null;                 // inak miesto, ktoré zasahuje najmenej
-    let softS = Infinity;
-    let first = null;
-    for (const v of [vert0, !vert0]) {
-      const hw = v ? thick : len;
-      const hh = v ? len : thick;
-      const m = satClear(tx, ty, hw, hh, P.g);
-      const p0x = tx * m;
-      const p0y = ty * m;
-      const pen = v === vert0 ? 0 : 3600 * u * u;
-      if (!first) first = [p0x, p0y, v];
-      const c0 = pen < bestS ? cost(p0x, p0y, hw, hh) : Infinity;
-      if (c0 === 0) {
-        best = [p0x, p0y, v];
-        bestS = pen;
-        continue;
+  // Rozbalený satelit: disk je SAT_ZOOM-krát väčší a cez jeho spodok ide pás tlačidiel v jednom riadku.
+  const SAT_ZOOM = 2;
+  // šírka pásu: tlačidlá 36, medzera 5, medzi skupinami deliaca čiarka (9 navyše), okraj 12 (všetko × u)
+  const satBeltW = (u, nb, ng) => nb * 36 * u + (nb - 1) * 5 * u + (ng - 1) * 9 * u + 24 * u;
+  // vzdialenosť bodu od obdĺžnika so stredom (rx, ry) a polovicami hw × hh
+  const satGap = (rx, ry, hw, hh, px, py) => Math.hypot(Math.max(Math.abs(px - rx) - hw, 0), Math.max(Math.abs(py - ry) - hh, 0));
+  // Kam so zväčšeným diskom a pásom. (x, y) = stred zbaleného disku s polomerom rd, (cx, cy, R) = entita, zone = polomer jej oblúkov,
+  // box = voľná plocha {L, T, R, B} alebo null, bhw × bhh = polovice pásu, lh = výška popisu vnútri disku, lo = jeho zvislý posun od stredu,
+  // obst = obdĺžniky [stred x, stred y, polovica šírky, polovica výšky], ktoré musia ostať voľné (tlačidlo ponuky, hláška hore).
+  // Ideál: disk rastie smerom od entity, takže jeho vnútorný okraj ostane, kde bol. Keď tam nie je miesto, hľadá sa najbližšie
+  // miesto vo voľnej ploche, kde disk ani pás neprekryjú entitu. Pás smie vybočiť zo stredu disku, kým cezeň stále prechádza.
+  // Vracia { x, y } stred disku, bo = vodorovný posun pásu, by = zvislý posun stredu pásu, RB = polomer disku.
+  const satZoom = (x, y, rd, cx, cy, R, zone, box, u, bhw, bhh, lh, lo, obst) => {
+    const RB = rd * SAT_ZOOM;
+    const by = Math.max(RB * 0.66, lo + lh / 2 + 4 * u + bhh);
+    const low = Math.max(RB, by + bhh);
+    const pad = 3 * u;
+    const d = Math.hypot(x - cx, y - cy) || 1;
+    const ix = x + ((x - cx) / d) * (RB - rd);
+    const iy = y + ((y - cy) / d) * (RB - rd);
+    const slack = Math.max(0, bhw - RB * 0.55);
+    const at = (px, py, hard) => {
+      if (box && hard && (px - RB < box.L + pad || px + RB > box.R - pad || py - RB < box.T + pad || py + low > box.B - pad)) return null;
+      for (const o of obst) if (satGap(o[0], o[1], o[2], o[3], px, py) < RB + 6 * u) return null;
+      // pás: v strede disku; inak tam, kde ostane vo voľnej ploche a mimo entity
+      let lo = -slack;
+      let hi = slack;
+      if (box) {
+        lo = Math.max(lo, box.L + pad + bhw - px);
+        hi = Math.min(hi, box.R - pad - bhw - px);
+        if (lo > hi) {
+          if (hard) return null;
+          lo = hi = clamp((box.L + box.R) / 2 - px, -slack, slack);
+        }
       }
-      const span = len + P.g + 30 * u;
-      const step = 6 * u;
-      for (let y = -span; y <= span; y += step) {
-        for (let x = -span; x <= span; x += step) {
-          // lišta sa disku nedotkne, ale ani sa od neho neodtrhne
-          const d = Math.hypot(Math.max(Math.abs(x) - hw, 0), Math.max(Math.abs(y) - hh, 0));
-          if (d < P.g || d > P.g + 26 * u) continue;
-          const sc = (x - p0x) * (x - p0x) + (y - p0y) * (y - p0y) + pen;
-          if (sc >= bestS) continue;
-          const k = cost(x, y, hw, hh);
-          if (k === 0) {
-            bestS = sc;
-            best = [x, y, v];
-          } else if (!best && sc + 1000 * k * k < softS) {
-            softS = sc + 1000 * k * k;
-            soft = [x, y, v];
+      const over = (bo) => {
+        for (const o of obst) if (Math.abs(px + bo - o[0]) < bhw + o[2] + 4 * u && Math.abs(py + by - o[1]) < bhh + o[3] + 4 * u) return 1e6;
+        return Math.max(0, R + 8 * u - satGap(px + bo, py + by, bhw, bhh, cx, cy));
+      };
+      let bo = clamp(0, lo, hi);
+      let k = over(bo);
+      if (k > 0) {
+        for (let v = lo; v <= hi + 0.01; v += Math.max(3 * u, (hi - lo) / 24 || 1)) {
+          const kv = over(v);
+          if (kv < k - 0.01 || (Math.abs(kv - k) <= 0.01 && Math.abs(v) < Math.abs(bo))) {
+            k = kv;
+            bo = v;
           }
         }
       }
+      if (k >= 1e6) return null;
+      const dc = Math.hypot(px - cx, py - cy);
+      const kd = Math.max(0, R + RB + 6 * u - dc);
+      // do otáčavých oblúkov okolo entity disk radšej nezasahuje, ale smie
+      const kz = Math.max(0, zone + RB - dc);
+      return { x: px, y: py, bo, cost: (px - ix) * (px - ix) + (py - iy) * (py - iy) + 40 * (k * k + kd * kd) + 5 * kz * kz + 0.05 * bo * bo };
+    };
+    let best = at(ix, iy, true);
+    if (!best || best.cost > 1) {
+      const span = 1.7 * RB + 40 * u;
+      const step = 6 * u;
+      for (let dy = -span; dy <= span; dy += step) {
+        for (let dx = -span; dx <= span; dx += step) {
+          const c = dx * dx + dy * dy;
+          if (best && c >= best.cost) continue;
+          const r = at(ix + dx, iy + dy, true);
+          if (r && (!best || r.cost < best.cost)) best = r;
+        }
+      }
     }
-    return best || soft || first;
+    if (!best) {
+      // voľná plocha je na celú zostavu primalá: aspoň disk ostane v nej
+      const px = box ? clamp(ix, box.L + pad + RB, Math.max(box.L + pad + RB, box.R - pad - RB)) : ix;
+      const py = box ? clamp(iy, box.T + pad + RB, Math.max(box.T + pad + RB, box.B - pad - low)) : iy;
+      best = at(px, py, false) || { x: px, y: py, bo: 0 };
+    }
+    return { x: best.x, y: best.y, bo: best.bo, by, RB };
   };
-  // rozmery lišty: tlačidlá 40, medzera 6, medzi skupinami navyše 12, okraj 7 (všetko × u)
-  const satBarW = (u, nb, ng) => nb * 40 * u + (nb - 1) * 6 * u + (ng - 1) * 12 * u;
   const satBack = (x) => {
     const v = clamp(x, 0, 1) - 1;
     return 1 + 2.70158 * v * v * v + 1.70158 * v * v;
@@ -2914,7 +2967,7 @@ registerProcessor('hud-rec',HudRec);`;
   // rozmery satelitu v pixeloch pre mierku u a polomer dráhy Ro
   const satParams = (u, Ro) => {
     const rd = 34 * u;
-    const rb = 20 * u;
+    const rb = 18 * u;
     return { rd, rb, rf: rd + 12 * u, g: rd + 14 * u, hw: 78 * u, hh: 28 * u };
   };
 
@@ -3895,14 +3948,21 @@ registerProcessor('hud-rec',HudRec);`;
       lab.append(kEl, tEl, sEl);
       const bbox = el('div', 'sbs');
       const bar = el('div', 'sbb');
+      // deliace čiarky medzi skupinami tlačidiel (prehrávač: skladby | hlasitosť)
+      const seps = [];
+      for (let i = 1; i < (T.groups || []).length; i++) {
+        const sp = el('i');
+        seps.push(sp);
+        bar.append(sp);
+      }
       bbox.append(bar);
       const s = {
-        id: c.entity, type, cfg: c, el: node, disc, gl, img, eq, lab, kEl, tEl, sEl, pr: disc.querySelector('.pr'), btns: [], bar,
+        id: c.entity, type, cfg: c, el: node, disc, gl, img, eq, lab, kEl, tEl, sEl, pr: disc.querySelector('.pr'), btns: [], bar, seps,
         ro: false, lim: 0, a: 0, e: 0, open: false, gone: false, off: null, offT: 0, lw: 0, lh: 0, sig: '', pic: '', run: true, vol: null, volT: 0, eqT: 0, eqPx: 0, extra: null,
         seq: ++this._satSeq,
       };
       for (const a of T.buttons) {
-        const b = el('button', 'sbn');
+        const b = el('button', a === 'play' || a === 'pause' ? 'sbn pri' : 'sbn');
         b.type = 'button';
         b.tabIndex = -1;
         b.innerHTML = SAT_ICON[a];
@@ -3994,8 +4054,7 @@ registerProcessor('hud-rec',HudRec);`;
         s.pr.style.strokeDasharray = '100 100';
         s.disc.removeAttribute('aria-expanded');
         s.disc.setAttribute('aria-label', `${t.guideK} ${title}`);
-        s.lw = s.lab.offsetWidth;
-        s.lh = s.lab.offsetHeight;
+        this._satMeasure(s);
         this._satKey = '';
         return;
       }
@@ -4113,9 +4172,28 @@ registerProcessor('hud-rec',HudRec);`;
         }
       }
       // popis sa ukladá vedľa disku podľa svojej skutočnej veľkosti
+      this._satMeasure(s);
+      this._satKey = '';
+    }
+
+    /* Veľkosť popisu vedľa disku. V rozbalenom satelite je popis vnútri disku (užší, bez prvého riadka): zmeria sa
+       v oboch podobách, aby po zbalení sadol na svoje miesto. */
+    _satMeasure(s) {
+      const inside = !!s.zIn;
+      const cls = inside && s.el.classList.contains('open');
+      const mw = s.lab.style.maxWidth;
+      if (inside) {
+        s.el.classList.remove('open');
+        s.lab.style.maxWidth = '';
+      }
       s.lw = s.lab.offsetWidth;
       s.lh = s.lab.offsetHeight;
-      this._satKey = '';
+      if (inside) {
+        s.el.classList.toggle('open', cls);
+        s.lab.style.maxWidth = mw;
+        s.lhIn = s.lab.offsetHeight || s.lh;
+        s.zp = null;
+      }
     }
 
     _satOpen(s, on) {
@@ -4152,6 +4230,93 @@ registerProcessor('hud-rec',HudRec);`;
       }
       this._satTouchT = 0;
       if (was && this._satMode === 'row') this._satRefit();
+    }
+
+    /* Obdĺžniky, ktoré rozbalený satelit nesmie prekryť: tlačidlo ponuky a text hlášky hore (v súradniciach vrstvy satelitov). */
+    _satObst() {
+      const out = [];
+      const sr = this._stageEl.getBoundingClientRect();
+      for (const e of [this._menuBtn, this._statusTxt]) {
+        if (!e || e.hidden) continue;
+        const r = e.getBoundingClientRect();
+        if (r.width && r.height) out.push([r.left + r.width / 2 - sr.left, r.top + r.height / 2 - sr.top, r.width / 2, r.height / 2]);
+      }
+      return out;
+    }
+
+    /* Jedna snímka rozbaleného satelitu (s.e = 0 až 1): disk rastie na dvojnásobok a odsúva sa od entity, popis vojde
+       dovnútra a cez spodok disku sa rozloží pás tlačidiel. (x, y) = stred zbaleného disku, (lcx, lcy) = stred popisu vonku.
+       Vracia stred a polomer disku v tejto snímke, podľa nich sa kreslí vodítko. */
+    _satZoomDraw(s, x, y, lcx, lcy, o) {
+      const { cx, cy, R, u, P, snap } = o;
+      const rd = P.rd;
+      const nb = s.btns.length;
+      const groups = SAT_TYPES[s.type].groups || [nb];
+      const bhw = satBeltW(u, nb, groups.length) / 2;
+      const bhh = P.rb + 5 * u;
+      const RB = rd * SAT_ZOOM;
+      // veľký disk (dráha): hore zmenšený obrázok, popis v strede; malý disk: len popis, kúsok nad stredom
+      const small = !!o.small;
+      const lo = small ? -0.08 * RB : 0;
+      if (!s.zIn) {
+        s.zIn = true;
+        s.lab.style.maxWidth = `${((small ? 1.82 : 1.86) * RB - 2 * u).toFixed(1)}px`;
+        s.lhIn = s.lab.offsetHeight || s.lh;
+      }
+      const bq = o.box;
+      const zk = `${x.toFixed(1)}|${y.toFixed(1)}|${cx.toFixed(0)}|${cy.toFixed(0)}|${R.toFixed(0)}|${u}|${rd}|${s.lhIn}|${nb}|${bq ? `${bq.L.toFixed(0)},${bq.T.toFixed(0)},${bq.R.toFixed(0)},${bq.B.toFixed(0)}` : ''}`;
+      if (!s.zp || s.zp.k !== zk) s.zp = Object.assign({ k: zk }, satZoom(x, y, rd, cx, cy, R, o.zone || 0, bq, u, bhw, bhh, s.lhIn, lo, this._satObst()));
+      const z = s.zp;
+      const ez = s.e * s.e * (3 - 2 * s.e);
+      const ek = satBack(s.e);
+      const r = rd * (1 + (SAT_ZOOM - 1) * ez);
+      const X = x + (z.x - x) * ez;
+      const Y = y + (z.y - y) * ez;
+      const D = `${(2 * r).toFixed(1)}px`;
+      s.disc.style.width = D;
+      s.disc.style.height = D;
+      s.disc.style.transform = `translate(${snap(X - r)}px,${snap(Y - r)}px) scale(${o.pop.toFixed(3)})`;
+      // popis: z miesta vedľa disku do jeho stredu (šírku určuje disk, preto sa stred kladie percentami)
+      s.lab.style.transform = `translate(${snap(lcx + (z.x - lcx) * ez)}px,${snap(lcy + (z.y + lo - lcy) * ez)}px) translate(-50%,-50%)`;
+      // pás vyrastie zo stredu disku na svoje miesto
+      const op = clamp(s.e * o.fade * 1.5, 0, 1).toFixed(3);
+      const bx = z.x + z.bo;
+      const by = z.y + z.by;
+      const mx = X + (bx - X) * ek;
+      const my = Y + (by - Y) * ek;
+      const grow = clamp(ek, 0, 1.06);
+      s.bar.style.width = `${(2 * bhw).toFixed(1)}px`;
+      s.bar.style.height = `${(2 * bhh).toFixed(1)}px`;
+      s.bar.style.transform = `translate(${snap(mx - bhw)}px,${snap(my - bhh)}px) scale(${(0.3 + 0.7 * grow).toFixed(3)})`;
+      s.bar.style.opacity = op;
+      let i = 0;
+      let ox = -bhw + 12 * u + P.rb;
+      groups.forEach((n, gi) => {
+        if (gi > 0) {
+          // deliaca čiarka uprostred širšej medzery
+          const sp = s.seps[gi - 1];
+          if (sp) sp.style.left = `${(bhw + ox - P.rb - 7.5 * u).toFixed(1)}px`;
+        }
+        for (let k = 0; k < n && i < nb; k++, i++) {
+          const b = s.btns[i].el;
+          b.style.transform = `translate(${snap(X + (bx + ox - X) * ek - P.rb)}px,${snap(Y + (by - Y) * ek - P.rb)}px) scale(${(0.4 + 0.6 * s.e).toFixed(3)})`;
+          b.style.opacity = op;
+          ox += 41 * u;
+        }
+        ox += 9 * u;
+      });
+      return { X, Y, r };
+    }
+
+    /* satelit je znova zbalený: veľkosť disku a šírku popisu určuje zasa štýl, pás zmizne */
+    _satZoomEnd(s) {
+      s.zIn = false;
+      s.bOn = false;
+      s.disc.style.width = '';
+      s.disc.style.height = '';
+      s.lab.style.maxWidth = '';
+      s.bar.style.opacity = '0';
+      for (const b of s.btns) b.el.style.opacity = '0';
     }
 
     // riadok satelitov je v toku karty: po zmene treba prepočítať mierku
@@ -4239,7 +4404,7 @@ registerProcessor('hud-rec',HudRec);`;
       const RoOf = (s) => SAT_KZ * Rb * s + 34 * u + 14 * u;
       const ext = (Ro) => {
         const P = satParams(u, Ro);
-        const far = Ro + 46 * u;                         // rezerva okolo dráhy; lišta tlačidiel si miesto hľadá sama (satBar)
+        const far = Ro + 46 * u;                         // rezerva okolo dráhy; rozbalený satelit si miesto hľadá sám (satZoom)
         let x0 = -far;
         let x1 = far;
         let y0 = -far;
@@ -4289,7 +4454,7 @@ registerProcessor('hud-rec',HudRec);`;
     }
 
     /* Malá obrazovka: rozloženie, ktoré nemení tok karty, takže nič neposkočí.
-     * flank  = bežiace činnosti po stranách entity; popis pod diskom, tlačidlá na podložke pod popisom (rady podľa skupín)
+     * flank  = bežiace činnosti po stranách entity; popis pod diskom, rozbalený satelit sa zväčší a tlačidlá má v páse cez spodok
      * string = ponuka: satelity navlečené na vodítku pod entitou, popisy striedavo vpravo a vľavo */
     _satCompact(u, live) {
       const o = this._orb;
@@ -4346,7 +4511,7 @@ registerProcessor('hud-rec',HudRec);`;
         }
         // šírka popisov: čo ostane po stranách vodítka
         const side = Math.min(nat.x - (hudR.left + ins.l + 8 * u - stage.left), hudR.right - ins.r - 8 * u - stage.left - nat.x);
-        return Object.assign(G, { mode: 'string', s: z, off: [0, cy - nat.y], P: { rd, rb: 20 * u, pitch, head, foot, lw: clamp(side - rd - 14 * u, 70 * u, 190 * u) } });
+        return Object.assign(G, { mode: 'string', s: z, off: [0, cy - nat.y], P: { rd, rb: 18 * u, pitch, head, foot, lw: clamp(side - rd - 14 * u, 70 * u, 190 * u) } });
       }
       // bežiace činnosti po stranách entity (v ráme plátna, aby neprekryli údaje)
       const L = G.base.x + 2 * u;
@@ -4386,7 +4551,7 @@ registerProcessor('hud-rec',HudRec);`;
         const yc = nat.y + ((i >> 1) - (cnt - 1) / 2) * pitch;
         slots.push({ x: right ? xR : xL, y: yc - (2 * rd + 6 * u + lh) / 2 + rd, side: right ? 1 : -1 });
       }
-      return Object.assign(G, { mode: 'flank', s: z, off: [dx, 0], slots, tier, L, R: Rr, T: top - 14 * u, B: bot + 6 * u, P: { rd, rb: 20 * u, sw } });
+      return Object.assign(G, { mode: 'flank', s: z, off: [dx, 0], slots, tier, L, R: Rr, T: top - 14 * u, B: bot + 6 * u, P: { rd, rb: 18 * u, sw } });
     }
 
     _satLayout(fromResize) {
@@ -4442,7 +4607,8 @@ registerProcessor('hud-rec',HudRec);`;
           // polohy zapíše až najbližšia snímka: dovtedy satelit nie je vidno (inak by na okamih svietil v rohu vrstvy)
           s.disc.style.transform = 'scale(0)';
           s.lab.style.opacity = '0';
-          s.bp = null;
+          s.zp = null;
+          if (s.zIn) this._satZoomEnd(s);
           s.eqPx = 0;
           s.bOn = s.e > 0 || s.open;
           if (hard) {
@@ -4456,10 +4622,7 @@ registerProcessor('hud-rec',HudRec);`;
         }
       }
       if (!box.hidden) {
-        for (const s of this._sats.values()) {
-          s.lw = s.lab.offsetWidth;
-          s.lh = s.lab.offsetHeight;
-        }
+        for (const s of this._sats.values()) this._satMeasure(s);
         if (this._satHead) {
           this._satHead._w = this._satHead.offsetWidth;
           this._satHead._h = this._satHead.offsetHeight;
@@ -4504,8 +4667,6 @@ registerProcessor('hud-rec',HudRec);`;
           s.side = sl.side;
           s.tx = sl.x;
           s.ty = sl.y;
-          // rozbalený satelit sa posunie tak, aby sa zmestil aj s tlačidlami
-          if (s.open) s.ty = clamp(sl.y, G.T + rd, Math.max(G.T + rd, G.B - rd - 6 * u - s.lh - 8 * u - ((SAT_TYPES[s.type].groups || [1]).length * 46 + 12) * u));
         }
       });
       const key = `${G.mode}|${cx.toFixed(1)}|${cy.toFixed(1)}|${R.toFixed(1)}|${n}`;
@@ -4581,6 +4742,15 @@ registerProcessor('hud-rec',HudRec);`;
         let y1;
         let x2;
         let y2;
+        const lw = s.lw;
+        const lh = s.lh;
+        const left = isStr && s.side < 0;
+        if (s.lft !== left) {
+          s.lft = left;
+          s.lab.classList.toggle('lft', left);
+        }
+        const nb = s.btns.length;
+        const zoom = !isStr && nb > 0 && s.e > 0;
         if (isStr) {
           // korálka vyjde z povrchu entity a skĺzne po vodítku na svoje miesto
           const ys = cy + R;
@@ -4600,10 +4770,29 @@ registerProcessor('hud-rec',HudRec);`;
           const sy = cy + ((s.py - cy) / d0) * R;
           x = sx + (s.px - sx) * grow;
           y = sy + (s.py - sy) * grow;
-          const d = Math.hypot(x - cx, y - cy) || 1;
-          const ux = (x - cx) / d;
-          const uy = (y - cy) / d;
-          const r2 = Math.max(R * 1.01, d - rd - 7 * u);
+        }
+        const lx = isStr ? (left ? x - rd - 12 * u - lw : x + rd + 12 * u) : x - lw / 2;
+        const ly = isStr ? y - lh / 2 : y + rd + 6 * u;
+        let X = x;
+        let Y = y;
+        let rr = rd;
+        if (zoom) {
+          // rozbalený satelit: dvojnásobný disk s popisom vnútri a pásom tlačidiel cez spodok
+          s.bOn = true;
+          const zr = this._satZoomDraw(s, x, y, lx + lw / 2, ly + lh / 2, { cx, cy, R, u, P, snap, pop, fade, small: true, box: G.L == null ? null : { L: G.L, T: G.T, R: G.R, B: G.B } });
+          X = zr.X;
+          Y = zr.Y;
+          rr = zr.r;
+        } else {
+          if (s.bOn || s.zIn) this._satZoomEnd(s);
+          s.disc.style.transform = `translate(${snap(x - rd)}px,${snap(y - rd)}px) scale(${pop.toFixed(3)})`;
+          s.lab.style.transform = `translate(${snap(lx)}px,${snap(ly)}px)`;
+        }
+        if (!isStr) {
+          const d = Math.hypot(X - cx, Y - cy) || 1;
+          const ux = (X - cx) / d;
+          const uy = (Y - cy) / d;
+          const r2 = Math.max(R * 1.01, d - rr - 7 * u);
           x1 = cx + ux * R * 1.01;
           y1 = cy + uy * R * 1.01;
           x2 = cx + ux * r2;
@@ -4621,51 +4810,10 @@ registerProcessor('hud-rec',HudRec);`;
         s.sn.setAttribute('cy', y1.toFixed(1));
         s.sn.setAttribute('r', (isStr && s.ix > 0 ? 0 : 3 * u).toFixed(1));
         s.g.style.opacity = (line ? clamp(a * 4, 0, 1) * s.dm : 0).toFixed(3);
-        s.disc.style.transform = `translate(${snap(x - rd)}px,${snap(y - rd)}px) scale(${pop.toFixed(3)})`;
         s.disc.style.opacity = s.dm < 1 ? s.dm.toFixed(3) : '';
         s.disc.style.pointerEvents = s.dm < 0.5 ? 'none' : '';
-        const lw = s.lw;
-        const lh = s.lh;
-        const left = isStr && s.side < 0;
-        if (s.lft !== left) {
-          s.lft = left;
-          s.lab.classList.toggle('lft', left);
-        }
-        const lx = isStr ? (left ? x - rd - 12 * u - lw : x + rd + 12 * u) : x - lw / 2;
-        const ly = isStr ? y - lh / 2 : y + rd + 6 * u;
-        s.lab.style.transform = `translate(${snap(lx)}px,${snap(ly)}px)`;
         s.lab.style.opacity = (fade * s.dm).toFixed(3);
         s.lab.style.pointerEvents = s.dm < 0.5 ? 'none' : '';
-        // tlačidlá: pod popisom na spoločnej podložke, rady podľa skupín (prehrávač 3 + 2). Zbalené sa neprepisujú.
-        const nb = s.btns.length;
-        if (!nb || (s.e <= 0 && !s.bOn)) continue;
-        s.bOn = s.e > 0;
-        const ek = satBack(s.e);
-        const groups = SAT_TYPES[s.type].groups || [nb];
-        const cols = Math.max.apply(null, groups);
-        const pw = cols * 40 * u + (cols - 1) * 6 * u + 14 * u;
-        const ph = groups.length * 40 * u + (groups.length - 1) * 6 * u + 14 * u;
-        // podložka ostáva celá v ráme, aj keď satelit stojí tesne pri okraji
-        const lo = (G.L == null ? x - pw / 2 : G.L) + pw / 2 + 2 * u;
-        const hi = (G.R == null ? x + pw / 2 : G.R) - pw / 2 - 2 * u;
-        const pcx = clamp(x, lo, Math.max(lo, hi));
-        const ptop = y + rd + 6 * u + lh + 8 * u;
-        const op = clamp(s.e * fade * 1.5, 0, 1).toFixed(3);
-        const mx = x + (pcx - x) * ek;
-        const my = y + (ptop + ph / 2 - y) * ek;
-        s.bar.style.width = `${pw.toFixed(1)}px`;
-        s.bar.style.height = `${ph.toFixed(1)}px`;
-        s.bar.style.transform = `translate(${snap(mx - pw / 2)}px,${snap(my - ph / 2)}px) scale(${(0.3 + 0.7 * clamp(ek, 0, 1.06)).toFixed(3)})`;
-        s.bar.style.opacity = op;
-        let i = 0;
-        groups.forEach((n, r) => {
-          for (let k = 0; k < n && i < nb; k++, i++) {
-            const bx = pcx + (k - (n - 1) / 2) * 46 * u;
-            const by = ptop + 7 * u + P.rb + r * 46 * u;
-            s.btns[i].el.style.transform = `translate(${snap(x + (bx - x) * ek - P.rb)}px,${snap(y + (by - y) * ek - P.rb)}px) scale(${(0.4 + 0.6 * s.e).toFixed(3)})`;
-            s.btns[i].el.style.opacity = op;
-          }
-        });
       }
       if (this._satFocus) {
         this._satFocus = false;
@@ -4799,20 +4947,49 @@ registerProcessor('hud-rec',HudRec);`;
           busy = true;
           moved = true;
         }
-        if (s.eq) this._satEq(s, dt, anim && s.run, P, u);
+        if (s.eq) this._satEq(s, dt, anim && s.run && !s.open && s.e <= 0, P, u);
         if (!moved) continue;
         const th = (angQ + s.off) * D;
         const c = Math.cos(th);
         const sn = Math.sin(th);
         const x = cx + c * G.Ro;
         const y = cy + sn * G.Ro;
-        // vodítko z povrchu entity k disku
+        // popis sa vlečie za satelitom po dotyčnici; text ostáva vodorovne
+        const hw = s.lw / 2;
+        const hh = s.lh / 2;
+        const [lx, ly] = satLabel(c, sn, G.Ro, hw, hh, P);
+        // poloha voči stredu dráhy
+        s.ox = c * G.Ro;
+        s.oy = sn * G.Ro;
+        s.olx = lx;
+        s.oly = ly;
+        // rozbalený satelit: dvojnásobný disk s popisom vnútri a pásom tlačidiel; zbalený sa prepisuje len pri pohybe
+        const nb = s.btns.length;
+        let X = x;
+        let Y = y;
+        let rr = P.rd;
+        if (nb && s.e > 0) {
+          s.bOn = true;
+          const zr = this._satZoomDraw(s, x, y, cx + lx, cy + ly, { cx, cy, R, u, P, snap, pop, fade, box: G.box, zone: G.Ro - P.rf });
+          X = zr.X;
+          Y = zr.Y;
+          rr = zr.r;
+        } else {
+          if (s.bOn || s.zIn) this._satZoomEnd(s);
+          s.disc.style.transform = `translate(${snap(x - P.rd)}px,${snap(y - P.rd)}px) scale(${pop.toFixed(3)})`;
+          s.lab.style.transform = `translate(${snap(cx + lx - hw)}px,${snap(cy + ly - hh)}px)`;
+        }
+        s.lab.style.opacity = fade.toFixed(3);
+        // vodítko z povrchu entity k okraju disku
+        const dd = Math.hypot(X - cx, Y - cy) || 1;
+        const vx = (X - cx) / dd;
+        const vy = (Y - cy) / dd;
         const r1 = R * 1.01;
-        const r2 = r1 + (G.Ro - P.rd - 9 * u - r1) * grow;
-        const x1 = cx + c * r1;
-        const y1 = cy + sn * r1;
-        const x2 = cx + c * r2;
-        const y2 = cy + sn * r2;
+        const r2 = r1 + Math.max(0, dd - rr - 9 * u - r1) * grow;
+        const x1 = cx + vx * r1;
+        const y1 = cy + vy * r1;
+        const x2 = cx + vx * r2;
+        const y2 = cy + vy * r2;
         for (const ln of [s.sg, s.st]) {
           ln.setAttribute('x1', x1.toFixed(1));
           ln.setAttribute('y1', y1.toFixed(1));
@@ -4824,93 +5001,8 @@ registerProcessor('hud-rec',HudRec);`;
         s.sn.setAttribute('cy', y1.toFixed(1));
         s.sn.setAttribute('r', (3 * u).toFixed(1));
         s.g.style.opacity = clamp(s.a * 4, 0, 1).toFixed(3);
-        s.disc.style.transform = `translate(${snap(x - P.rd)}px,${snap(y - P.rd)}px) scale(${pop.toFixed(3)})`;
-        // popis sa vlečie za satelitom po dotyčnici; text ostáva vodorovne
-        const hw = s.lw / 2;
-        const hh = s.lh / 2;
-        const [lx, ly] = satLabel(c, sn, G.Ro, hw, hh, P);
-        s.lab.style.transform = `translate(${snap(cx + lx - hw)}px,${snap(cy + ly - hh)}px)`;
-        // poloha voči stredu dráhy: podľa nej sa lišta suseda vyhne tomuto satelitu
-        s.ox = c * G.Ro;
-        s.oy = sn * G.Ro;
-        s.olx = lx;
-        s.oly = ly;
-        s.lab.style.opacity = fade.toFixed(3);
-        // tlačidlá: lišta pred satelitom (oproti vlečenému popisu), pozdĺž dráhy vodorovná alebo zvislá; skupiny delí širšia medzera
-        // zbalené tlačidlá sú neviditeľné: prepisujú sa len počas rozbalenia a raz pri zbalení
-        const nb = s.btns.length;
-        if (!nb || (s.e <= 0 && !s.bOn)) continue;
-        s.bOn = s.e > 0;
-        const ek = satBack(s.e);
-        const groups = SAT_TYPES[s.type].groups || [nb];
-        const bw = satBarW(u, nb, groups.length);
-        // voľné miesto: vo voľnej ploche karty, mimo entity, mimo vlastného popisu a mimo susedných satelitov
-        const bxo = G.box;
-        let mbr;
-        const free = (rx, ry, w2, h2) => {
-          const px = s.ox + rx;
-          const py = s.oy + ry;
-          if (bxo && (cx + px - w2 < bxo.L + 2 * u || cx + px + w2 > bxo.R - 2 * u || cy + py - h2 < bxo.T + 2 * u || cy + py + h2 > bxo.B - 2 * u)) return Infinity;
-          if (Math.abs(px - lx) < w2 + hw + 4 * u && Math.abs(py - ly) < h2 + hh + 4 * u) return Infinity;
-          // tlačidlo ponuky v rohu karty ostáva voľné
-          if (mbr === undefined) {
-            mbr = null;
-            const mr = this._menuBtn && !this._menuBtn.hidden ? this._menuBtn.getBoundingClientRect() : null;
-            if (mr && mr.width) {
-              const sr = this._stageEl.getBoundingClientRect();
-              mbr = [mr.left + mr.width / 2 - sr.left - cx, mr.top + mr.height / 2 - sr.top - cy, mr.width / 2];
-            }
-          }
-          if (mbr && Math.abs(px - mbr[0]) < w2 + mbr[2] + 6 * u && Math.abs(py - mbr[1]) < h2 + mbr[2] + 6 * u) return Infinity;
-          let k = Math.max(0, G.Ro - P.rf - Math.hypot(clamp(0, px - w2, px + w2), clamp(0, py - h2, py + h2)));
-          for (const o of live) {
-            if (o === s || o.ox == null) continue;
-            if (Math.hypot(clamp(o.ox, px - w2, px + w2) - o.ox, clamp(o.oy, py - h2, py + h2) - o.oy) < P.rf) k += 30 * u;
-            if (Math.abs(px - o.olx) < w2 + o.lw / 2 + 4 * u && Math.abs(py - o.oly) < h2 + o.lh / 2 + 4 * u) k += 30 * u;
-          }
-          return k;
-        };
-        // miesto sa hľadá raz pre danú polohu satelitu (pri rozbalenom obeh stojí), nie v každej snímke
-        const bk = `${th.toFixed(4)}|${G.Ro.toFixed(1)}|${u}|${s.lw}|${s.lh}|${n}|${cx.toFixed(0)}|${cy.toFixed(0)}`;
-        if (!s.bp || s.bp.k !== bk) {
-          const at = satBar(-sn, c, bw / 2 + 7 * u, P.rb + 7 * u, P, u, Math.abs(c) > Math.abs(sn), free);
-          s.bp = { k: bk, x: s.ox + at[0], y: s.oy + at[1], v: at[2] };
-        }
-        let bx = s.bp.x;
-        let by = s.bp.y;
-        const vert = s.bp.v;
-        const bhw = vert ? P.rb + 7 * u : bw / 2 + 7 * u;
-        const bhh = vert ? bw / 2 + 7 * u : P.rb + 7 * u;
-        if (bxo) {
-          // nikde sa nezmestila celá: aspoň ostane vo voľnej ploche
-          bx = clamp(bx, bxo.L + 2 * u + bhw - cx, Math.max(bxo.L + 2 * u + bhw - cx, bxo.R - 2 * u - bhw - cx));
-          by = clamp(by, bxo.T + 2 * u + bhh - cy, Math.max(bxo.T + 2 * u + bhh - cy, bxo.B - 2 * u - bhh - cy));
-        }
-        const op = clamp(s.e * fade * 1.5, 0, 1).toFixed(3);
-        // lišta vyrastie z disku na svoje miesto
-        const mx = x + (cx + bx - x) * ek;
-        const my = y + (cy + by - y) * ek;
-        s.bar.style.width = `${(2 * bhw).toFixed(1)}px`;
-        s.bar.style.height = `${(2 * bhh).toFixed(1)}px`;
-        s.bar.style.transform = `translate(${snap(mx - bhw)}px,${snap(my - bhh)}px) scale(${(0.3 + 0.7 * clamp(ek, 0, 1.06)).toFixed(3)})`;
-        s.bar.style.opacity = op;
-        // poradie zľava doprava, v zvislej lište zhora nadol; hlasnejšie je v zvislej nad tichšie
-        const seq = vert && SAT_TYPES[s.type].vseq ? SAT_TYPES[s.type].vseq : null;
-        let i = 0;
-        let ox = -bw / 2 + P.rb;
-        for (const n of groups) {
-          for (let k = 0; k < n && i < nb; k++, i++) {
-            const b = s.btns[seq ? seq[i] : i];
-            const px = x + (cx + bx + (vert ? 0 : ox) - x) * ek;
-            const py = y + (cy + by + (vert ? ox : 0) - y) * ek;
-            b.el.style.transform = `translate(${snap(px - P.rb)}px,${snap(py - P.rb)}px) scale(${(0.4 + 0.6 * s.e).toFixed(3)})`;
-            b.el.style.opacity = op;
-            ox += 46 * u;
-          }
-          ox += 12 * u;
-        }
       }
-      // kým je jeden satelit rozbalený, ostatné ustúpia do pozadia (lišta môže siahať k susedovi)
+      // kým je jeden satelit rozbalený, ostatné ustúpia do pozadia (zväčšený disk môže siahať k susedovi)
       let focus = false;
       for (const s of live) if (s.open) focus = true;
       if (focus !== this._satFocus) {
