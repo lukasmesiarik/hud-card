@@ -246,13 +246,15 @@ Pre toho, kto z nejakého dôvodu nemôže hovoriť. **Dlhé stlačenie entity**
 
 | Satelit | Čo otvorí |
 |---|---|
-| Chcem prehrať hudbu | obľúbené rádiá a playlisty z Music Assistanta podľa počtu prehratí a výber prehrávača |
+| Chcem prehrať hudbu | obľúbené rádiá a playlisty z Music Assistanta podľa počtu prehratí, výber prehrávača a tlačidlo **Celá knižnica** |
 | Chcem zapnúť / vypnúť | entity so štítkom `hud_prepinac`, po miestnostiach, radené podľa toho, koľkokrát sa za 14 dní zapli |
 | Chcem vysávať | celý dom alebo miestnosti priradené k oblastiam pri entite vysávača; počas behu pauza a dok |
 | Chcem predpoveď počasia | teraz, najbližšie dni (teploty, zrážky, vietor) a najbližšie hodiny |
 | Chcem vidieť kamery | mriežku kamier naživo |
 
 Na malej obrazovke sú satelity ponuky navlečené na vodítku pod entitou, popisy striedavo vpravo a vľavo, a vystupujú jeden po druhom; údaje pod nimi na ten čas zhasnú. V okne Zapnúť / vypnúť sú miestnosti posuvný pás do strany so záložkami. Okno predpovede ukazuje počasie teraz s údajmi okolo (vlhkosť, vietor so smerom, tlak, zrážky, východ a západ slnka), krivku teploty a zrážky na 24 hodín a 7 dní s pruhmi teplôt na spoločnej stupnici. Všetky vyskakovacie okná (aj kamera a prehľad stavu) sú matné sklo s leskom a oblými rohmi; `glass: false` rozmazanie pozadia vypne (slabšie zariadenia).
+
+**Celá knižnica** sa otvorí v tom istom okne: záložky Playlisty, Albumy, Interpreti, Skladby a Rádiá (do 500 položiek z každého druhu, podľa názvu), hľadanie bez ohľadu na diakritiku aj podľa interpreta a tlačidlo Späť na obľúbené. Výber prehrávača ostáva hore, ťuknutie položku prehrá na zvolenom prehrávači rovnako ako obľúbené (vrátane úvodnej hlasitosti). Zoznam sa kreslí po dávkach pri posúvaní a knižnica sa pamätá 10 minút.
 
 Satelit sa ukáže, len keď má čo ponúknuť (prehrávač Music Assistanta, aspoň jedna entita so štítkom, vysávač, entita `weather`, kamery). Okná majú rovnaký rám ako okno kamery. Ťuknutie mimo satelitu ponuku zavrie, bez dotyku sa zavrie sama po `seconds`; okno po `window_seconds`. Po voľbe, ktorá niečo spustí (rádio, vysávanie), sa zavrie okno aj ponuka a bežiaca činnosť vystúpi ako satelit prvej vrstvy. Kým je ponuka otvorená, satelity prvej vrstvy ustúpia.
 

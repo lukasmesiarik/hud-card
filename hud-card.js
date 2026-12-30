@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.24.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.25.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -171,6 +171,9 @@
  *                                                         → predpoveď z entity weather (text aj hlasom)
  *   Obraz kamery zavrieš ťuknutím alebo krížikom, inak sa zavrie sám po camera_seconds.
  *
+ * HUDBA: okno „Prehrať hudbu“ ukáže obľúbené rádiá a playlisty; tlačidlo „Celá knižnica“ v tom istom okne otvorí
+ *   knižnicu Music Assistanta (playlisty, albumy, interpreti, skladby, rádiá) s hľadaním. Ťuknutie prehrá na zvolenom prehrávači.
+ *
  * DRUHÁ VRSTVA (ponuka bez hlasu)
  *   Dlhé stlačenie entity: body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace
  *   satelity „Chcem prehrať hudbu / zapnúť, vypnúť / vysávať / predpoveď počasia / vidieť kamery“. Ťuknutie na satelit
@@ -204,7 +207,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.24.0';
+  const VERSION = '2.25.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -440,6 +443,8 @@
       menuPhase: 'Čo chceš?', menuFoot: 'Ťuknutie inde ponuku zavrie', menuHint: 'Ťukni na satelit. Ťuknutie inde ponuku zavrie.',
       winMusic: 'Prehrať hudbu', winWhere: 'Kde prehrať', winRadios: 'Rádiá', winPlaylists: 'Playlisty', winLoading: 'Načítavam…',
       winNoMusic: 'V Music Assistantovi nie sú obľúbené rádiá ani playlisty.', winMusicErr: 'Music Assistant neodpovedá.',
+      winLibrary: 'Celá knižnica', winBack: 'Späť', winFind: 'Hľadať v knižnici', libNone: 'Nič sa nenašlo.', libErr: 'Knižnicu sa nepodarilo načítať.',
+      libTabs: { playlist: 'Playlisty', album: 'Albumy', artist: 'Interpreti', track: 'Skladby', radio: 'Rádiá' },
       winSwitch: 'Zapnúť / vypnúť', winTop: 'Najčastejšie', winOther: 'Ostatné',
       winVacuum: 'Vysávať', winRooms: 'Miestnosti (bez výberu celý dom)', winAll: 'Vysávať celý dom', winSel: (n) => `Vysávať vybrané (${n})`,
       winPause: 'Pozastaviť', winResume: 'Pokračovať', winDock: 'Do doku', winVacErr: 'Vysávač povel neprijal.',
@@ -479,6 +484,8 @@
       menuPhase: 'What would you like?', menuFoot: 'Tap elsewhere to close', menuHint: 'Tap a satellite. Tap elsewhere to close.',
       winMusic: 'Play music', winWhere: 'Where to play', winRadios: 'Radio', winPlaylists: 'Playlists', winLoading: 'Loading…',
       winNoMusic: 'There are no favourite radio stations or playlists in Music Assistant.', winMusicErr: 'Music Assistant is not responding.',
+      winLibrary: 'Whole library', winBack: 'Back', winFind: 'Search the library', libNone: 'Nothing found.', libErr: 'The library could not be loaded.',
+      libTabs: { playlist: 'Playlists', album: 'Albums', artist: 'Artists', track: 'Tracks', radio: 'Radio' },
       winSwitch: 'Switch on / off', winTop: 'Most used', winOther: 'Other',
       winVacuum: 'Vacuum', winRooms: 'Rooms (none selected = whole home)', winAll: 'Vacuum the whole home', winSel: (n) => `Vacuum selected (${n})`,
       winPause: 'Pause', winResume: 'Resume', winDock: 'Return to dock', winVacErr: 'The vacuum did not accept the command.',
@@ -682,6 +689,19 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .wtile:active,.wchip:active,.wbtn:active{background:${MIX('--hud-accent', 26)}}
 .wtile:focus-visible,.wchip:focus-visible,.wbtn:focus-visible{outline:2px solid var(--hud-text);outline-offset:2px}
 .wsec[hidden],.wtile .sb[hidden]{display:none}
+.wfav,.wlib{display:flex;flex-direction:column;gap:${U(16)};min-width:0}
+.wfav[hidden],.wlib[hidden]{display:none}
+.wmore{align-self:flex-start;min-height:${U(46)};font-size:${U(13.5)}}
+.wlbar{display:flex;align-items:center;gap:${U(8)};min-width:0}
+.wlbar .wback{flex:none;min-height:${U(38)};padding:0 ${U(14)} 0 ${U(10)};font-size:${U(13.5)}}
+.wlbar .wback svg{width:${U(13)};height:${U(13)}}
+.wlbar .wtabs{flex:1 1 auto;min-width:0}
+.wfind{all:unset;box-sizing:border-box;width:100%;min-height:${U(42)};padding:0 ${U(16)};border-radius:${U(22)};font-size:${U(15)};color:var(--hud-text);
+  background:color-mix(in srgb,var(--hud-text) 6%,transparent);box-shadow:inset 0 0 0 1px ${MIX('--hud-accent', 28)};cursor:text}
+.wfind::placeholder{color:${MIX('--hud-text', 46)}}
+.wfind:focus{box-shadow:inset 0 0 0 1px var(--hud-accent)}
+.wfind::-webkit-search-cancel-button{-webkit-appearance:none}
+.wlend{height:1px}
 .wtabs{flex:none;display:flex;gap:${U(8)};overflow-x:auto;scrollbar-width:none}
 .wtabs[hidden]{display:none}
 .wtabs::-webkit-scrollbar,.wslide::-webkit-scrollbar{display:none}
@@ -2804,6 +2824,10 @@ registerProcessor('hud-rec',HudRec);`;
   Object.assign(SAT_ICON, {
     wx: satIcon(WX_ICON.partlycloudy, SAT_LINE),
     cam: satIcon('<path d="M-9.5-5H4v10h-13.5zM4-1.2l6-3.5v9.4l-6-3.5"/>', SAT_LINE),
+    lib: satIcon('<path d="M-8.5-8v16M-4-8v16M.5-7.4 6.6 8M-10.5 8H9.5"/>', WX_LINE),
+    back: satIcon('<path d="M3.5-8-4.5 0l8 8"/>', WX_LINE),
+    person: satIcon('<circle cy="-4" r="4"/><path d="M-8 9.5a8 8 0 0 1 16 0"/>', WX_LINE),
+    disc: satIcon('<circle r="9"/><circle r="2.4"/>', WX_LINE),
     radio: satIcon('<path d="M-9-2.5H9v11H-9zM-6.5-2.5 6-9"/><circle cx="-3.5" cy="3" r="2.6"/><path d="M3 1.5h3M3 5h3"/>', WX_LINE),
     bulb: satIcon('<path d="M-4.5 3.5a6.5 6.5 0 1 1 9 0c-1 1-1.5 2-1.5 3.5h-6c0-1.5-.5-2.5-1.5-3.5zM-2.5 10.5h5"/>', WX_LINE),
     plug: satIcon('<path d="M-4-10.5v5M4-10.5v5M-7-5.5H7v3.5a7 7 0 0 1-14 0zM0 5v5.5"/>', WX_LINE),
@@ -4875,6 +4899,14 @@ registerProcessor('hud-rec',HudRec);`;
         this._winTouch();
       });
       body.addEventListener('pointerdown', () => this._winTouch());
+      // aj posúvanie dlhého zoznamu (koliesko, zotrvačnosť) nanovo odpočíta čas, najviac raz za sekundu
+      let st = 0;
+      body.addEventListener('scroll', () => {
+        const now = Date.now();
+        if (now - st < 1000) return;
+        st = now;
+        this._winTouch();
+      }, { passive: true });
       frame.append(body, bar);
       return { frame, body, token };
     }
@@ -4985,22 +5017,175 @@ registerProcessor('hud-rec',HudRec);`;
       try { lib = await this._menuLib(); } catch (e) { console.warn('hud-card: knižnica hudby', e); }
       if (this._camToken !== token) return;
       wait.remove();
-      if (!lib || (!lib.radios.length && !lib.playlists.length)) {
-        body.append(el('div', 'wnote', lib ? t.winNoMusic : t.winMusicErr));
+      if (!lib) {
+        body.append(el('div', 'wnote', t.winMusicErr));
         this._camDirty = true;
         return;
       }
+      // obľúbené a celá knižnica sa striedajú v tom istom okne; výber prehrávača ostáva hore
+      const fav = el('div', 'wfav');
+      const box = el('div', 'wlib');
+      box.hidden = true;
+      body.append(fav, box);
+      if (!lib.radios.length && !lib.playlists.length) fav.append(el('div', 'wnote', t.winNoMusic));
       const grid = (title, items, type) => {
         if (!items.length) return;
         const g = el('div', 'wgrid');
-        this._winSec(body, title).append(g);
+        this._winSec(fav, title).append(g);
         for (const it of items.slice(0, mc.max)) {
           g.append(this._winTile({ name: it.name, image: it.image, glyph: type === 'radio' ? 'radio' : 'note', onTap: (tile) => this._menuPlay(it, type, target, tile) }));
         }
       };
       grid(t.winRadios, lib.radios, 'radio');
       grid(t.winPlaylists, lib.playlists, 'playlist');
+      const more = el('button', 'wbtn ghost wmore');
+      more.type = 'button';
+      more.innerHTML = SAT_ICON.lib;
+      more.append(el('span', '', t.winLibrary));
+      more.addEventListener('click', () => this._winLibrary({ body, fav, box, token, target: () => target }));
+      fav.append(more);
       this._camDirty = true;
+    }
+
+    /* položky jedného druhu z knižnice Music Assistanta (najviac 500), podľa názvu */
+    async _libItems(type) {
+      const now = Date.now();
+      const all = this._libAll || (this._libAll = {});
+      if (all[type] && now - all[type].t < 600000) return all[type].items;
+      if (!this._maEntry) {
+        const players = this._menuPlayers();
+        if (!players.length) throw new Error('bez prehrávača');
+        const reg = await this._hass.callWS({ type: 'config/entity_registry/get', entity_id: players[0].id });
+        this._maEntry = reg && reg.config_entry_id;
+      }
+      const r = await this._hass.callWS({
+        type: 'call_service', domain: 'music_assistant', service: 'get_library',
+        service_data: { config_entry_id: this._maEntry, media_type: type, limit: 500, order_by: 'sort_name' }, return_response: true,
+      });
+      const items = ((r && r.response && r.response.items) || []).filter((i) => i && i.uri && i.name);
+      all[type] = { t: now, items };
+      return items;
+    }
+
+    /* Celá knižnica v okne hudby: záložky podľa druhu, hľadanie, ťuknutie prehrá na zvolenom prehrávači.
+       Dlaždice sa kreslia po dávkach, ako sa zoznam posúva, aby sa naraz nenačítavali stovky obrázkov. */
+    _winLibrary(o) {
+      const t = this._t;
+      const { body, fav, box, token } = o;
+      const TYPES = ['playlist', 'album', 'artist', 'track', 'radio'];
+      const GLYPH = { playlist: 'note', album: 'disc', artist: 'person', track: 'note', radio: 'radio' };
+      fav.hidden = true;
+      box.hidden = false;
+      box.textContent = '';
+      body.scrollTop = 0;
+      const bar = el('div', 'wlbar');
+      const back = el('button', 'wchip wback');
+      back.type = 'button';
+      back.innerHTML = SAT_ICON.back;
+      back.append(el('span', '', t.winBack));
+      const tabs = el('div', 'wtabs');
+      bar.append(back, tabs);
+      const find = el('input', 'wfind');
+      find.type = 'search';
+      find.placeholder = t.winFind;
+      find.setAttribute('aria-label', t.winFind);
+      find.autocomplete = 'off';
+      find.enterKeyHint = 'search';
+      const list = el('div', 'wsec');
+      box.append(bar, find, list);
+      let type = this._libTab && TYPES.includes(this._libTab) ? this._libTab : TYPES[0];
+      let seq = 0;
+      let io = null;
+      const stop = () => {
+        if (io) io.disconnect();
+        io = null;
+      };
+      const sub = (it) => {
+        const ar = (it.artists || []).map((a) => a && a.name).filter(Boolean).join(', ');
+        return type === 'track' || type === 'album' ? ar : '';
+      };
+      const show = async () => {
+        const my = ++seq;
+        stop();
+        for (const b of tabs.children) {
+          b.classList.toggle('on', b.dataset.type === type);
+          b.setAttribute('aria-pressed', String(b.dataset.type === type));
+        }
+        list.replaceChildren(el('div', 'wnote', t.winLoading));
+        let items = null;
+        try { items = await this._libItems(type); } catch (e) { console.warn('hud-card: knižnica hudby', e); }
+        if (this._camToken !== token || my !== seq) return;
+        if (!items) {
+          list.replaceChildren(el('div', 'wnote', t.libErr));
+          this._camDirty = true;
+          return;
+        }
+        const q = hudNorm(find.value).trim();
+        const hit = q ? items.filter((it) => hudNorm(`${it.name} ${(it.artists || []).map((a) => (a && a.name) || '').join(' ')} ${(it.album && it.album.name) || ''}`).includes(q)) : items;
+        if (!hit.length) {
+          list.replaceChildren(el('div', 'wnote', t.libNone));
+          this._camDirty = true;
+          return;
+        }
+        const g = el('div', 'wgrid');
+        const end = el('div', 'wlend');
+        list.replaceChildren(g, end);
+        let n = 0;
+        const add = () => {
+          const kind = type;
+          for (const it of hit.slice(n, n + 60)) {
+            g.append(this._winTile({
+              name: it.version ? `${it.name} (${it.version})` : it.name, sub: sub(it), image: it.image, glyph: GLYPH[kind],
+              onTap: (tile) => this._menuPlay(it, kind, o.target(), tile),
+            }));
+          }
+          n = Math.min(hit.length, n + 60);
+          if (n >= hit.length) stop();
+        };
+        add();
+        if (n < hit.length) {
+          if (typeof IntersectionObserver === 'function') {
+            io = new IntersectionObserver((es) => {
+              if (es.some((e) => e.isIntersecting)) add();
+            }, { root: body, rootMargin: '300px' });
+            io.observe(end);
+          } else while (n < hit.length) add();
+        }
+        this._camDirty = true;
+      };
+      for (const ty of TYPES) {
+        const b = el('button', 'wchip', t.libTabs[ty]);
+        b.type = 'button';
+        b.dataset.type = ty;
+        b.addEventListener('click', () => {
+          type = ty;
+          this._libTab = ty;
+          body.scrollTop = 0;
+          show();
+        });
+        tabs.append(b);
+      }
+      let deb = 0;
+      find.addEventListener('input', () => {
+        this._winTouch();
+        clearTimeout(deb);
+        deb = setTimeout(show, 180);
+      });
+      find.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') find.blur();
+      });
+      back.addEventListener('click', () => {
+        stop();
+        clearTimeout(deb);
+        seq++;
+        box.hidden = true;
+        box.textContent = '';
+        fav.hidden = false;
+        body.scrollTop = 0;
+        this._camDirty = true;
+      });
+      show();
     }
 
     async _menuPlay(item, type, player, tile) {
