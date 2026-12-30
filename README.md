@@ -158,6 +158,17 @@ Kamera so spúšťačom (`trigger`) vyskočí, keď sa spúšťač zapne, a zavr
 
 Všetky nastavenia sú popísané v hlavičke súboru `hud-card.js`.
 
+## Tichý režim
+
+V tichom režime entita odpovedá **len písomne**, hlas sa neprehráva. Zapína sa sám podľa rozvrhu (predvolene 22:00 – 7:00) a dá sa prepnúť v prehľade **Stav domu** (ťuknutie na stavovú hlášku) alebo hlasom: „zapni tichý režim“, „vypni tichý režim“. Ručné prepnutie platí do najbližšej hranice rozvrhu (22:00 alebo 7:00), potom ide zasa rozvrh. Pamätá sa pre každé zariadenie zvlášť. Kým je zapnutý, pri stavovej hláške je značka prečiarknutého reproduktora.
+
+```yaml
+quiet:
+  from: '22:00'
+  to: '07:00'
+# quiet: false   → bez rozvrhu, len ručné prepínanie
+```
+
 ## Kiosk: bez hornej lišty a bočného menu
 
 Karta na svojom dashboarde skryje hornú lištu aj bočné menu Home Assistanta, na každom zariadení a pod každým účtom. Nič sa neukladá: platí to len v tomto načítaní stránky a pri odchode z dashboardu sa lišta aj menu vrátia. Netreba na to Browser Mod ani iný doplnok (bočné menu sa skrýva režimom kiosku, ktorý má Home Assistant od verzie 2026.1).
@@ -190,20 +201,20 @@ insets: { top: 30 }        # ručný odstup obsahu v px (top, right, bottom, lef
 
 ## Satelitná funkcia
 
-Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Popis je vždy vodorovne a vlečie sa za satelitom. Ťuknutím na satelit sa rozbalia tlačidlá v dvoch radoch pozdĺž dráhy; kým sú rozbalené, obeh stojí, a po 12 sekundách bez dotyku sa zbalia. Ťuknutie mimo satelitu je hlas ako doteraz.
+Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Popis je vždy vodorovne a vlečie sa za satelitom. Ťuknutím na satelit sa pred ním rozbalí lišta tlačidiel (oproti popisu, pozdĺž dráhy: hore a dole vodorovná, po stranách zvislá; ak tam nie je miesto, nájde si najbližšie voľné pri satelite) a ostatné satelity ustúpia do pozadia; kým sú rozbalené, obeh stojí, a po 12 sekundách bez dotyku sa zbalia. Ťuknutie mimo satelitu je hlas ako doteraz.
 
 Kým satelity bežia, entita im ustúpi: zmenší sa a posunie tak, aby sa celý obeh zmestil medzi údaje vľavo, okraj obrazovky a text rozhovoru pod entitou. Na tablete 1280 × 800 je to asi o štvrtinu. Keď posledný satelit zmizne, entita sa vráti. Na úzkej obrazovke (telefón na výšku, okno 4 : 3) stoja satelity v riadku pod entitou a tlačidlá sa rozbalia pod popisom.
 
-Na malej obrazovke (telefón, tablet na výšku, nízke okno), kde sa obeh nezmestí, stoja satelity po stranách entity: popis pod diskom, tlačidlá v dvoch radoch pod popisom. Tok karty sa pritom nemení, entita sa len plynule zmenší a ustúpi, takže nič neposkočí.
+Na malej obrazovke (telefón, tablet na výšku, nízke okno), kde sa obeh nezmestí, stoja satelity po stranách entity: popis pod diskom, tlačidlá na podložke pod popisom (prehrávač v radoch 3 + 2). Tok karty sa pritom nemení, entita sa len plynule zmenší a ustúpi, takže nič neposkočí.
 
 | Druh | Kedy sa ukáže | Čo ukazuje | Tlačidlá |
 | --- | --- | --- | --- |
-| Hudba | prehrávač Music Assistanta hrá (sám, bez štítku); pozastavený ostane 10 minút | obrázok, skladba, interpret, kde hrá | prehrať alebo pozastaviť, vypnúť, hlasitosť − a + |
+| Hudba | prehrávač Music Assistanta hrá (sám, bez štítku); pozastavený ostane 10 minút | obrázok, skladba, interpret, kde hrá | predošlá, prehrať alebo pozastaviť, ďalšia, hlasitosť − a + |
 | Vysávač | `vacuum` so štítkom vysáva, vracia sa alebo stojí | miestnosť a priebeh | pauza alebo pokračovať, do doku |
 | Kúrenie | `climate` so štítkom nie je vypnuté (sauna) | teplota a cieľ | vypnúť |
 | Iné | entita so štítkom je zapnutá | názov a ako dlho beží | vypnúť |
 
-Štítok v Home Assistantovi je **HUD satelit** (`hud_satelit`). „Vypnúť“ pri hudbe zastaví prehrávanie a vypne prehrávač; prehrávač bez vypínania sa len zastaví. Skupina prehrávačov a jej členovia, ktorí hrajú tú istú frontu, sú jeden satelit. Naraz sa ukáže najviac šesť satelitov.
+Štítok v Home Assistantovi je **HUD satelit** (`hud_satelit`). Predošlá a ďalšia skladba sú zhasnuté, keď ich prehrávač nepodporuje; satelit hudby zmizne sám, keď prehrávač prestane hrať. Skupina prehrávačov a jej členovia, ktorí hrajú tú istú frontu, sú jeden satelit. Naraz sa ukáže najviac šesť satelitov.
 
 ```yaml
 satellites:                 # false = funkciu vypnúť; všetko ostatné je voliteľné
