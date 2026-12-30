@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.23.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.24.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -45,8 +45,8 @@
  *                                   #   automatická hlasitosť (ako okno Assist). raw = bez potlačenia ozveny a šumu, alebo presne:
  *                                   #   mic: { echo_cancellation: false, noise_suppression: false, auto_gain: true }
  *     volume: 1.5                   # zosilnenie zvuku na strane HA (pre tichý mikrofón); bez voľby 1
- *   „Počúvam“ sa ukáže, až keď mikrofón naozaj nahráva; dovtedy „Zapínam mikrofón“. Posledný povel sa dá vypočuť:
- *   ťukni na stavovú hlášku a v prehľade na „Prehrať záznam mikrofónu“ (záznam je len v pamäti stránky, najviac 10 minút).
+ *   „Počúvam“ sa ukáže, až keď mikrofón naozaj nahráva; dovtedy „Zapínam mikrofón“.
+ *   Zvuk z mikrofónu ide len do rozpoznávania reči v Home Assistantovi; karta ho neukladá.
  *   STAVOVÁ HLÁŠKA vľavo hore (ťuknutím sa otvorí prehľad Stav domu)
  *   Čo sleduje, určujú štítky v Home Assistantovi. Entita so štítkom sa sleduje na danom stupni:
  *       HUD oznam        (hud_oznam)         niečo beží alebo svieti · farba ostáva, po entite pomaly obieha lúč
@@ -204,7 +204,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.23.0';
+  const VERSION = '2.24.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -453,9 +453,6 @@
       statusTitle: 'Stav domu', allOk: 'bez hlásení', count: (n) => (n === 1 ? '1 hlásenie' : `${n} ${n >= 2 && n <= 4 ? 'hlásenia' : 'hlásení'}`),
       noSignal: 'neodpovedá', missing: 'entita neexistuje', closeHint: 'Ťukni pre zatvorenie', justNow: 'práve teraz', since: 'od',
       noWatch: 'Karta zatiaľ nič nesleduje. Zariadenia doplníš v nastavení „alerts“.',
-      takeTitle: 'Posledný povel', takeNone: 'nič som nerozpoznal', takePlay: 'Prehrať záznam mikrofónu', takeStop: 'Zastaviť prehrávanie',
-      takeMic: (sec) => `mikrofón naskočil za ${sec} s`,
-      takeLevel: (pct, peak) => `signál ${peak < 0.08 ? 'veľmi slabý' : peak < 0.2 ? 'slabší' : peak > 0.985 ? 'prebudený' : 'dobrý'} (${pct} %)`,
       satMusic: 'Hudba', satPaused: 'pozastavené', satVac: 'Vysávač', satOn: 'Beží', satLong: 'Beží pridlho', satOver: (d, lim) => `${d} · limit ${lim}`, satOpen: 'Ťuknutím rozbalíš ovládanie',
       satVolume: (n) => `Hlasitosť ${n}`, satTarget: (v) => `Cieľ ${v}`,
       vacState: { cleaning: 'vysáva', returning: 'sa vracia do doku', paused: 'stojí', error: 'má problém' },
@@ -495,9 +492,6 @@
       statusTitle: 'Home status', allOk: 'nothing to report', count: (n) => (n === 1 ? '1 notice' : `${n} notices`),
       noSignal: 'not responding', missing: 'entity not found', closeHint: 'Tap to close', justNow: 'just now', since: 'since',
       noWatch: 'Nothing is being watched yet. Add devices under "alerts".',
-      takeTitle: 'Last command', takeNone: 'nothing recognised', takePlay: 'Play the microphone recording', takeStop: 'Stop playback',
-      takeMic: (sec) => `microphone ready after ${sec} s`,
-      takeLevel: (pct, peak) => `signal ${peak < 0.08 ? 'very weak' : peak < 0.2 ? 'weak' : peak > 0.985 ? 'clipped' : 'good'} (${pct} %)`,
       satMusic: 'Music', satPaused: 'paused', satVac: 'Vacuum', satOn: 'Running', satLong: 'Running too long', satOver: (d, lim) => `${d} · limit ${lim}`, satOpen: 'Tap for controls',
       satVolume: (n) => `Volume ${n}`, satTarget: (v) => `Target ${v}`,
       vacState: { cleaning: 'is cleaning', returning: 'is returning to the dock', paused: 'is paused', error: 'has a problem' },
@@ -623,11 +617,6 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .prow.on.l-alert .d{background:var(--hud-alert);box-shadow:0 0 ${U(10)} var(--hud-alert);animation:blink 1s steps(2) infinite}
 .prow.on.l-alert .n{color:var(--hud-alert);font-weight:500}
 .pnote{padding:${U(10)} 0;border-top:1px solid ${MIX('--hud-accent', 14)};font-size:${U(15)};font-weight:300;color:${MIX('--hud-text', 62)}}
-.ptake{padding:${U(10)} 0 ${U(2)};border-top:1px solid ${MIX('--hud-accent', 14)}}
-.ptake .t{font-family:var(--f-label);font-size:${U(11.5)};letter-spacing:.2em;text-transform:uppercase;color:${MIX('--hud-text', 55)}}
-.ptake .q{padding-top:${U(5)};font-size:${U(16)};font-weight:300;color:var(--hud-text);overflow-wrap:anywhere}
-.ptake .i{padding-top:${U(4)};font-family:var(--f-label);font-size:${U(12)};letter-spacing:.04em;color:${MIX('--hud-text', 48)}}
-.ptake .pmenu{margin-top:${U(8)}}
 .pend{position:sticky;bottom:${U(-4)};background:var(--hud-bg)}
 .pmenu{display:block;width:100%;margin:0;padding:${U(13)} 0;background:none;border:0;border-top:1px solid ${MIX('--hud-accent', 14)};font-family:var(--f-label);font-size:${U(12)};
   letter-spacing:.2em;text-transform:uppercase;text-align:left;color:var(--hud-accent);cursor:pointer}
@@ -2938,9 +2927,6 @@ registerProcessor('hud-rec',HudRec);`;
       cancelAnimationFrame(this._raf);
       this._raf = null;
       this._abort();
-      this._stopTake();
-      clearTimeout(this._takeTimer);
-      this._take = null;
       this._closeCam(false);
       this._pressCancel();
       clearInterval(this._kioskBoot);
@@ -6186,26 +6172,6 @@ registerProcessor('hud-rec',HudRec);`;
       for (const r of act) add(r, true);
       for (const r of rows) if (!r.active) add(r, false);
       if (!rows.length) box.append(el('div', 'pnote', t.noWatch));
-      // posledný povel: čo karta rozpoznala, ako rýchlo naskočil mikrofón, aký silný bol signál, a záznam na vypočutie
-      const take = this._take;
-      if (take && take.n) {
-        const tk = el('div', 'ptake');
-        const info = [];
-        if (take.ms != null) info.push(t.takeMic((take.ms / 1000).toFixed(1).replace('.', this._t === TEXT.sk ? ',' : '.')));
-        info.push(t.takeLevel(Math.round((take.peak / 32767) * 100), take.peak / 32767));
-        const play = el('button', 'pmenu', this._takeSrc ? t.takeStop : t.takePlay);
-        play.type = 'button';
-        play.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (this._takeSrc) this._stopTake();
-          else this._playTake();
-          clearTimeout(this._panelTimer);
-          this._panelTimer = setTimeout(() => this._closePanel(), 30000);
-          this._renderPanel();
-        });
-        tk.append(el('div', 't', t.takeTitle), el('div', 'q', take.text ? `„${take.text}“` : t.takeNone), el('div', 'i', info.join('  ·  ')), play);
-        box.append(tk);
-      }
       // bočné menu a horná lišta HA bez hlasu: to isté ako povel „otvor mi menu“ / „zavri menu“
       const hidden = !!this._kioskOn;
       const menu = el('button', 'pmenu', hidden ? t.menuShow : t.menuHide);
@@ -6250,7 +6216,6 @@ registerProcessor('hud-rec',HudRec);`;
     _closePanel() {
       clearTimeout(this._panelTimer);
       if (this._q && this._panel && !this._panel.hidden) this._q.min = 0;
-      this._stopTake();
       if (!this._panel) return;
       this._panel.hidden = true;
       this._panel.textContent = '';
@@ -6361,17 +6326,8 @@ registerProcessor('hud-rec',HudRec);`;
       this.dispatchEvent(ev);
     }
 
-    _takeExpire() {
-      clearTimeout(this._takeTimer);
-      this._takeTimer = setTimeout(() => {
-        if (this._takeSrc) return;
-        this._take = null;
-      }, 600000);
-    }
-
     _fail(text, openDialog) {
       this._abort();
-      this._takeExpire();
       this._mood = 'fail';
       if (this._orb) this._orb.deny();
       this._setPhase('error');
@@ -6395,10 +6351,6 @@ registerProcessor('hud-rec',HudRec);`;
       // „Počúvam“ sa ukáže až vtedy, keď mikrofón naozaj nahráva; dovtedy „Zapínam mikrofón“.
       // Kto začne hovoriť skôr, tomu by sa začiatok vety stratil a rozpoznanie by ho skomolilo.
       this._micLive = false;
-      this._stopTake();
-      clearTimeout(this._takeTimer);
-      const take = { pcm: [], n: 0, peak: 0, t0: performance.now(), ms: null, text: null };
-      this._take = take;
       this._setPhase('listening');
       this._heardEl.textContent = '';
       this._say('', true);
@@ -6411,8 +6363,7 @@ registerProcessor('hud-rec',HudRec);`;
         await rec.start(
           (pcm) => {
             if (run !== this._run) return;
-            if (!this._micLive) this._micReady(take);
-            this._keep(take, pcm);
+            if (!this._micLive) this._micReady();
             if (this._handler == null) {
               if (this._pending.length < 40) this._pending.push(pcm);
             } else this._send(pcm);
@@ -6452,62 +6403,11 @@ registerProcessor('hud-rec',HudRec);`;
     }
 
     /* mikrofón dodal prvý zvuk: odteraz sa naozaj nahráva */
-    _micReady(take) {
+    _micReady() {
       this._micLive = true;
-      take.ms = performance.now() - take.t0;
       if (this._phase !== 'listening') return;
       this._setPhase('listening');
       this._say(this._t.listenHint, true);
-    }
-
-    /* záznam posledného povelu ostáva v pamäti stránky (najviac 20 s zvuku, 10 minút), aby sa dal prehrať */
-    _keep(take, pcm) {
-      if (take.n < 320000) {
-        take.pcm.push(pcm);
-        take.n += pcm.length;
-      }
-      let peak = take.peak;
-      for (let i = 0; i < pcm.length; i++) {
-        const v = pcm[i] < 0 ? -pcm[i] : pcm[i];
-        if (v > peak) peak = v;
-      }
-      take.peak = peak;
-    }
-
-    _playTake() {
-      const take = this._take;
-      if (!take || !take.n) return false;
-      this._stopTake();
-      const g = Recorder.hold();
-      const ctx = g.ctx;
-      const buf = ctx.createBuffer(1, take.n, 16000);
-      const ch = buf.getChannelData(0);
-      let o = 0;
-      for (const pcm of take.pcm) for (let i = 0; i < pcm.length; i++) ch[o++] = pcm[i] / 32768;
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.connect(ctx.destination);
-      src.onended = () => {
-        if (this._takeSrc !== src) return;
-        this._takeSrc = null;
-        Recorder.release();
-        if (this._panel && !this._panel.hidden) this._renderPanel();
-      };
-      this._takeSrc = src;
-      Promise.race([ctx.resume(), new Promise((res) => setTimeout(res, 1500))]).then(() => {
-        if (this._takeSrc === src) src.start();
-      });
-      return true;
-    }
-
-    _stopTake() {
-      const src = this._takeSrc;
-      if (!src) return;
-      this._takeSrc = null;
-      src.onended = null;
-      try { src.stop(); } catch (e) { /* ešte nezačalo hrať */ }
-      try { src.disconnect(); } catch (e) { /* ignore */ }
-      Recorder.release();
     }
 
     async _subscribe(msg, run) {
@@ -7149,7 +7049,6 @@ registerProcessor('hud-rec',HudRec);`;
           this._stopRecorder(false);
           sub.text = true;
           this._heardEl.textContent = d.stt_output && d.stt_output.text ? `„${d.stt_output.text}“` : '';
-          if (this._take) this._take.text = (d.stt_output && d.stt_output.text) || '';
           this._setPhase('thinking');
           this._say('', true);
           this._handleText(d.stt_output && d.stt_output.text, run);
@@ -7268,7 +7167,6 @@ registerProcessor('hud-rec',HudRec);`;
 
     _done() {
       this._stopRecorder(false);
-      this._takeExpire();
       if (this._continue) {
         this._continue = false;
         return this._listen();

@@ -77,11 +77,11 @@ Reč rozpoznáva asistent nastavený v Home Assistantovi; karta mu posiela zvuk 
 - Zvukový kontext vznikne pri prvom dotyku a medzi povelmi len spí, takže ďalšie povely nabehnú rýchlejšie.
 - Druhé ťuknutie počas zapínania mikrofónu povel zruší.
 
-Posledný povel sa dá skontrolovať: ťukni na stavovú hlášku vľavo hore. V prehľade je, čo karta rozpoznala, za koľko naskočil mikrofón, aký silný bol signál, a tlačidlo „Prehrať záznam mikrofónu“. Záznam je len v pamäti stránky (najviac 20 sekúnd zvuku a 10 minút), nikam sa neukladá.
+Zvuk z mikrofónu ide len do rozpoznávania reči v Home Assistantovi. Karta ho neukladá a neponúka jeho prehratie.
 
 ```yaml
 assist:
-  mic: raw        # prehliadač nepotláča ozvenu ani šum (skús, keď je záznam tlmený alebo „zožratý“)
+  mic: raw        # prehliadač nepotláča ozvenu ani šum (skús, keď je reč tlmená alebo „zožratá“)
   # mic: { echo_cancellation: false, noise_suppression: false, auto_gain: true }   # to isté rozpísané
   volume: 1.5     # zosilnenie na strane Home Assistanta, keď je signál slabý
 ```
