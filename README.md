@@ -274,8 +274,11 @@ menu:                       # false = druhá vrstva vypnutá
     start_volume:                      # hlasitosť pri štarte, keď na prehrávači nič nehrá
       media_player.soundbar: 8
     max: 12
+    username: lukas                    # nepovinné: za ktorého používateľa Music Assistanta sa pýtať
   vacuum: vacuum.robot
 ```
+
+Music Assistant vedie **obľúbené pre každého svojho používateľa zvlášť**. Karta sa preto pýta za používateľa, ktorý sa volá ako prihlásený používateľ Home Assistanta. Keď ho Music Assistant nepozná (napr. účet pre tablet), pýta sa bez mena a dostane obľúbené predvoleného účtu. `username: meno` určí používateľa napevno (ide potom aj do prehrania), `username: false` sa pýta vždy bez mena.
 
 ## Plynulosť
 

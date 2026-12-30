@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.25.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.25.1  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -171,7 +171,8 @@
  *                                                         → predpoveď z entity weather (text aj hlasom)
  *   Obraz kamery zavrieš ťuknutím alebo krížikom, inak sa zavrie sám po camera_seconds.
  *
- * HUDBA: okno „Prehrať hudbu“ ukáže obľúbené rádiá a playlisty; tlačidlo „Celá knižnica“ v tom istom okne otvorí
+ * HUDBA: okno „Prehrať hudbu“ ukáže obľúbené rádiá a playlisty (obľúbené toho používateľa Music Assistanta, ktorý sa volá ako prihlásený
+ *   používateľ HA, alebo menu.music.username); tlačidlo „Celá knižnica“ v tom istom okne otvorí
  *   knižnicu Music Assistanta (playlisty, albumy, interpreti, skladby, rádiá) s hľadaním. Ťuknutie prehrá na zvolenom prehrávači.
  *
  * DRUHÁ VRSTVA (ponuka bez hlasu)
@@ -207,7 +208,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.25.0';
+  const VERSION = '2.25.1';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -4779,7 +4780,8 @@ registerProcessor('hud-rec',HudRec);`;
         label: o.switch_label === undefined ? MENU_LABEL : o.switch_label,
         switches: (o.switches || []).map(asEnt).filter((x) => x.entity),
         names: o.names || {},
-        music: o.music === false ? null : { player: mu.player || '', startVol: mu.start_volume == null ? {} : mu.start_volume, max: clamp(Math.round(Number(mu.max) || 12), 3, 30) },
+        music: o.music === false ? null : { player: mu.player || '', startVol: mu.start_volume == null ? {} : mu.start_volume, max: clamp(Math.round(Number(mu.max) || 12), 3, 30),
+          user: mu.username === false || mu.username === '' ? false : mu.username == null ? null : String(mu.username).trim() },
         vacuum: o.vacuum === false ? null : typeof o.vacuum === 'string' ? o.vacuum : '',
       };
     }
@@ -4959,23 +4961,57 @@ registerProcessor('hud-rec',HudRec);`;
       return out.sort((p, q) => p.group - q.group || p.name.localeCompare(q.name, 'sk'));
     }
 
-    async _menuLib() {
-      const now = Date.now();
-      if (this._lib && now - this._lib.t < 600000) return this._lib;
-      const players = this._menuPlayers();
-      if (!players.length) throw new Error('bez prehrávača');
+    /* Za koho sa karta pýta Music Assistanta. MA vedie obľúbené (a filtre zdrojov) pre každého svojho používateľa zvlášť;
+       bez mena odpovedá za predvolený účet, ktorý môže mať obľúbené iné než ten, kto sa pozerá.
+       menu.music.username: nezadané = prihlásený používateľ HA · text = meno v MA · false = bez mena. */
+    _maWho() {
+      const cfg = this._menuCfg && this._menuCfg.music ? this._menuCfg.music.user : false;
+      const who = cfg === false ? '' : cfg || (this._hass.user && this._hass.user.name) || '';
+      if (this._maAsk !== who) {
+        // iný používateľ alebo nastavenie: skúša sa odznova a staré zoznamy neplatia
+        this._maAsk = who;
+        this._maUser = who || null;
+        this._lib = null;
+        this._libAll = null;
+      }
+      return this._maUser;
+    }
+
+    /* get_library za používateľa; keď ho MA nepozná (alebo integrácia meno ešte nevie prijať), pýta sa ďalej bez mena */
+    async _maLibrary(data) {
       if (!this._maEntry) {
+        const players = this._menuPlayers();
+        if (!players.length) throw new Error('bez prehrávača');
         const reg = await this._hass.callWS({ type: 'config/entity_registry/get', entity_id: players[0].id });
         this._maEntry = reg && reg.config_entry_id;
       }
-      const get = async (media_type) => {
+      const call = async (extra) => {
         const r = await this._hass.callWS({
           type: 'call_service', domain: 'music_assistant', service: 'get_library',
-          service_data: { config_entry_id: this._maEntry, media_type, favorite: true, limit: 50, order_by: 'play_count_desc' }, return_response: true,
+          service_data: Object.assign({ config_entry_id: this._maEntry }, data, extra), return_response: true,
         });
         return ((r && r.response && r.response.items) || []).filter((i) => i && i.uri && i.name);
       };
-      const [radios, playlists] = await Promise.all([get('radio'), get('playlist')]);
+      const user = this._maWho();
+      if (!user) return call({});
+      let err = null;
+      try { return await call({ username: user }); } catch (e) { err = e; }
+      // s menom to nešlo: ak to bez mena ide, chyba bola v mene a ďalej sa pýtame bez neho; inak MA neodpovedá vôbec
+      const items = await call({});
+      if (this._maAsk === user) this._maUser = null;
+      console.warn(`hud-card: Music Assistant nepozná používateľa „${user}“, pýtam sa bez mena`, err && (err.message || err));
+      return items;
+    }
+
+    async _menuLib() {
+      const now = Date.now();
+      this._maWho();
+      if (this._lib && now - this._lib.t < 600000) return this._lib;
+      if (!this._menuPlayers().length) throw new Error('bez prehrávača');
+      const get = (media_type) => this._maLibrary({ media_type, favorite: true, limit: 50, order_by: 'play_count_desc' });
+      // rádiá prvé: podľa nich sa prípadne zistí, že meno MA nepozná, a playlisty sa už pýtajú správne
+      const radios = await get('radio');
+      const playlists = await get('playlist');
       return (this._lib = { t: now, radios, playlists });
     }
 
@@ -5050,20 +5086,11 @@ registerProcessor('hud-rec',HudRec);`;
     /* položky jedného druhu z knižnice Music Assistanta (najviac 500), podľa názvu */
     async _libItems(type) {
       const now = Date.now();
+      this._maWho();
       const all = this._libAll || (this._libAll = {});
       if (all[type] && now - all[type].t < 600000) return all[type].items;
-      if (!this._maEntry) {
-        const players = this._menuPlayers();
-        if (!players.length) throw new Error('bez prehrávača');
-        const reg = await this._hass.callWS({ type: 'config/entity_registry/get', entity_id: players[0].id });
-        this._maEntry = reg && reg.config_entry_id;
-      }
-      const r = await this._hass.callWS({
-        type: 'call_service', domain: 'music_assistant', service: 'get_library',
-        service_data: { config_entry_id: this._maEntry, media_type: type, limit: 500, order_by: 'sort_name' }, return_response: true,
-      });
-      const items = ((r && r.response && r.response.items) || []).filter((i) => i && i.uri && i.name);
-      all[type] = { t: now, items };
+      const items = await this._maLibrary({ media_type: type, limit: 500, order_by: 'sort_name' });
+      (this._libAll || (this._libAll = {}))[type] = { t: now, items };
       return items;
     }
 
@@ -5199,7 +5226,10 @@ registerProcessor('hud-rec',HudRec);`;
         if (vol != null && st && st.state !== 'playing' && st.state !== 'buffering') {
           await this._hass.callService('media_player', 'volume_set', { entity_id: player, volume_level: clamp(Number(vol) / 100, 0, 1) });
         }
-        await this._hass.callService('music_assistant', 'play_media', { entity_id: player, media_id: item.uri, media_type: type, enqueue: 'replace' });
+        const data = { entity_id: player, media_id: item.uri, media_type: type, enqueue: 'replace' };
+        // meno z nastavenia ide aj do prehrania (história a filtre zdrojov toho používateľa), ak ho MA pozná; inak si používateľa priradí HA samo
+        if (this._menuCfg.music.user && this._maUser === this._menuCfg.music.user) data.username = this._maUser;
+        await this._hass.callService('music_assistant', 'play_media', data);
       } catch (e) {
         console.warn('hud-card: prehranie', e);
         tile.classList.remove('busy');
