@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.27.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.28.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -179,6 +179,7 @@
  *
  * OBSLUŽNÉ OKNO: ťuknutie na stavovú hlášku otvorí okno „Obsluha“ (ako ostatné okná): čo práve niečo hlási, posledné udalosti za 24 hodín,
  *   prehľady oblastí, tichý režim a hlasitosť odpovedí, jas obrazovky (tablet s Fully Kiosk), načítať znova, menu HA, verzia a výkon.
+ *   Správca tam má aj prepínač „Claude: len na čítanie“ (voľba read_only servera MCP); vrátenie práva meniť treba potvrdiť druhým ťuknutím.
  *
  * DRUHÁ VRSTVA (ponuka bez hlasu)
  *   Tlačidlo vpravo hore (ikona entity so satelitmi): body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace
@@ -213,7 +214,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.27.0';
+  const VERSION = '2.28.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -449,6 +450,8 @@
       svcVoice: 'Hlas', svcVol: 'Hlasitosť odpovedí', svcDevice: 'Toto zariadenie', svcBright: 'Jas obrazovky', svcReload: 'Načítať znova',
       svcVer: (v) => `Karta ${v}`, svcCurrent: 'aktuálna', svcOld: (v) => `v Home Assistantovi je už ${v}, načítaj znova`, svcMenuShow: 'Zobraziť menu HA', svcMenuHide: 'Skryť menu HA',
       svcOverview: 'Prehľad', svcSince: (hm) => `od ${hm}`, menuBtn: 'Ručná ponuka',
+      aiTitle: 'Prístup AI', aiName: 'Claude: len na čítanie', aiOn: 'Zapnuté · AI v dome nič nezmení', aiOff: 'Vypnuté · AI môže ovládať a meniť nastavenia',
+      aiAsk: 'Povoliť AI zmeny v dome? Ťukni znova na potvrdenie.', aiBusy: 'Prepínam…', aiFail: 'Nepodarilo sa prepnúť',
       quietName: 'Tichý režim', quietOn: (hm) => (hm ? `Zapnutý do ${hm} · odpovede len písomne` : 'Zapnutý · odpovede len písomne'),
       quietOff: (hm) => (hm ? `Vypnutý · sám sa zapne o ${hm}` : 'Vypnutý'), quietSayOn: 'Tichý režim je zapnutý. Odpovedám len písomne.', quietSayOff: 'Tichý režim je vypnutý.',
       allCams: 'Všetky kamery', camClose: 'Zavrieť okno', perf: (fps, pct, min) => `Výkon: ${fps} snímok/s${min == null ? '' : ` · najmenej ${min}`} · rozlíšenie ${pct} %`,
@@ -497,6 +500,8 @@
       svcVoice: 'Voice', svcVol: 'Answer volume', svcDevice: 'This device', svcBright: 'Screen brightness', svcReload: 'Reload',
       svcVer: (v) => `Card ${v}`, svcCurrent: 'up to date', svcOld: (v) => `Home Assistant already has ${v}, reload`, svcMenuShow: 'Show the HA menu', svcMenuHide: 'Hide the HA menu',
       svcOverview: 'Overview', svcSince: (hm) => `since ${hm}`, menuBtn: 'Manual menu',
+      aiTitle: 'AI access', aiName: 'Claude: read-only', aiOn: 'On · AI cannot change anything at home', aiOff: 'Off · AI can control devices and change settings',
+      aiAsk: 'Let AI make changes at home? Tap again to confirm.', aiBusy: 'Switching…', aiFail: 'Could not switch',
       quietName: 'Quiet mode', quietOn: (hm) => (hm ? `On until ${hm} · answers in writing only` : 'On · answers in writing only'),
       quietOff: (hm) => (hm ? `Off · turns on by itself at ${hm}` : 'Off'), quietSayOn: 'Quiet mode is on. I answer in writing only.', quietSayOff: 'Quiet mode is off.',
       allCams: 'All cameras', camClose: 'Close window', perf: (fps, pct, min) => `Performance: ${fps} fps${min == null ? '' : ` · lowest ${min}`} · resolution ${pct} %`,
@@ -670,6 +675,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .svsw.on .sw{background:${MIX('--hud-accent', 55)}}
 .svsw.on .sw::after{transform:translateX(${U(20)});background:var(--hud-text)}
 .svsw:focus-visible{outline:2px solid var(--hud-text);outline-offset:3px}
+.svsw.busy{opacity:.55;pointer-events:none}
+.svsw.ask .t i{color:var(--hud-l2)}
+.svsw.ask .sw{box-shadow:inset 0 0 0 ${U(1.5)} var(--hud-l2),0 0 ${U(12)} ${MIX('--hud-l2', 45)}}
+.svsw.err .t i{color:var(--hud-l3)}
 .svsl{display:flex;align-items:center;gap:${U(14)};min-height:${U(40)}}
 .svsl b{flex:none;width:${U(150)};font-weight:400;font-size:${U(16.5)}}
 .svsl input{flex:1;min-width:0;height:${U(34)};margin:0;padding:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y}
@@ -6797,6 +6806,87 @@ registerProcessor('hud-rec',HudRec);`;
       return list;
     }
 
+    /* ---------- prístup AI: voľba „Len na čítanie“ servera MCP ----------
+       Čo smú AI aplikácie (Claude) v dome meniť, určuje voľba read_only integrácie mcp_server. Nemá entitu ani akciu,
+       mení sa formulárom nastavení integrácie, ktorý smie otvoriť len správca. Karta ho otvorí, prečíta alebo prepne
+       jedinú hodnotu a ostatné polia vráti tak, ako ich dostala. Inému účtu sa prepínač vôbec neukáže. */
+    _mcpCan() {
+      const h = this._hass;
+      return !!(h && h.user && h.user.is_admin && typeof h.callApi === 'function');
+    }
+
+    _mcpDrop(id) {
+      try {
+        const p = this._hass.callApi('DELETE', `config/config_entries/options/flow/${id}`);
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) { /* formulár zanikne sám */ }
+    }
+
+    async _mcpForm() {
+      const h = this._hass;
+      if (!this._mcpCan()) return null;
+      if (!this._mcpEntry) {
+        const list = await h.callWS({ type: 'config_entries/get', domain: 'mcp_server' });
+        const e = (Array.isArray(list) ? list : []).find((x) => x && x.domain === 'mcp_server' && x.state === 'loaded' && x.supports_options !== false);
+        if (!e) return null;
+        this._mcpEntry = e.entry_id;
+      }
+      const form = await h.callApi('POST', 'config/config_entries/options/flow', { handler: this._mcpEntry });
+      if (!form || !form.flow_id) return null;
+      const fields = form.type === 'form' && Array.isArray(form.data_schema) ? form.data_schema.filter((f) => f && typeof f.name === 'string') : [];
+      const val = (f) => (f.description && f.description.suggested_value !== undefined ? f.description.suggested_value : f.default);
+      const ro = fields.find((f) => f.name === 'read_only');
+      if (!ro || typeof val(ro) !== 'boolean') {
+        // iná verzia HA, než akú karta pozná: nič nehádať
+        this._mcpDrop(form.flow_id);
+        return null;
+      }
+      return { id: form.flow_id, fields, val, on: val(ro) };
+    }
+
+    /* true = len na čítanie, false = AI smie meniť, null = nedá sa zistiť */
+    async _mcpRead() {
+      if (this._mcpRo && Date.now() - this._mcpRo.t < 15000) return this._mcpRo.on;
+      const f = await this._mcpForm();
+      if (!f) return null;
+      this._mcpDrop(f.id);
+      this._mcpRo = { t: Date.now(), on: f.on };
+      return f.on;
+    }
+
+    async _mcpSet(on) {
+      this._mcpRo = null;
+      const f = await this._mcpForm();
+      if (!f) throw new Error('mcp: formulár nie je dostupný');
+      if (f.on === on) {
+        this._mcpDrop(f.id);
+        this._mcpRo = { t: Date.now(), on };
+        return on;
+      }
+      const data = {};
+      for (const x of f.fields) {
+        const v = f.val(x);
+        if (v !== undefined) data[x.name] = v;
+      }
+      data.read_only = on;
+      let res;
+      try {
+        res = await this._hass.callApi('POST', `config/config_entries/options/flow/${f.id}`, data);
+      } catch (e) {
+        this._mcpDrop(f.id);
+        throw e;
+      }
+      if (!res || res.type !== 'create_entry') {
+        if (res && res.flow_id) this._mcpDrop(res.flow_id);
+        throw new Error('mcp: Home Assistant zmenu neprijal');
+      }
+      // čo platí, povie Home Assistant; keby sa to hneď po zmene zistiť nedalo, platí to, čo práve prijal
+      let back = null;
+      try { back = await this._mcpRead(); } catch (e) { /* server sa práve načítava znova */ }
+      if (back == null) this._mcpRo = { t: Date.now(), on };
+      return back == null ? on : back;
+    }
+
     /* verzia karty na tomto zariadení a či už Home Assistant nemá novšiu (stačí načítať znova) */
     _svcVersion() {
       const t = this._t;
@@ -7054,6 +7144,79 @@ registerProcessor('hud-rec',HudRec);`;
         reload.classList.toggle('hot', v.old);
       };
       secD.append(foot, ver);
+
+      // ----- prístup AI: len správca; sekcia pribudne, až keď Home Assistant povie, čo práve platí
+      if (this._mcpCan()) {
+        let aiOn = null;
+        let aiBusy = false;
+        let aiAsk = 0;
+        let aiAskT = 0;
+        let aiMsg = '';
+        const ai = el('button', 'svsw svai');
+        ai.type = 'button';
+        ai.setAttribute('role', 'switch');
+        const aiT = el('span', 't');
+        const aiS = el('i');
+        aiT.append(el('b', '', t.aiName), aiS);
+        ai.append(aiT, el('span', 'sw'));
+        const asking = () => aiAsk > 0 && Date.now() - aiAsk <= 8000;
+        const paint = () => {
+          ai.classList.toggle('on', !!aiOn);
+          ai.classList.toggle('ask', asking() && !aiBusy);
+          ai.classList.toggle('busy', aiBusy);
+          ai.classList.toggle('err', !!aiMsg && !aiBusy);
+          ai.setAttribute('aria-checked', String(!!aiOn));
+          ai.setAttribute('aria-busy', String(aiBusy));
+          aiS.textContent = aiBusy ? t.aiBusy : aiMsg || (asking() ? t.aiAsk : aiOn ? t.aiOn : t.aiOff);
+        };
+        ai.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._winTouch();
+          if (aiBusy || aiOn == null) return;
+          if (aiOn) {
+            // vypnúť = vrátiť AI právo meniť veci v dome: až na druhé, rozvážne ťuknutie
+            if (!asking()) {
+              aiAsk = Date.now();
+              aiMsg = '';
+              clearTimeout(aiAskT);
+              aiAskT = setTimeout(() => {
+                aiAsk = 0;
+                if (live()) paint();
+              }, 8000);
+              paint();
+              return;
+            }
+            if (Date.now() - aiAsk < 700) return;
+          }
+          const want = !aiOn;
+          aiAsk = 0;
+          clearTimeout(aiAskT);
+          aiBusy = true;
+          aiMsg = '';
+          paint();
+          this._mcpSet(want).then((on) => {
+            aiOn = on;
+          }).catch((err) => {
+            console.warn('hud-card: prístup AI', err);
+            aiMsg = t.aiFail;
+            setTimeout(() => {
+              aiMsg = '';
+              if (live()) paint();
+            }, 5000);
+          }).then(() => {
+            aiBusy = false;
+            if (live()) paint();
+          });
+        });
+        this._mcpRead().then((on) => {
+          if (!live() || on == null) return;
+          aiOn = on;
+          const secAI = this._winSec(B, t.aiTitle);
+          secAI.append(ai);
+          paint();
+          this._camDirty = true;
+        }).catch((err) => console.warn('hud-card: prístup AI', err));
+      }
 
       alerts();
       areas();

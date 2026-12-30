@@ -66,6 +66,7 @@ Hlási sa stav zapnuté, otvorené, odomknuté alebo spustené. Upozornenie, kto
 - **Oblasti** so satelitmi len na pozeranie (napríklad Čistička): stav každého zariadenia v riadku a vstup do prehľadu oblasti.
 - **Hlas.** Prepínač tichého režimu a hlasitosť hovorených odpovedí (pamätá sa pre každé zariadenie zvlášť).
 - **Toto zariadenie.** Jas obrazovky, „Načítať znova“, zobrazenie menu HA a verzia karty s výkonom. Keď má Home Assistant už novšiu kartu, než beží na zariadení, riadok to povie a tlačidlo „Načítať znova“ sa zvýrazní.
+- **Prístup AI** (vidí len účet správcu). Prepínač „Claude: len na čítanie“ mení voľbu *Len na čítanie* servera MCP v Home Assistantovi (Nastavenia → Systém → AI → Hlavná URL → Konfigurovať), teda či AI aplikácie pripojené cez hlavnú URL smú v dome niečo ovládať a meniť. Zapnutie je jedno ťuknutie. Vypnutie, čiže vrátenie práva meniť, sa najprv opýta a potvrdí sa druhým ťuknutím do 8 sekúnd; rýchly dvojklik sa neráta. Stav sa vždy číta z Home Assistanta, ostatné voľby servera MCP ostávajú nedotknuté. Hlasom sa prepnúť nedá.
 
 Jas obrazovky sa ponúka len na tablete s integráciou Fully Kiosk, a len keď karta vie, že beží práve na ňom: podľa modelu zariadenia v popise prehliadača (napríklad `SM-T733`), alebo cez rozhranie Fully (Advanced Web Settings → Enable JavaScript Interface). Jas ide cez entitu `number` tabletu a nejde pod 5 %.
 
@@ -310,7 +311,7 @@ Karta kreslí 31 snímok za sekundu. Všetko, čo sa len posúva (satelity na dr
 
 **Regulátor plynulosti.** Karta priebežne meria, koľko snímok zariadenie naozaj stihne. Keď ich viac než polovica mešká, plátna sa začnú kresliť v nižšom rozlíšení (o pätinu, najviac o 40 %, nikdy pod jeden bod na pixel). Ak to nepomôže, rozlíšenie sa vráti, lebo príčina je inde. Keď má zariadenie asi 20 sekúnd rezervu, rozlíšenie sa skúsi vrátiť. Rozloženie, texty a okná sa pritom nemenia.
 
-**Koľko to robí u mňa.** Ťukni na stavovú hlášku hore. Okno Obsluha má dole riadok `Karta 2.27.0 · aktuálna · Výkon: 30 snímok/s · najmenej 22 · rozlíšenie 100 %`: aktuálny stav, najslabšiu chvíľu od posledného zavretia okna (napríklad počas hlasu alebo kamier) a rozlíšenie plátien.
+**Koľko to robí u mňa.** Ťukni na stavovú hlášku hore. Okno Obsluha má dole riadok `Karta 2.28.0 · aktuálna · Výkon: 30 snímok/s · najmenej 22 · rozlíšenie 100 %`: aktuálny stav, najslabšiu chvíľu od posledného zavretia okna (napríklad počas hlasu alebo kamier) a rozlíšenie plátien.
 
 ```yaml
 adaptive: false     # regulátor vypnutý, plátna vždy v plnom rozlíšení
