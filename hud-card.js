@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.26.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.27.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -41,7 +41,7 @@
  *     mode: inline                  # inline = všetko na tejto obrazovke, dialog = okno Assist z HA
  *     pipeline: 01abc...            # ID asistenta; bez neho sa použije preferovaný
  *     speak: true                   # false = odpoveď len ako text
- *   quiet:                          # tichý režim (odpovede len písomne): sám od–do, prepína sa aj v prehľade Stav domu; false = bez rozvrhu
+ *   quiet:                          # tichý režim (odpovede len písomne): sám od–do, prepína sa aj v okne Obsluha; false = bez rozvrhu
  *     from: '22:00'
  *     to: '07:00'
  *     mic: raw                      # ako prehliadač upravuje zvuk mikrofónu; bez voľby je zapnuté potlačenie ozveny a šumu aj
@@ -50,7 +50,7 @@
  *     volume: 1.5                   # zosilnenie zvuku na strane HA (pre tichý mikrofón); bez voľby 1
  *   „Počúvam“ sa ukáže, až keď mikrofón naozaj nahráva; dovtedy „Zapínam mikrofón“.
  *   Zvuk z mikrofónu ide len do rozpoznávania reči v Home Assistantovi; karta ho neukladá.
- *   STAVOVÁ HLÁŠKA vľavo hore (ťuknutím sa otvorí prehľad Stav domu)
+ *   STAVOVÁ HLÁŠKA vľavo hore (ťuknutím sa otvorí okno Obsluha)
  *   Čo sleduje, určujú štítky v Home Assistantovi. Entita so štítkom sa sleduje na danom stupni:
  *       HUD oznam        (hud_oznam)         niečo beží alebo svieti · farba ostáva, po entite pomaly obieha lúč
  *       HUD upozornenie  (hud_upozornenie)   žltá · lúč obieha rýchlejšie
@@ -103,9 +103,8 @@
  *   sun: sun.sun                    # entita slnka pre deň/noc a výšku nad obzorom
  *   depth: true                     # priestorové tieňovanie entity a tkanina, ktorá sa pod ňou prehýba; false = vypnuté
  *   weather_icons: { cloudy: ☁️ }   # vlastné emoji pre stavy počasia
- *   menu:                           # druhá vrstva: ponuka po dlhom stlačení entity (pre toho, kto nehovorí); false = vypnuté
+ *   menu:                           # druhá vrstva: ponuka po ťuknutí na tlačidlo vpravo hore (pre toho, kto nehovorí); false = vypnuté
  *     items: [music, switch, vacuum, weather, cameras]   # čo a v akom poradí; chýbajúce možnosti sa samy vynechajú
- *     hold_ms: 550                  # ako dlho treba entitu držať
  *     seconds: 20                   # po koľkých sekundách bez dotyku sa ponuka zavrie
  *     window_seconds: 60            # po koľkých sekundách bez dotyku sa zavrie okno ponuky
  *     switch_label: hud_prepinac    # štítok entít do okna Zapnúť / vypnúť (zámky a alarm sa neponúkajú nikdy)
@@ -119,7 +118,7 @@
  *   weather_window: true            # false = hlasová predpoveď bez okna s predpoveďou
  *   glass: true                     # vyskakovacie okná ako matné sklo s leskom; false = plné pozadie (slabšie zariadenia)
  *   adaptive: true                  # regulátor plynulosti: keď zariadenie nestíha, plátna sa kreslia v nižšom rozlíšení
- *                                   # (najviac o 40 %) a po čase sa vrátia; výkon ukazuje prehľad stavu (ťuknutie na hlášku); false = vždy plné
+ *                                   # (najviac o 40 %) a po čase sa vrátia; výkon ukazuje okno Obsluha (ťuknutie na hlášku); false = vždy plné
  *   camera_seconds: 30              # po koľkých sekundách sa kamera sama zavrie
  *   cameras:                        # poradie = číslo kamery ("ukáž kameru 3")
  *     - entity: camera.x              # otáčanie (PTZ) si karta nájde sama na zariadení kamery; ptz: false ho vypne,
@@ -147,7 +146,7 @@
  *   PREHĽAD OBLASTI: ťuknutie na satelit len na pozeranie otvorí okno jeho oblasti z Home Assistanta (napr. Čistička):
  *   veta o stave, ku každému satelitu oblasti či beží, koľko bežal dnes, pás posledných 24 hodín a stĺpce za 10 dní
  *   (riedke behy počtom spustení, dlhé behy hodinami), dole kontrolky stráženia (entity oblasti so štítkom stupňa).
- *   Otvára sa aj tlačidlom v prehľade Stav domu a hlasom. Okno nič neovláda. História siaha tak ďaleko, ako ju drží HA.
+ *   Otvára sa aj dlaždicou oblasti v okne Obsluha a hlasom. Okno nič neovláda. História siaha tak ďaleko, ako ju drží HA.
  *   LIMIT BEHU: štítok HUD limit 20 min (hud_limit_20_min, číslo je ľubovoľné) – po toľkých minútach satelit
  *   zmení farbu na výstražnú a napíše „Beží pridlho“. Hlášku a správu na telefón má na starosti Home Assistant.
  *   satellites: false               # celú funkciu vypnúť; inak voliteľné doladenie:
@@ -178,8 +177,11 @@
  *   používateľ HA, alebo menu.music.username); tlačidlo „Celá knižnica“ v tom istom okne otvorí
  *   knižnicu Music Assistanta (playlisty, albumy, interpreti, skladby, rádiá) s hľadaním. Ťuknutie prehrá na zvolenom prehrávači.
  *
+ * OBSLUŽNÉ OKNO: ťuknutie na stavovú hlášku otvorí okno „Obsluha“ (ako ostatné okná): čo práve niečo hlási, posledné udalosti za 24 hodín,
+ *   prehľady oblastí, tichý režim a hlasitosť odpovedí, jas obrazovky (tablet s Fully Kiosk), načítať znova, menu HA, verzia a výkon.
+ *
  * DRUHÁ VRSTVA (ponuka bez hlasu)
- *   Dlhé stlačenie entity: body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace
+ *   Tlačidlo vpravo hore (ikona entity so satelitmi): body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace
  *   satelity „Chcem prehrať hudbu / zapnúť, vypnúť / vysávať / predpoveď počasia / vidieť kamery“. Ťuknutie na satelit
  *   otvorí okno v ráme kamery, ťuknutie inde ponuku zavrie. Bežiace činnosti (prvá vrstva) počas ponuky ustúpia.
  *   Na malej obrazovke sú satelity ponuky navlečené na vodítku pod entitou (popisy striedavo vpravo a vľavo)
@@ -211,7 +213,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.26.0';
+  const VERSION = '2.27.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -442,6 +444,11 @@
       today: 'dnes', tomorrow: 'zajtra', inDays: (n) => `za ${n} ${n >= 2 && n <= 4 ? 'dni' : 'dní'}`,
       menuShown: 'Menu a horná lišta sú zobrazené.', menuHidden: 'Menu a horná lišta sú skryté.',
       menuShow: 'Zobraziť menu a lištu HA', menuHide: 'Skryť menu a lištu HA',
+      svcTitle: 'Obsluha', svcAlerts: 'Upozornenia', svcOk: 'Všetko v poriadku', svcWatch: (n) => `stráži sa ${n} ${n === 1 ? 'vec' : n >= 2 && n <= 4 ? 'veci' : 'vecí'}`,
+      svcEvents: 'Posledné udalosti', svcNoEvents: 'Za posledných 24 hodín nič.', svcEvErr: 'História nie je dostupná.', svcToday: 'dnes', svcYday: 'včera', svcShort: 'chvíľu',
+      svcVoice: 'Hlas', svcVol: 'Hlasitosť odpovedí', svcDevice: 'Toto zariadenie', svcBright: 'Jas obrazovky', svcReload: 'Načítať znova',
+      svcVer: (v) => `Karta ${v}`, svcCurrent: 'aktuálna', svcOld: (v) => `v Home Assistantovi je už ${v}, načítaj znova`, svcMenuShow: 'Zobraziť menu HA', svcMenuHide: 'Skryť menu HA',
+      svcOverview: 'Prehľad', svcSince: (hm) => `od ${hm}`, menuBtn: 'Ručná ponuka',
       quietName: 'Tichý režim', quietOn: (hm) => (hm ? `Zapnutý do ${hm} · odpovede len písomne` : 'Zapnutý · odpovede len písomne'),
       quietOff: (hm) => (hm ? `Vypnutý · sám sa zapne o ${hm}` : 'Vypnutý'), quietSayOn: 'Tichý režim je zapnutý. Odpovedám len písomne.', quietSayOff: 'Tichý režim je vypnutý.',
       allCams: 'Všetky kamery', camClose: 'Zavrieť okno', perf: (fps, pct, min) => `Výkon: ${fps} snímok/s${min == null ? '' : ` · najmenej ${min}`} · rozlíšenie ${pct} %`,
@@ -485,6 +492,11 @@
       today: 'today', tomorrow: 'tomorrow', inDays: (n) => `in ${n} days`,
       menuShown: 'The menu and header are shown.', menuHidden: 'The menu and header are hidden.',
       menuShow: 'Show the HA menu and header', menuHide: 'Hide the HA menu and header',
+      svcTitle: 'Service', svcAlerts: 'Notices', svcOk: 'All good', svcWatch: (n) => `${n} ${n === 1 ? 'thing' : 'things'} watched`,
+      svcEvents: 'Recent events', svcNoEvents: 'Nothing in the last 24 hours.', svcEvErr: 'History is not available.', svcToday: 'today', svcYday: 'yesterday', svcShort: 'a moment',
+      svcVoice: 'Voice', svcVol: 'Answer volume', svcDevice: 'This device', svcBright: 'Screen brightness', svcReload: 'Reload',
+      svcVer: (v) => `Card ${v}`, svcCurrent: 'up to date', svcOld: (v) => `Home Assistant already has ${v}, reload`, svcMenuShow: 'Show the HA menu', svcMenuHide: 'Hide the HA menu',
+      svcOverview: 'Overview', svcSince: (hm) => `since ${hm}`, menuBtn: 'Manual menu',
       quietName: 'Quiet mode', quietOn: (hm) => (hm ? `On until ${hm} · answers in writing only` : 'On · answers in writing only'),
       quietOff: (hm) => (hm ? `Off · turns on by itself at ${hm}` : 'Off'), quietSayOn: 'Quiet mode is on. I answer in writing only.', quietSayOff: 'Quiet mode is off.',
       allCams: 'All cameras', camClose: 'Close window', perf: (fps, pct, min) => `Performance: ${fps} fps${min == null ? '' : ` · lowest ${min}`} · resolution ${pct} %`,
@@ -555,6 +567,18 @@
 .status:focus-visible{outline:1px solid var(--hud-text);outline-offset:${U(2)}}
 .status .dot{width:${U(7)};height:${U(7)};border-radius:50%;flex:none;background:var(--hud-accent);box-shadow:0 0 ${U(8)} var(--hud-accent)}
 .status .txt{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* tlačidlo ručnej ponuky vpravo hore: to isté sklo so žiarou ako satelity */
+.mbtn{all:unset;box-sizing:border-box;flex:none;margin:${U(-5)} 0 ${U(-5)} auto;display:grid;place-items:center;width:${U(44)};height:${U(44)};border-radius:50%;cursor:pointer;
+  --sc:var(--hud-accent);color:color-mix(in srgb,var(--sc) 80%,var(--hud-text));
+  background:radial-gradient(circle at 50% 36%,color-mix(in srgb,var(--sc) 30%,transparent) 0,color-mix(in srgb,var(--sc) 12%,transparent) 55%,color-mix(in srgb,var(--sc) 5%,transparent) 100%);
+  box-shadow:0 0 0 ${U(1)} color-mix(in srgb,var(--sc) 30%,transparent),0 0 ${U(26)} color-mix(in srgb,var(--sc) 24%,transparent),inset 0 0 ${U(14)} color-mix(in srgb,var(--sc) 14%,transparent);
+  transition:opacity .25s,box-shadow .25s;touch-action:manipulation}
+.mbtn svg{width:${U(26)};height:${U(26)};opacity:.92;filter:drop-shadow(0 0 ${U(6)} color-mix(in srgb,var(--sc) 70%,transparent))}
+.mbtn[hidden]{display:none}
+.mbtn.on{box-shadow:0 0 0 ${U(1.5)} color-mix(in srgb,var(--sc) 85%,transparent),0 0 ${U(26)} color-mix(in srgb,var(--sc) 42%,transparent),inset 0 0 ${U(14)} color-mix(in srgb,var(--sc) 24%,transparent)}
+.mbtn.busy{opacity:.4}
+.mbtn:active{background:color-mix(in srgb,var(--sc) 30%,transparent)}
+.mbtn:focus-visible{outline:2px solid var(--hud-text);outline-offset:3px}
 .status .qm{flex:none;display:grid;place-items:center;width:${U(17)};height:${U(17)};margin-left:${U(3)};color:${MIX('--hud-text', 62)}}
 .status .qm[hidden]{display:none}
 .status .qm svg{width:100%;height:100%}
@@ -612,42 +636,63 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .m-fail .phase,.m-fail .reply{color:var(--hud-warn)}
 .m-fail .phase::before,.m-fail .phase::after{background:var(--hud-warn)}
 
-/* prehľad stavu domu (po ťuknutí na hlášku) */
-.panel{position:absolute;inset:0;z-index:8;cursor:pointer;background:color-mix(in srgb,var(--hud-bg) 82%,transparent)}
-.panel[hidden]{display:none}
-.pbox{margin:calc(var(--it) + ${U(50)}) 0 0 max(${U(26)},calc(var(--il) + ${U(12)}));width:min(92%,${U(540)});max-height:calc(100% - ${U(70)} - var(--it) - var(--ib));overflow-y:auto;scrollbar-width:none;
-  border:1px solid ${MIX('--hud-accent', 45)};background:var(--hud-bg);box-shadow:0 0 ${U(46)} ${MIX('--hud-accent', 22)};padding:${U(14)} ${U(18)} ${U(4)}}
-.pbox::-webkit-scrollbar{display:none}
-.phead{display:flex;align-items:baseline;gap:${U(12)};padding-bottom:${U(10)};font-family:var(--f-label);text-transform:uppercase}
-.phead .t{flex:1;font-size:${U(13)};letter-spacing:.3em;color:var(--hud-accent)}
-.phead .s{font-size:${U(11.5)};letter-spacing:.16em;color:${MIX('--hud-text', 55)}}
-.prow{display:flex;align-items:center;gap:${U(12)};padding:${U(10)} 0;border-top:1px solid ${MIX('--hud-accent', 14)}}
-.prow .d{width:${U(8)};height:${U(8)};border-radius:50%;flex:none;background:${MIX('--hud-text', 22)}}
-.prow .n{flex:1;min-width:0;font-size:${U(17)};font-weight:300;color:${MIX('--hud-text', 62)}}
-.prow .s{flex:none;font-family:var(--f-label);font-size:${U(12.5)};letter-spacing:.06em;color:${MIX('--hud-text', 48)};white-space:nowrap}
-.prow.on .n{color:var(--hud-text);font-weight:400}
-.prow.on .s{color:${MIX('--hud-text', 72)}}
-.prow.on.l-info .d{background:var(--hud-accent);box-shadow:0 0 ${U(8)} var(--hud-accent)}
-.prow.on.l-notice .d{background:var(--hud-l2);box-shadow:0 0 ${U(8)} var(--hud-l2)}
-.prow.on.l-notice .n{color:var(--hud-l2)}
-.prow.on.l-serious .d{background:var(--hud-l3);box-shadow:0 0 ${U(9)} var(--hud-l3)}
-.prow.on.l-serious .n{color:var(--hud-l3)}
-.prow.on.l-alert .d{background:var(--hud-alert);box-shadow:0 0 ${U(10)} var(--hud-alert);animation:blink 1s steps(2) infinite}
-.prow.on.l-alert .n{color:var(--hud-alert);font-weight:500}
-.pnote{padding:${U(10)} 0;border-top:1px solid ${MIX('--hud-accent', 14)};font-size:${U(15)};font-weight:300;color:${MIX('--hud-text', 62)}}
-.pend{position:sticky;bottom:${U(-4)};background:var(--hud-bg)}
-.pmenu{display:block;width:100%;margin:0;padding:${U(13)} 0;background:none;border:0;border-top:1px solid ${MIX('--hud-accent', 14)};font-family:var(--f-label);font-size:${U(12)};
-  letter-spacing:.2em;text-transform:uppercase;text-align:left;color:var(--hud-accent);cursor:pointer}
-.pquiet{display:flex;align-items:center;gap:${U(14)};padding:${U(11)} 0}
-.pquiet .qt{flex:1;min-width:0;display:flex;flex-direction:column;gap:${U(4)}}
-.pquiet .qs{font-family:var(--f-num);font-size:${U(13.5)};letter-spacing:0;text-transform:none;font-weight:300;color:${MIX('--hud-text', 62)}}
-.pquiet .qsw{flex:none;position:relative;width:${U(46)};height:${U(26)};border-radius:${U(13)};background:${MIX('--hud-text', 14)};box-shadow:inset 0 0 0 1px ${MIX('--hud-accent', 40)};transition:background .2s}
-.pquiet .qsw::after{content:"";position:absolute;left:${U(3)};top:${U(3)};width:${U(20)};height:${U(20)};border-radius:50%;background:${MIX('--hud-text', 70)};transition:transform .2s,background .2s}
-.pquiet.on .qsw{background:${MIX('--hud-accent', 55)}}
-.pquiet.on .qsw::after{transform:translateX(${U(20)});background:var(--hud-text)}
-.pperf{padding:${U(9)} 0 0;font-size:${U(12)};font-variant-numeric:tabular-nums;color:${MIX('--hud-text', 58)}}
-.pfoot{padding:${U(10)} 0 ${U(8)};border-top:1px solid ${MIX('--hud-accent', 14)};font-family:var(--f-label);font-size:${U(10.5)};letter-spacing:.2em;
-  text-transform:uppercase;color:${MIX('--hud-text', 38)}}
+/* obslužné okno (po ťuknutí na stavovú hlášku) */
+.svc{gap:${U(18)}}
+.svcg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,${U(320)}),1fr));gap:${U(20)} ${U(28)};align-items:start}
+.svcol{display:flex;flex-direction:column;gap:${U(18)};min-width:0}
+.svok{display:flex;align-items:center;gap:${U(12)};font-size:${U(18)};min-height:${U(30)}}
+.svok .d{width:${U(9)};height:${U(9)};border-radius:50%;flex:none;background:var(--hud-accent);box-shadow:0 0 ${U(9)} var(--hud-accent)}
+.svmore{all:unset;cursor:pointer;margin-left:auto;font-family:var(--f-label);font-size:${U(11.5)};letter-spacing:.14em;text-transform:uppercase;color:${MIX('--hud-accent', 90)};white-space:nowrap;
+  padding:${U(8)} 0 ${U(8)} ${U(10)}}
+.svmore.alone{margin-left:0;padding-left:0}
+.svlist{display:flex;flex-direction:column}
+.svrow{display:flex;align-items:center;gap:${U(12)};padding:${U(9)} 0;border-top:1px solid ${MIX('--hud-accent', 14)}}
+.svlist .svrow:first-child{border-top:0;padding-top:0}
+.svrow .d{width:${U(8)};height:${U(8)};border-radius:50%;flex:none;background:${MIX('--hud-text', 24)}}
+.svrow .n{flex:1;min-width:0;font-size:${U(16)};font-weight:300;color:${MIX('--hud-text', 84)}}
+.svrow .s{flex:none;font-family:var(--f-label);font-size:${U(12)};letter-spacing:.05em;color:${MIX('--hud-text', 52)};white-space:nowrap}
+.svrow.on .n{color:var(--hud-text);font-weight:400;font-size:${U(18)}}
+.svrow.on .s{color:${MIX('--hud-text', 72)}}
+.svrow.on.l-info .d{background:var(--hud-accent);box-shadow:0 0 ${U(8)} var(--hud-accent)}
+.svrow.on.l-notice .d{background:var(--hud-l2);box-shadow:0 0 ${U(9)} var(--hud-l2)}
+.svrow.on.l-notice .n{color:var(--hud-l2)}
+.svrow.on.l-serious .d{background:var(--hud-l3);box-shadow:0 0 ${U(9)} var(--hud-l3)}
+.svrow.on.l-serious .n{color:var(--hud-l3)}
+.svrow.on.l-alert .d{background:var(--hud-alert);box-shadow:0 0 ${U(10)} var(--hud-alert);animation:blink 1s steps(2) infinite}
+.svrow.on.l-alert .n{color:var(--hud-alert);font-weight:500}
+.svnote{font-size:${U(14.5)};font-weight:300;color:${MIX('--hud-text', 60)}}
+.svsw{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:${U(14)};width:100%;min-height:${U(46)};cursor:pointer;touch-action:manipulation}
+.svsw .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:${U(3)}}
+.svsw .t b{font-weight:400;font-size:${U(16.5)}}
+.svsw .t i{font-style:normal;font-weight:300;font-size:${U(13)};color:${MIX('--hud-text', 60)}}
+.svsw .sw{flex:none;position:relative;width:${U(46)};height:${U(26)};border-radius:${U(13)};background:${MIX('--hud-text', 14)};box-shadow:inset 0 0 0 1px ${MIX('--hud-accent', 40)};transition:background .2s}
+.svsw .sw::after{content:"";position:absolute;left:${U(3)};top:${U(3)};width:${U(20)};height:${U(20)};border-radius:50%;background:${MIX('--hud-text', 70)};transition:transform .2s,background .2s}
+.svsw.on .sw{background:${MIX('--hud-accent', 55)}}
+.svsw.on .sw::after{transform:translateX(${U(20)});background:var(--hud-text)}
+.svsw:focus-visible{outline:2px solid var(--hud-text);outline-offset:3px}
+.svsl{display:flex;align-items:center;gap:${U(14)};min-height:${U(40)}}
+.svsl b{flex:none;width:${U(150)};font-weight:400;font-size:${U(16.5)}}
+.svsl input{flex:1;min-width:0;height:${U(34)};margin:0;padding:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y}
+.svsl input::-webkit-slider-runnable-track{height:${U(4)};border-radius:${U(2)};background:linear-gradient(to right,var(--hud-accent) var(--p,50%),${MIX('--hud-text', 16)} var(--p,50%))}
+.svsl input::-webkit-slider-thumb{-webkit-appearance:none;width:${U(20)};height:${U(20)};margin-top:${U(-8)};border-radius:50%;border:0;background:var(--hud-text);box-shadow:0 0 ${U(8)} ${MIX('--hud-accent', 60)}}
+.svsl input::-moz-range-track{height:${U(4)};border-radius:${U(2)};background:linear-gradient(to right,var(--hud-accent) var(--p,50%),${MIX('--hud-text', 16)} var(--p,50%))}
+.svsl input::-moz-range-thumb{width:${U(20)};height:${U(20)};border-radius:50%;border:0;background:var(--hud-text);box-shadow:0 0 ${U(8)} ${MIX('--hud-accent', 60)}}
+.svsl input:focus-visible{outline:2px solid var(--hud-text);outline-offset:2px}
+.svsl span{flex:none;width:${U(44)};text-align:right;font-family:var(--f-label);font-size:${U(12.5)};font-variant-numeric:tabular-nums;color:${MIX('--hud-text', 60)}}
+.svtile{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:${U(14)};width:100%;cursor:pointer;padding:${U(11)} ${U(14)};border-radius:${U(14)};
+  background:${MIX('--hud-text', 5)};box-shadow:inset 0 0 0 1px ${MIX('--hud-accent', 22)};touch-action:manipulation}
+.svtile:active{background:${MIX('--hud-accent', 16)}}
+.svtile:focus-visible{outline:2px solid var(--hud-text);outline-offset:2px}
+.svtile .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:${U(4)};font-size:${U(15)};font-weight:300}
+.svtile .t b{font-weight:400}
+.svtile .t em{font-style:normal;color:var(--hud-accent)}
+.svtile .t .w{color:var(--hud-l2)}
+.svtile .go{flex:none;font-family:var(--f-label);font-size:${U(11.5)};letter-spacing:.18em;text-transform:uppercase;color:var(--hud-accent)}
+.svfoot{display:flex;flex-wrap:wrap;gap:${U(8)}}
+.svfoot .wbtn{min-height:${U(42)};padding:0 ${U(16)};font-size:${U(12)};letter-spacing:.14em}
+.svfoot .wbtn.hot{background:${MIX('--hud-accent', 30)};border-color:var(--hud-accent)}
+.svver{font-size:${U(13)};font-weight:300;font-variant-numeric:tabular-nums;color:${MIX('--hud-text', 60)};text-wrap:balance}
+.svver.old{color:var(--hud-l2)}
 
 .camlayer{position:absolute;inset:0;z-index:6;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;cursor:pointer;
   padding:var(--it) var(--ir) var(--ib) var(--il);container-type:size}
@@ -668,7 +713,6 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .cambody img{object-fit:contain}
 .cambar{height:${U(3)};background:${MIX('--hud-accent', 18)}}
 .cambar i{display:block;height:100%;width:100%;background:var(--hud-accent);transform-origin:left}
-.sat.t-guide .sd{background:color-mix(in srgb,var(--sc) 13%,var(--hud-bg))}
 .sat.t-guide .sl .t{font-size:${U(16.5)}}
 .sat.t-guide .sr .pr{stroke-opacity:.55}
 .orbwrap{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -871,16 +915,18 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   background:radial-gradient(circle at ${U(22)} 50%,var(--sc) 0,var(--sc) calc(${U(2)} - .3px),transparent calc(${U(2)} + .2px)) 0 0/${U(44)} 100% repeat-x}
 .orbit .sat{position:absolute;left:0;top:0;width:0;height:0}
 .sd{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;width:${U(68)};height:${U(68)};border-radius:50%;cursor:pointer;pointer-events:auto;
-  background:color-mix(in srgb,var(--hud-bg) 94%,transparent);box-shadow:0 0 0 ${U(1.2)} color-mix(in srgb,var(--sc) 70%,transparent);transform-origin:50% 50%}
+  background:radial-gradient(circle at 50% 36%,color-mix(in srgb,var(--sc) 30%,transparent) 0,color-mix(in srgb,var(--sc) 12%,transparent) 55%,color-mix(in srgb,var(--sc) 5%,transparent) 100%);
+  box-shadow:0 0 0 ${U(1)} color-mix(in srgb,var(--sc) 30%,transparent),0 0 ${U(26)} color-mix(in srgb,var(--sc) 24%,transparent),inset 0 0 ${U(14)} color-mix(in srgb,var(--sc) 14%,transparent);
+  transform-origin:50% 50%}
 .sd::after{content:"";position:absolute;inset:${U(-10)};border-radius:50%}
 .sd:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(9)}}
 .sd img,.sd .gl{position:absolute;inset:${U(3)};width:calc(100% - ${U(6)});height:calc(100% - ${U(6)});border-radius:50%}
 .sd img{object-fit:cover;display:block}
 .sd img[hidden],.sd .gl[hidden]{display:none}
-.sd .gl{display:grid;place-items:center;color:var(--sc);background:radial-gradient(circle at 50% 78%,color-mix(in srgb,var(--sc) 26%,transparent) 0,transparent 72%)}
-.sd .gl svg{width:60%;height:60%}
+.sd .gl{display:grid;place-items:center;color:color-mix(in srgb,var(--sc) 80%,var(--hud-text))}
+.sd .gl svg{width:60%;height:60%;opacity:.92;filter:drop-shadow(0 0 ${U(6)} color-mix(in srgb,var(--sc) 70%,transparent))}
 .sd .sr{position:absolute;inset:${U(-6)};width:calc(100% + ${U(12)});height:calc(100% + ${U(12)});transform:rotate(-90deg);pointer-events:none}
-.sr circle{fill:none;stroke:var(--sc);stroke-width:2.6}
+.sr circle{fill:none;stroke:var(--sc);stroke-width:1.7}
 .sr .tr{stroke-opacity:.16}
 .sr .pr{stroke-linecap:round}
 .sat.spin .sr{animation:satspin 7s linear infinite}
@@ -891,7 +937,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   cursor:pointer;pointer-events:auto;line-height:1.26}
 .sl span{max-width:100%;white-space:nowrap;overflow-x:clip;overflow-y:visible;text-overflow:ellipsis}
 .sl .k{font-family:var(--f-label);font-size:${U(11)};font-weight:500;letter-spacing:.16em;padding-left:.16em;text-transform:uppercase;color:color-mix(in srgb,var(--sc) 90%,transparent)}
-.sl .t{font-size:${U(18)}}
+.sl .t{font-size:${U(18)};font-weight:300}
 .sl .s{font-size:${U(13.5)};font-weight:300;color:${MIX('--hud-text', 74)}}
 .sl .s[hidden]{display:none}
 .sbs{position:absolute;left:0;top:0;width:0;height:0}
@@ -946,14 +992,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 @media (prefers-reduced-motion:reduce){.sfl{display:none}.sat.spin .sr,.sat.run .rob,.sat .hw{animation:none}}
 
 /* vyskakovacie okná: matné sklo s leskom a oblé rohy (glass: false ho vypne) */
-.camdim,.panel{background:color-mix(in srgb,var(--hud-bg) 60%,transparent)}
-.camframe,.pbox{border-radius:${U(22)};border:1px solid ${MIX('--hud-accent', 50)};
+.camdim{background:color-mix(in srgb,var(--hud-bg) 60%,transparent)}
+.camframe{border-radius:${U(22)};border:1px solid ${MIX('--hud-accent', 50)};
   background:linear-gradient(158deg,color-mix(in srgb,var(--hud-text) 14%,transparent) 0,color-mix(in srgb,var(--hud-text) 4%,transparent) 30%,transparent 58%),color-mix(in srgb,var(--hud-bg) 66%,transparent);
   -webkit-backdrop-filter:blur(${U(18)}) saturate(1.3);backdrop-filter:blur(${U(18)}) saturate(1.3);
   box-shadow:0 ${U(20)} ${U(60)} rgba(0,0,0,.42),0 0 ${U(46)} ${MIX('--hud-accent', 20)},inset 0 1px 0 color-mix(in srgb,var(--hud-text) 28%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--hud-text) 5%,transparent)}
 .camframe{overflow:hidden}
-.hud.noglass .camframe,.hud.noglass .pbox{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--hud-bg)}
-.hud.noglass .camdim,.hud.noglass .panel{background:color-mix(in srgb,var(--hud-bg) 84%,transparent)}
+.hud.noglass .camframe{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--hud-bg)}
+.hud.noglass .camdim{background:color-mix(in srgb,var(--hud-bg) 84%,transparent)}
 .camhead{padding:${U(12)} ${U(18)} ${U(10)}}
 .camhead{padding-right:${U(58)}}
 .camx{width:${U(54)}}
@@ -1005,15 +1051,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .stack .wxr .wd{display:none}
 @container (max-width:820px){.wxgrid{grid-template-columns:minmax(0,1fr)}.wpage{flex-basis:calc((100% - 10px) / 2)}}
 .stack .camgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.stack .pbox{margin:calc(var(--it) + ${U(46)}) auto 0;width:min(94%,calc(100% - var(--il) - var(--ir)))}
 /* okno také malé, že by písmo nebolo čitateľné: stránka sa posúva */
 .scroll{height:auto;min-height:var(--hud-height,calc(100dvh - var(--header-height,56px) - var(--sat) - var(--sab)));overflow:visible}
 .scroll .orbwrap{flex:none;height:${U(300)}}
-.scroll>.camlayer,.scroll>canvas.fly,.scroll>.panel{position:fixed}
+.scroll>.camlayer,.scroll>canvas.fly{position:fixed}
 
 @keyframes blink{50%{opacity:.25}}
 @keyframes edge{50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.status.l-alert .dot,.prow.on.l-alert .d,.hud.l-alert::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.status.l-alert .dot,.svrow.on.l-alert .d,.hud.l-alert::after{animation:none}}
 `;
 
   /* ---------- nahrávanie mikrofónu → 16 kHz, 16-bit mono ---------- */
@@ -2752,6 +2797,13 @@ registerProcessor('hud-rec',HudRec);`;
   };
   /* Druhy satelitov. Nový druh = nový riadok: trieda vzhľadu, obrázok, tlačidlá a kedy je činnosť živá.
      Texty a povely k druhu sú v _satRender a _satAct. */
+  // tlačidlo ponuky: ikona ukazuje tvar, ktorý sa na danom zariadení naozaj otvorí (satelity na dráhe / korálky na vodítku)
+  const MENU_ICON = {
+    orbit: satIcon('<circle r="3.3" fill="currentColor" fill-opacity=".28"/><circle r="8.6" stroke-opacity=".38" stroke-dasharray="1.2 2"/>'
+      + '<g fill="currentColor" stroke="none"><circle cy="-8.6" r="1.75"/><circle cx="8.18" cy="-2.66" r="1.75"/><circle cx="5.05" cy="6.96" r="1.75"/><circle cx="-5.05" cy="6.96" r="1.75"/><circle cx="-8.18" cy="-2.66" r="1.75"/></g>', SAT_LINE),
+    string: satIcon('<circle cy="-6.6" r="3.6" fill="currentColor" fill-opacity=".28"/><path d="M0-3v1.6M0 2.4v1.6M0 7.6v.6" stroke-opacity=".7"/><circle cy=".4" r="1.9"/><circle cy="5.6" r="1.9"/>'
+      + '<circle cy="10" r="1.3" fill="currentColor" stroke="none"/>', SAT_LINE),
+  };
   const SAT_TYPES = {
     media_player: {
       cls: 't-media', glyph: 'note', buttons: ['prev', 'play', 'next', 'vdn', 'vup'], groups: [3, 2], vseq: [0, 1, 2, 4, 3],
@@ -3024,12 +3076,10 @@ registerProcessor('hud-rec',HudRec);`;
       cancelAnimationFrame(this._rq);
       this._rq = 0;
       clearInterval(this._timer);
-      clearTimeout(this._panelTimer);
       cancelAnimationFrame(this._raf);
       this._raf = null;
       this._abort();
       this._closeCam(false);
-      this._pressCancel();
       clearInterval(this._kioskBoot);
       clearTimeout(this._kioskTimer);
       this._kioskPause = false;
@@ -3258,7 +3308,7 @@ registerProcessor('hud-rec',HudRec);`;
       hud.classList.toggle('stack', stack);
       const info = this._infoEl;
       const setU = (v) => hud.style.setProperty('--u', `${v.toFixed(4)}px`);
-      // O koľko pixelov obsah preteká. Meria sa samotné rozloženie, nie celá karta: okno kamery ani prehľad stavu
+      // O koľko pixelov obsah preteká. Meria sa samotné rozloženie, nie celá karta: okno kamery ani okno Obsluha
       // ležia nad ním a mierku nesmú meniť.
       const main = this._mainEl;
       const stage = this._stageEl;
@@ -3336,14 +3386,9 @@ registerProcessor('hud-rec',HudRec);`;
       if (this._fullSync()) this._resize();
       if (!this._built || document.hidden) return;
       const now = new Date();
-      // prehľad stavu ukazuje aj skutočný výkon na tomto zariadení
-      if (this._panel && !this._panel.hidden) {
-        const pf = this._panel.querySelector('.pperf');
-        if (pf) {
-          const txt = this._perfText();
-          if (pf.textContent !== txt) pf.textContent = txt;
-        }
-      }
+      // okno Obsluha ukazuje aj skutočný výkon na tomto zariadení
+      if (this._svcTick) this._svcTick();
+      this._menuBtnSync();
       const m = now.getMinutes();
       if (m !== this._lastMinute) {
         this._lastMinute = m;
@@ -4792,11 +4837,22 @@ registerProcessor('hud-rec',HudRec);`;
         const bw = satBarW(u, nb, groups.length);
         // voľné miesto: vo voľnej ploche karty, mimo entity, mimo vlastného popisu a mimo susedných satelitov
         const bxo = G.box;
+        let mbr;
         const free = (rx, ry, w2, h2) => {
           const px = s.ox + rx;
           const py = s.oy + ry;
           if (bxo && (cx + px - w2 < bxo.L + 2 * u || cx + px + w2 > bxo.R - 2 * u || cy + py - h2 < bxo.T + 2 * u || cy + py + h2 > bxo.B - 2 * u)) return Infinity;
           if (Math.abs(px - lx) < w2 + hw + 4 * u && Math.abs(py - ly) < h2 + hh + 4 * u) return Infinity;
+          // tlačidlo ponuky v rohu karty ostáva voľné
+          if (mbr === undefined) {
+            mbr = null;
+            const mr = this._menuBtn && !this._menuBtn.hidden ? this._menuBtn.getBoundingClientRect() : null;
+            if (mr && mr.width) {
+              const sr = this._stageEl.getBoundingClientRect();
+              mbr = [mr.left + mr.width / 2 - sr.left - cx, mr.top + mr.height / 2 - sr.top - cy, mr.width / 2];
+            }
+          }
+          if (mbr && Math.abs(px - mbr[0]) < w2 + mbr[2] + 6 * u && Math.abs(py - mbr[1]) < h2 + mbr[2] + 6 * u) return Infinity;
           let k = Math.max(0, G.Ro - P.rf - Math.hypot(clamp(0, px - w2, px + w2), clamp(0, py - h2, py + h2)));
           for (const o of live) {
             if (o === s || o.ox == null) continue;
@@ -4924,13 +4980,9 @@ registerProcessor('hud-rec',HudRec);`;
       g.stroke();
     }
 
-    /* ---------- druhá vrstva: ponuka po dlhom stlačení entity ---------- */
+    /* ---------- druhá vrstva: ponuka pre toho, kto nehovorí (tlačidlo vpravo hore) ---------- */
     _menuSetup() {
       const m = this._config.menu;
-      clearTimeout(this._press && this._press.cue);
-      clearTimeout(this._press && this._press.fire);
-      this._press = null;
-      this._holdFired = false;
       this._menuOn = false;
       this._menuT = 0;
       this._winKind = null;
@@ -4942,7 +4994,6 @@ registerProcessor('hud-rec',HudRec);`;
       const mu = o.music && typeof o.music === 'object' ? o.music : {};
       this._menuCfg = {
         items: (Array.isArray(o.items) && o.items.length ? o.items : ['music', 'switch', 'vacuum', 'weather', 'cameras']).filter((k) => GUIDE_GLYPH[k]),
-        holdMs: clamp(Number(o.hold_ms) || 550, 300, 2000),
         secs: clamp(Number(o.seconds) || 20, 8, 120),
         winSecs: clamp(Number(o.window_seconds) || 60, 15, 600),
         label: o.switch_label === undefined ? MENU_LABEL : o.switch_label,
@@ -4954,37 +5005,31 @@ registerProcessor('hud-rec',HudRec);`;
       };
     }
 
-    /* stlačenie na entite: po chvíli sa body začnú rozchádzať, po hold_ms sa otvorí ponuka */
-    _pressStart(e) {
-      this._holdFired = false;
-      this._pressCancel();
-      if (!this._menuCfg || this._menuOn || this._camOpen || (this._panel && !this._panel.hidden)) return;
-      if (e.button != null && e.button > 0) return;
-      if (this._phase !== 'idle' && this._phase !== 'error') return;
-      const orb = this._orb;
-      const r = orb && orb.c.getBoundingClientRect();
-      if (!r || !r.width || !orb.c.width) return;
-      const k = r.width / orb.c.width;
-      if (Math.hypot(e.clientX - (r.left + orb.geo.cx * k), e.clientY - (r.top + orb.geo.cy * k)) > orb.geo.R * k * 1.25) return;
-      const p = (this._press = { x: e.clientX, y: e.clientY });
-      p.cue = setTimeout(() => {
-        if (this._press === p) orb.hold = 0.45;
-      }, 170);
-      p.fire = setTimeout(() => {
-        if (this._press !== p) return;
-        this._press = null;
-        this._holdFired = true;
-        this._menuOpen();
-      }, this._menuCfg.holdMs);
-    }
-
-    _pressCancel() {
-      const p = this._press;
-      if (!p) return;
-      this._press = null;
-      clearTimeout(p.cue);
-      clearTimeout(p.fire);
-      if (!this._menuOn && this._orb) this._orb.hold = 0;
+    /* tlačidlo ponuky: ukáže sa, keď má ponuka čo ponúknuť; ikona podľa rozloženia, ktoré sa na tejto obrazovke otvorí */
+    _menuBtnSync() {
+      const b = this._menuBtn;
+      if (!b || !this._hud) return;
+      const can = !!this._menuCfg && this._menuGuides().length > 0;
+      if (b.hidden === can) b.hidden = !can;
+      if (!can) return;
+      const hud = this._hud;
+      const kind = this._menuOn && this._satMode ? (this._satMode === 'orbit' ? 'orbit' : 'string')
+        : !hud.classList.contains('stack') && !hud.classList.contains('scroll') ? 'orbit' : 'string';
+      if (b._kind !== kind) {
+        b._kind = kind;
+        b.innerHTML = MENU_ICON[kind];
+      }
+      const on = !!this._menuOn;
+      if (b._on !== on) {
+        b._on = on;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      }
+      const busy = !on && (!!this._camOpen || (this._phase !== 'idle' && this._phase !== 'error'));
+      if (b._busy !== busy) {
+        b._busy = busy;
+        b.classList.toggle('busy', busy);
+      }
     }
 
     /* čo ponuka práve vie ponúknuť */
@@ -5025,6 +5070,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._replyEl.classList.remove('long');
       this._refit();
       this._satSync(true);
+      this._menuBtnSync();
     }
 
     _menuClose() {
@@ -5035,6 +5081,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._setPhase(this._phase);
       if (this._phase === 'idle' || this._phase === 'error') this._showHint();
       this._satSync(true);
+      this._menuBtnSync();
     }
 
     _menuPick(kind) {
@@ -6139,7 +6186,19 @@ registerProcessor('hud-rec',HudRec);`;
       this._quietEl.innerHTML = SAT_ICON.mute;
       this._quietEl.hidden = true;
       status.append(el('span', 'dot'), this._statusTxt, this._quietEl);
-      top.append(status);
+      // tlačidlo ručnej ponuky (druhá vrstva satelitov) pre toho, kto nehovorí
+      const mb = el('button', 'mbtn');
+      mb.type = 'button';
+      mb.hidden = true;
+      mb.setAttribute('aria-label', this._t.menuBtn);
+      mb.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this._menuOn) return this._menuClose();
+        if (this._camOpen || (this._phase !== 'idle' && this._phase !== 'error')) return;
+        this._menuOpen();
+      });
+      this._menuBtn = mb;
+      top.append(status, mb);
       this._statusEl = status;
       this._entsSeen = this._hass.entities;
       this._labelLv = this._scanLabels();
@@ -6149,6 +6208,13 @@ registerProcessor('hud-rec',HudRec);`;
       this._minute.push(() => this._refreshStatus());
       this._minute.push(() => this._quietSync());
       this._quietSync();
+      if (this._uaModel === undefined) {
+        this._uaModel = '';
+        try {
+          const ud = navigator.userAgentData;
+          if (ud && ud.getHighEntropyValues) ud.getHighEntropyValues(['model']).then((v) => { this._uaModel = (v && v.model) || ''; }).catch(() => {});
+        } catch (e) { /* prehliadač model neprezradí */ }
+      }
       status.addEventListener('click', (e) => {
         e.stopPropagation();
         this._openPanel();
@@ -6330,16 +6396,6 @@ registerProcessor('hud-rec',HudRec);`;
       });
       hud.append(this._camLayer);
 
-      // prehľad stavu domu
-      clearTimeout(this._panelTimer);
-      this._panel = el('div', 'panel');
-      this._panel.hidden = true;
-      this._panel.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this._closePanel();
-      });
-      hud.append(this._panel);
-      this._minute.push(() => this._panel && !this._panel.hidden && this._renderPanel());
       this._cams = (c.cameras || []).map(asEnt).filter((x) => x.entity).map((x, i) => Object.assign({ number: i + 1 }, x));
       for (const cam of this._cams) {
         const triggers = [].concat(cam.trigger || []).filter(Boolean);
@@ -6363,24 +6419,7 @@ registerProcessor('hud-rec',HudRec);`;
         if (a.mode === 'dialog' || !Recorder.supported) return;
         try { Recorder.graph(); } catch (e) { /* ignore */ }
       }, { passive: true });
-      // dlhé stlačenie entity otvorí ponuku pre toho, kto nehovorí
-      const pressEnd = () => this._pressCancel();
-      hud.addEventListener('pointerdown', (e) => this._pressStart(e));
-      hud.addEventListener('pointerup', pressEnd);
-      hud.addEventListener('pointercancel', pressEnd);
-      hud.addEventListener('pointerleave', pressEnd);
-      hud.addEventListener('pointermove', (e) => {
-        if (this._press && Math.hypot(e.clientX - this._press.x, e.clientY - this._press.y) > 14) this._pressCancel();
-      });
-      hud.addEventListener('contextmenu', (e) => {
-        if (this._press || this._holdFired || this._menuOn) e.preventDefault();
-      });
       hud.addEventListener('click', (e) => {
-        if (this._holdFired) {
-          // pustenie prsta po dlhom stlačení nie je ťuknutie
-          this._holdFired = false;
-          return;
-        }
         if (this._menuOn) {
           // ťuknutie mimo satelitu ponuku zavrie
           this._menuClose();
@@ -6531,7 +6570,6 @@ registerProcessor('hud-rec',HudRec);`;
         if (this._alertTop != null && rank > this._alertTop && rank >= 2) orb.touch([0, 0, 1]);
       }
       this._alertTop = rank;
-      if (this._panel && !this._panel.hidden) this._renderPanel();
     }
 
     _since(iso) {
@@ -6542,70 +6580,6 @@ registerProcessor('hud-rec',HudRec);`;
       if (min < 60) return `${min} min`;
       const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
       return d.toDateString() === new Date().toDateString() ? `${this._t.since} ${hm}` : `${this._t.since} ${d.getDate()}.${d.getMonth() + 1}. ${hm}`;
-    }
-
-    _renderPanel() {
-      const t = this._t;
-      const rows = this._alertRows();
-      const act = rows.filter((r) => r.active).sort((x, y) => LEVELS[y.level] - LEVELS[x.level]);
-      const box = el('div', 'pbox');
-      const head = el('div', 'phead');
-      head.append(el('span', 't', t.statusTitle), el('span', 's', act.length ? t.count(act.length) : t.allOk));
-      box.append(head);
-      const add = (r, on) => {
-        const row = el('div', on ? `prow on l-${r.level}` : 'prow');
-        row.append(el('span', 'd'), el('span', 'n', on ? r.text : r.label), el('span', 's', on ? this._since(r.since) : r.state));
-        box.append(row);
-      };
-      for (const r of act) add(r, true);
-      for (const r of rows) if (!r.active) add(r, false);
-      if (!rows.length) box.append(el('div', 'pnote', t.noWatch));
-      // bočné menu a horná lišta HA bez hlasu: to isté ako povel „otvor mi menu“ / „zavri menu“
-      const hidden = !!this._kioskOn;
-      const menu = el('button', 'pmenu', hidden ? t.menuShow : t.menuHide);
-      menu.type = 'button';
-      menu.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this._closePanel();
-        this._kioskMenu(hidden, true);
-      });
-      // tichý režim: prepnutie platí do najbližšej hranice rozvrhu, potom ide zasa sám
-      const qOn = this._quietOn();
-      const qHm = this._quietUntil();
-      const quiet = el('button', qOn ? 'pmenu pquiet on' : 'pmenu pquiet');
-      quiet.type = 'button';
-      quiet.setAttribute('role', 'switch');
-      quiet.setAttribute('aria-checked', String(qOn));
-      const qt = el('span', 'qt');
-      qt.append(el('span', 'qn', t.quietName), el('span', 'qs', qOn ? t.quietOn(qHm) : t.quietOff(qHm)));
-      quiet.append(qt, el('span', 'qsw'));
-      quiet.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this._quietSet(!qOn);
-        this._openPanel();
-      });
-      // prehľady oblastí, ktoré majú satelit len na pozeranie (napríklad Čistička)
-      const areas = this._areaList();
-      if (areas.length) {
-        const pa = el('div', 'parea');
-        for (const a of areas) {
-          const bt = el('button', 'pmenu', t.arOpen(a.name));
-          bt.type = 'button';
-          bt.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this._closePanel();
-            this._winArea(a.id);
-          });
-          pa.append(bt);
-        }
-        box.append(pa);
-      }
-      // tlačidlo a pätička ostávajú na spodku okna viditeľné aj pri dlhom zozname
-      const end = el('div', 'pend');
-      end.append(quiet, menu, el('div', 'pperf', this._perfText()), el('div', 'pfoot', t.closeHint));
-      box.append(end);
-      this._panel.textContent = '';
-      this._panel.append(box);
     }
 
     /* ---------- tichý režim: odpovede len písomne ----------
@@ -6704,24 +6678,406 @@ registerProcessor('hud-rec',HudRec);`;
       if (on !== this._quietWas) {
         const was = this._quietWas;
         this._quietWas = on;
-        if (was !== undefined && this._panel && !this._panel.hidden) this._renderPanel();
+        if (was !== undefined && this._svcQuiet) this._svcQuiet();
       }
     }
 
+    /* ---------- obslužné okno (po ťuknutí na stavovú hlášku) ----------
+       Hore len to, čo práve niečo hlási; zoznam všetkého stráženého sa rozbalí na požiadanie. Pod tým posledné udalosti
+       za 24 hodín, oblasti so satelitmi len na pozeranie, tichý režim a hlasitosť, a obsluha tohto zariadenia. */
+    _svcOpen() {
+      return !!this._camOpen && this._winKind === 'service';
+    }
+
     _openPanel() {
-      if (!this._panel) return;
-      clearTimeout(this._panelTimer);
-      this._renderPanel();
-      this._panel.hidden = false;
-      this._panelTimer = setTimeout(() => this._closePanel(), 20000);
+      this._winService();
     }
 
     _closePanel() {
-      clearTimeout(this._panelTimer);
-      if (this._q && this._panel && !this._panel.hidden) this._q.min = 0;
-      if (!this._panel) return;
-      this._panel.hidden = true;
-      this._panel.textContent = '';
+      if (this._svcOpen()) this._closeCam();
+    }
+
+    /* hlasitosť hovorených odpovedí na tomto zariadení, 0 až 100 */
+    _voiceVol() {
+      if (this._vol == null) {
+        this._vol = 100;
+        try {
+          const v = Number(localStorage.getItem('hud-card-voice-vol'));
+          if (localStorage.getItem('hud-card-voice-vol') != null && Number.isFinite(v)) this._vol = clamp(Math.round(v), 0, 100);
+        } catch (e) { /* bez úložiska */ }
+      }
+      return this._vol;
+    }
+
+    /* Zariadenie Fully Kiosk, na ktorom karta práve beží (podľa rozhrania Fully alebo podľa modelu v popise prehliadača),
+       a jeho entita jasu obrazovky. Na inom zariadení (telefón) vráti null a jas sa neponúka. */
+    _fullyBright() {
+      const h = this._hass;
+      if (!h || !h.devices || !h.entities) return null;
+      const devs = Object.values(h.devices).filter((d) => d && (d.identifiers || []).some((i) => i && i[0] === 'fully_kiosk'));
+      if (!devs.length) return null;
+      let dev = null;
+      try {
+        const id = window.fully && window.fully.getDeviceId ? String(window.fully.getDeviceId()) : '';
+        if (id) dev = devs.find((d) => d.identifiers.some((i) => i[0] === 'fully_kiosk' && String(i[1]) === id)) || null;
+      } catch (e) { /* rozhranie Fully nie je zapnuté */ }
+      if (!dev) {
+        const ua = `${navigator.userAgent || ''} ${this._uaModel || ''}`;
+        const hit = devs.filter((d) => d.model && String(d.model).length >= 4 && ua.includes(String(d.model)));
+        if (hit.length === 1) dev = hit[0];
+      }
+      if (!dev) return null;
+      const mine = Object.values(h.entities).filter((e) => e && e.device_id === dev.id && String(e.entity_id).startsWith('number.'));
+      const ent = mine.find((e) => e.translation_key === 'screen_brightness')
+        || mine.find((e) => /(screen_brightness|jas_obrazovky)$/.test(e.entity_id) && !/(screensaver|setric)/.test(e.entity_id));
+      return ent && h.states[ent.entity_id] ? ent.entity_id : null;
+    }
+
+    /* čo sa dialo za posledných 24 hodín: skončené hlásenia a behy satelitov len na pozeranie, najnovšie prvé */
+    async _svcEvents() {
+      const now = Date.now();
+      if (this._svcEv && now - this._svcEv.t < 60000) return this._svcEv.list;
+      const t = this._t;
+      const h = this._hass;
+      const src = new Map();
+      for (const a of this._alerts || []) if (h.states[a.entity]) src.set(a.entity, { alert: a });
+      for (const c of this._satCands || []) if (c.ro && h.states[c.entity] && !src.has(c.entity)) src.set(c.entity, { sat: c });
+      const ids = Array.from(src.keys());
+      if (!ids.length) return (this._svcEv = { t: now, list: [] }).list;
+      const from = now - 86400000;
+      const res = await h.callWS({
+        type: 'history/history_during_period', start_time: new Date(from).toISOString(), entity_ids: ids,
+        minimal_response: true, no_attributes: true, significant_changes_only: false,
+      });
+      const list = [];
+      for (const id of ids) {
+        const x = src.get(id);
+        const st = h.states[id];
+        const dom = id.split('.')[0];
+        const dc = st.attributes.device_class;
+        const on = (v) => v !== 'unavailable' && v !== 'unknown' && (x.alert ? (x.alert.when != null ? [].concat(x.alert.when).map(String).includes(v) : ACTIVE.has(v)) : AR_ON.has(v));
+        const label = x.alert ? (x.alert.label || st.attributes.friendly_name || x.alert.name || id) : (x.sat.name || (this._satCfg && this._satCfg.names[id]) || st.attributes.friendly_name || id);
+        const text = (v) => {
+          if (x.alert && x.alert.name) return x.alert.name;
+          if (dom === 'binary_sensor' && dc === 'problem') return label;
+          if (x.sat) return `${label}: ${t.arRun.toLowerCase()}`;
+          let say = v;
+          try { if (h.formatEntityState) say = h.formatEntityState(st, v); } catch (e) { /* staršia verzia HA */ }
+          return `${label}: ${String(say).toLowerCase()}`;
+        };
+        const mine = [];
+        let at = null;
+        let was = '';
+        for (const r of (res && res[id]) || []) {
+          const v = r.s != null ? r.s : r.state;
+          const tm = r.lu != null ? r.lu * 1000 : r.lc != null ? r.lc * 1000 : Date.parse(r.last_changed || r.last_updated);
+          if (!Number.isFinite(tm)) continue;
+          if (on(v)) {
+            if (at == null) {
+              at = Math.max(tm, from);
+              was = v;
+            }
+          } else if (at != null) {
+            if (tm - at >= 20000) mine.push({ t0: at, t1: tm, text: text(was) });
+            at = null;
+          }
+        }
+        // čo ešte trvá, je hore medzi upozorneniami; čo sa deje stále dookola (dúchadlo), by zoznam zahltilo
+        if (mine.length <= 6) list.push(...mine);
+      }
+      list.sort((a, b) => b.t1 - a.t1);
+      const d0 = new Date();
+      d0.setHours(0, 0, 0, 0);
+      const hm = (x) => { const d = new Date(x); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+      for (const e of list) {
+        const min = (e.t1 - e.t0) / 60000;
+        e.when = `${e.t0 >= d0.getTime() ? t.svcToday : t.svcYday} ${hm(e.t0)} · ${min < 1 ? t.svcShort : this._dur(min)}`;
+      }
+      this._svcEv = { t: now, list };
+      return list;
+    }
+
+    /* verzia karty na tomto zariadení a či už Home Assistant nemá novšiu (stačí načítať znova) */
+    _svcVersion() {
+      const t = this._t;
+      const st = this._hass.states;
+      let id = st['update.hud_card'] ? 'update.hud_card' : '';
+      if (!id) for (const k of Object.keys(st)) if (k.startsWith('update.') && /hud[-_ ]?card/i.test(`${k} ${st[k].attributes.title || ''} ${st[k].attributes.release_url || ''}`)) { id = k; break; }
+      const inst = id ? String(st[id].attributes.installed_version || '').replace(/^v/i, '') : '';
+      const num = (v) => String(v).split('.').map((n) => parseInt(n, 10) || 0);
+      let newer = false;
+      if (inst) {
+        const a = num(inst);
+        const b = num(VERSION);
+        for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) { newer = (a[i] || 0) > (b[i] || 0); break; }
+      }
+      return { old: newer, text: `${t.svcVer(VERSION)}${newer ? ` · ${t.svcOld(inst)}` : inst ? ` · ${t.svcCurrent}` : ''}` };
+    }
+
+    _winService() {
+      const t = this._t;
+      if (this._menuOn) this._menuClose();
+      const { body, token } = this._winShell('service', t.svcTitle, '');
+      body.classList.add('svc');
+      const grid = el('div', 'svcg');
+      const A = el('div', 'svcol');
+      const B = el('div', 'svcol');
+      grid.append(A, B);
+      body.append(grid);
+      const live = () => this._camToken === token;
+      const hmOf = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+      // ----- upozornenia: len to, čo práve niečo hlási
+      const secA = this._winSec(A, t.svcAlerts);
+      const boxA = el('div', 'svlist');
+      secA.append(boxA);
+      let open = false;
+      let sigA = '';
+      const alerts = () => {
+        const rows = this._alertRows();
+        const act = rows.filter((r) => r.active).sort((x, y) => LEVELS[y.level] - LEVELS[x.level]);
+        const sig = `${open}|${Math.floor(Date.now() / 60000)}|${rows.map((r) => `${r.active ? 1 : 0}${r.level}${r.text}${r.active ? r.since : r.state}`).join('|')}`;
+        if (sig === sigA) return;
+        sigA = sig;
+        const out = [];
+        const more = el('button', 'svmore', `${t.svcWatch(rows.length)} ${open ? '‹' : '›'}`);
+        more.type = 'button';
+        more.setAttribute('aria-expanded', String(open));
+        more.addEventListener('click', (e) => {
+          e.stopPropagation();
+          open = !open;
+          alerts();
+          this._camDirty = true;
+        });
+        for (const r of act) {
+          const row = el('div', `svrow on l-${r.level}`);
+          row.append(el('span', 'd'), el('span', 'n', r.text), el('span', 's', this._since(r.since)));
+          out.push(row);
+        }
+        if (!act.length) {
+          const okRow = el('div', 'svok');
+          okRow.append(el('span', 'd'), el('span', '', rows.length ? t.svcOk : t.noWatch));
+          if (rows.length) okRow.append(more);
+          out.push(okRow);
+        } else if (rows.length > act.length) {
+          more.classList.add('alone');
+          out.push(more);
+        }
+        if (open) {
+          for (const r of rows) {
+            if (r.active) continue;
+            const row = el('div', 'svrow');
+            row.append(el('span', 'd'), el('span', 'n', r.label), el('span', 's', r.state));
+            out.push(row);
+          }
+        }
+        boxA.replaceChildren(...out);
+      };
+
+      // ----- posledné udalosti
+      const secE = this._winSec(A, t.svcEvents);
+      const boxE = el('div', 'svlist');
+      boxE.append(el('div', 'svnote', t.winLoading));
+      secE.append(boxE);
+      this._svcEvents().then((list) => {
+        if (!live()) return;
+        if (!list.length) boxE.replaceChildren(el('div', 'svnote', t.svcNoEvents));
+        else {
+          boxE.replaceChildren(...list.slice(0, 5).map((e) => {
+            const row = el('div', 'svrow');
+            row.append(el('span', 'd'), el('span', 'n', e.text), el('span', 's', e.when));
+            return row;
+          }));
+        }
+        this._camDirty = true;
+      }).catch((e) => {
+        console.warn('hud-card: posledné udalosti', e);
+        if (live()) boxE.replaceChildren(el('div', 'svnote', t.svcEvErr));
+      });
+
+      // ----- oblasti so satelitmi len na pozeranie (napríklad Čistička): stav v riadkoch a vstup do prehľadu
+      const boxR = el('div', 'svcol');
+      A.append(boxR);
+      let sigR = '';
+      const areas = () => {
+        const hs = this._hass;
+        const list = this._areaList();
+        const rows = this._alertRows();
+        const now = Date.now();
+        const sig = `${Math.floor(now / 60000)}|${list.map((a) => a.run.map((c) => { const x = hs.states[c.entity]; return x ? `${x.state}@${x.last_changed}` : '-'; }).join(',')).join('|')}|${rows.map((r) => (r.active ? r.text : '')).join('')}`;
+        if (sig === sigR) return;
+        sigR = sig;
+        boxR.replaceChildren(...list.map((a) => {
+          const sec = el('div', 'wsec');
+          sec.append(el('div', 'wh', a.name));
+          const tile = el('button', 'svtile');
+          tile.type = 'button';
+          const tx = el('span', 't');
+          for (const c of a.run.slice(0, 4)) {
+            const st = hs.states[c.entity];
+            const name = c.name || this._satCfg.names[c.entity] || (st && st.attributes.friendly_name) || c.entity;
+            const on = !!st && !unavailable(st) && AR_ON.has(st.state);
+            const min = st ? Math.max(0, (now - Date.parse(st.last_changed)) / 60000) : 0;
+            const over = on && c.lim > 0 && min >= c.lim;
+            const line = el('span');
+            const say = el(on ? 'em' : 'span', over ? 'w' : '', !st || unavailable(st) ? t.noSignal : on ? (over ? t.arLong : t.arRun).toLowerCase() : t.arIdle.toLowerCase());
+            line.append(el('b', '', name), ' · ', say);
+            if (st && !unavailable(st)) line.append(on ? ` · ${min >= 1 ? this._dur(min) : t.justNow}` : ` · ${t.svcSince(hmOf(st.last_changed))}`);
+            tx.append(line);
+          }
+          const act = [];
+          (this._alerts || []).forEach((x, i) => {
+            if (rows[i] && rows[i].active && this._areaOf(x.entity) === a.id) act.push(rows[i].text);
+          });
+          if (act.length) tx.append(el('span', 'w', act.join(' · ')));
+          tile.append(tx, el('span', 'go', `${t.svcOverview} ›`));
+          tile.setAttribute('aria-label', t.arOpen(a.name));
+          tile.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._winArea(a.id);
+          });
+          sec.append(tile);
+          return sec;
+        }));
+      };
+
+      // ----- hlas: tichý režim a hlasitosť odpovedí
+      const secV = this._winSec(B, t.svcVoice);
+      const sw = el('button', 'svsw');
+      sw.type = 'button';
+      sw.setAttribute('role', 'switch');
+      const swT = el('span', 't');
+      const swN = el('b', '', t.quietName);
+      const swS = el('i');
+      swT.append(swN, swS);
+      sw.append(swT, el('span', 'sw'));
+      const quiet = () => {
+        const on = this._quietOn();
+        const hm = this._quietUntil();
+        sw.classList.toggle('on', on);
+        sw.setAttribute('aria-checked', String(on));
+        swS.textContent = on ? t.quietOn(hm) : t.quietOff(hm);
+      };
+      sw.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._quietSet(!this._quietOn());
+        quiet();
+      });
+      const slider = (label, value, onInput, onDone, min = 0) => {
+        const row = el('label', 'svsl');
+        const inp = el('input');
+        inp.type = 'range';
+        inp.min = String(min);
+        inp.max = '100';
+        inp.step = '5';
+        inp.setAttribute('aria-label', label);
+        const out = el('span');
+        const show = (v) => {
+          inp.style.setProperty('--p', `${v}%`);
+          out.textContent = `${Math.round(v)} %`;
+        };
+        inp.value = String(value);
+        show(value);
+        inp.addEventListener('input', () => {
+          show(Number(inp.value));
+          this._winTouch();
+          if (onInput) onInput(Number(inp.value));
+        });
+        inp.addEventListener('change', () => onDone && onDone(Number(inp.value)));
+        inp.addEventListener('click', (e) => e.stopPropagation());
+        row.append(el('b', '', label), inp, out);
+        row.addEventListener('click', (e) => e.stopPropagation());
+        row._set = (v) => {
+          inp.value = String(v);
+          show(v);
+        };
+        row._inp = inp;
+        return row;
+      };
+      const vol = slider(t.svcVol, this._voiceVol(), (v) => {
+        this._vol = v;
+        if (this._audio) { try { this._audio.volume = v / 100; } catch (e) { /* zariadenie hlasitosť zvuku nemení */ } }
+      }, (v) => {
+        try { localStorage.setItem('hud-card-voice-vol', String(v)); } catch (e) { /* bez úložiska */ }
+      });
+      secV.append(sw, vol);
+
+      // ----- toto zariadenie: jas (len tablet s Fully Kiosk), načítať znova, menu HA, verzia a výkon
+      const secD = this._winSec(B, t.svcDevice);
+      const bid = this._fullyBright();
+      let bright = null;
+      let brT = 0;
+      let brLast = 0;
+      if (bid) {
+        const bst = () => this._hass.states[bid];
+        const max = () => Number((bst() && bst().attributes.max) || 255) || 255;
+        const pct = () => clamp(Math.round((Number(bst() && bst().state) / max()) * 100), 5, 100);
+        const send = (v) => {
+          brLast = Date.now();
+          const p = this._hass.callService('number', 'set_value', { entity_id: bid, value: Math.round((v / 100) * max()) });
+          if (p && p.catch) p.catch((e) => console.warn('hud-card: jas', e));
+        };
+        bright = slider(t.svcBright, Number.isFinite(pct()) ? pct() : 50, (v) => {
+          // počas ťahania najviac štyri povely za sekundu
+          clearTimeout(brT);
+          brT = setTimeout(() => send(v), Math.max(0, 250 - (Date.now() - brLast)));
+        }, (v) => {
+          clearTimeout(brT);
+          send(v);
+        }, 5);
+        bright._pct = pct;
+        secD.append(bright);
+      }
+      const foot = el('div', 'svfoot');
+      const reload = el('button', 'wbtn ghost', t.svcReload);
+      reload.type = 'button';
+      reload.addEventListener('click', (e) => {
+        e.stopPropagation();
+        reload.classList.add('hot');
+        window.location.reload();
+      });
+      const hidden = !!this._kioskOn;
+      const menu = el('button', 'wbtn ghost', hidden ? t.svcMenuShow : t.svcMenuHide);
+      menu.type = 'button';
+      menu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._closeCam();
+        this._kioskMenu(hidden, true);
+      });
+      foot.append(reload, menu);
+      const ver = el('div', 'svver');
+      const version = () => {
+        const v = this._svcVersion();
+        const txt = `${v.text} · ${this._perfText()}`;
+        if (ver.textContent !== txt) ver.textContent = txt;
+        ver.classList.toggle('old', v.old);
+        reload.classList.toggle('hot', v.old);
+      };
+      secD.append(foot, ver);
+
+      alerts();
+      areas();
+      quiet();
+      version();
+      this._svcTick = () => {
+        if (!live()) {
+          this._svcTick = null;
+          return;
+        }
+        version();
+      };
+      this._svcQuiet = () => (live() ? quiet() : (this._svcQuiet = null));
+      this._winRefresh = () => {
+        if (!live()) return;
+        alerts();
+        areas();
+        // jas zmenený inde (iný panel, automatizácia) sa prejaví aj tu, ale nie počas ťahania
+        if (bright && Date.now() - brLast > 3000 && document.activeElement !== bright._inp && this.shadowRoot.activeElement !== bright._inp) {
+          const p = bright._pct();
+          if (Number.isFinite(p) && String(p) !== bright._inp.value) bright._set(p);
+        }
+      };
+      this._camDirty = true;
     }
 
     /* ---------- rozhovor ---------- */
@@ -6739,6 +7095,7 @@ registerProcessor('hud-rec',HudRec);`;
       if (this._phaseEl) this._phaseEl.textContent = fail && phase !== 'error' ? this._t.deny : wait ? this._t.micWait : this._t[phase] || phase;
       // otvorená ponuka si drží svoj nápis
       if (this._menuOn && this._phaseEl && (phase === 'idle' || phase === 'error')) this._phaseEl.textContent = this._t.menuPhase;
+      this._menuBtnSync();
     }
 
     /* dotyk rozvlní guľu od miesta, kde sa jej prst dotkol */
@@ -7429,6 +7786,11 @@ registerProcessor('hud-rec',HudRec);`;
       // okno ponuky: po zavretí sa vráti ponuka; po vykonaní voľby alebo po vypršaní času sa zavrie aj ona
       const kind = this._winKind;
       this._winKind = null;
+      if (kind === 'service') {
+        this._svcTick = null;
+        this._svcQuiet = null;
+        if (this._q) this._q.min = 0;
+      }
       if (kind && this._menuOn) {
         if (why === 'done' || why === 'timeout') this._menuClose();
         else this._menuT = Date.now();
@@ -7660,6 +8022,7 @@ registerProcessor('hud-rec',HudRec);`;
       };
       audio.onended = end;
       audio.onerror = end;
+      try { audio.volume = this._voiceVol() / 100; } catch (e) { /* zariadenie hlasitosť zvuku nemení */ }
       audio.src = full;
       this._setPhase('speaking');
       const p = audio.play();

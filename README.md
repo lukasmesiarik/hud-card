@@ -8,7 +8,8 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 - Kamery na povel („ukáž kameru 3“, „ukáž parkovisko“, „ukáž kamery“) aj automaticky podľa spúšťača. Živý obraz ide cez prehrávač Home Assistanta, mriežka všetkých kamier je tiež naživo. Kamera s otáčaním má pod obrazom uložené predvoľby a šípky („ukáž terasu“, „kamera na bazén“).
 - Predpoveď počasia na povel („aká je predpoveď“, „ako bude zajtra“, „bude v sobotu pršať“, „ako bude večer“, „predpoveď na týždeň“). Dáta berie z entity `weather` cez `weather.get_forecasts`, odpoveď zobrazí a prečíta hlasom asistenta. Aktuálne počasie („aké je počasie“) ostáva na asistentovi.
 - Povely pre kamery a „stav domu“ vybaví karta sama. Vetu o inom zariadení, v ktorej sa slovo kamera len vyskytuje („zapni Kamera 1 Reflektor“), aj dlhší povel pri otvorenej kamere („vypni telku“) pustí asistentovi; obraz zavrie „zavri“ alebo „zavri kameru“.
-- Stavová hláška s tromi úrovňami (oznam, upozornenie, poplach). Ťuknutím sa otvorí prehľad Stav domu.
+- Stavová hláška so štyrmi stupňami (oznam, upozornenie, výstraha, poplach). Ťuknutím sa otvorí okno **Obsluha**: čo sa práve hlási, posledné udalosti, tichý režim, hlasitosť odpovedí, jas tabletu a verzia karty.
+- Ručná ponuka bez hlasu: tlačidlo vpravo hore v rovnakom skle ako satelity.
 - Entita reaguje na počasie, teplotu, dotyk, prijatý povel a poplach.
 - Satelitná funkcia: čo v dome práve beží (hudba, vysávač, sauna), obieha okolo entity ako satelit na vodítku, s obrázkom, popisom a základným ovládaním.
 - Rozloženie sa prispôsobí telefónu, tabletu aj monitoru.
@@ -55,6 +56,18 @@ Jednotlivé farby palety sa dajú prepísať voľbami `accent`, `warn`, `notice`
 | `hud_poplach` | Poplach | Červená, maják s rozpadom naplno, okraje obrazovky pulzujú |
 
 Hlási sa stav zapnuté, otvorené, odomknuté alebo spustené. Upozornenie, ktoré trvá 30 minút, prejde na výstrahu (`escalate_minutes`). Výpadok senzora so stupňom výstraha alebo poplach sa hlási ako upozornenie. Vlastný text hlášky, iný stav alebo iný čas sa dajú doplniť v nastavení `alerts`.
+
+### Okno Obsluha
+
+Ťuknutie na hlášku (alebo „aký je stav domu“) otvorí okno Obsluha, rovnakým oknom a animáciou ako kamery či počasie. Nevypisuje, čo je v poriadku; ukáže len to, čo má zmysel:
+
+- **Upozornenia.** Čo sa práve hlási, od najvážnejšieho, vo farbe stupňa a s časom, odkedy. Keď nič, jeden riadok „Všetko v poriadku“. Ťuknutie na „stráži sa 13 vecí ›“ rozbalí celý zoznam sledovaných vecí so stavmi.
+- **Posledné udalosti.** Čo sa za 24 hodín stalo a už skončilo (otvorené dvere, beh čerpadla), najviac päť, od najnovšej, s časom a trvaním. Bliknutia kratšie ako 20 sekúnd a veci, ktoré sa striedajú stále dookola (dúchadlo), sa nevypisujú.
+- **Oblasti** so satelitmi len na pozeranie (napríklad Čistička): stav každého zariadenia v riadku a vstup do prehľadu oblasti.
+- **Hlas.** Prepínač tichého režimu a hlasitosť hovorených odpovedí (pamätá sa pre každé zariadenie zvlášť).
+- **Toto zariadenie.** Jas obrazovky, „Načítať znova“, zobrazenie menu HA a verzia karty s výkonom. Keď má Home Assistant už novšiu kartu, než beží na zariadení, riadok to povie a tlačidlo „Načítať znova“ sa zvýrazní.
+
+Jas obrazovky sa ponúka len na tablete s integráciou Fully Kiosk, a len keď karta vie, že beží práve na ňom: podľa modelu zariadenia v popise prehliadača (napríklad `SM-T733`), alebo cez rozhranie Fully (Advanced Web Settings → Enable JavaScript Interface). Jas ide cez entitu `number` tabletu a nejde pod 5 %.
 
 ## Inštalácia cez Marketplace
 
@@ -160,7 +173,7 @@ Všetky nastavenia sú popísané v hlavičke súboru `hud-card.js`.
 
 ## Tichý režim
 
-V tichom režime entita odpovedá **len písomne**, hlas sa neprehráva. Zapína sa sám podľa rozvrhu (predvolene 22:00 – 7:00) a dá sa prepnúť v prehľade **Stav domu** (ťuknutie na stavovú hlášku) alebo hlasom: „zapni tichý režim“, „vypni tichý režim“. Ručné prepnutie platí do najbližšej hranice rozvrhu (22:00 alebo 7:00), potom ide zasa rozvrh. Pamätá sa pre každé zariadenie zvlášť. Kým je zapnutý, pri stavovej hláške je značka prečiarknutého reproduktora.
+V tichom režime entita odpovedá **len písomne**, hlas sa neprehráva. Zapína sa sám podľa rozvrhu (predvolene 22:00 – 7:00) a dá sa prepnúť v okne **Obsluha** (ťuknutie na stavovú hlášku) alebo hlasom: „zapni tichý režim“, „vypni tichý režim“. Ručné prepnutie platí do najbližšej hranice rozvrhu (22:00 alebo 7:00), potom ide zasa rozvrh. Pamätá sa pre každé zariadenie zvlášť. Kým je zapnutý, pri stavovej hláške je značka prečiarknutého reproduktora.
 
 ```yaml
 quiet:
@@ -176,7 +189,7 @@ Karta na svojom dashboarde skryje hornú lištu aj bočné menu Home Assistanta,
 Ako sa k menu a lište dostať:
 
 - Hlasom: „otvor mi menu“ ich vráti, „zavri menu“ ich skryje. Karta rozumie aj „zobraz bočné menu“ a „skry bočné menu“.
-- Dotykom: ťukni na stavovú hlášku vľavo hore; v prehľade je dole tlačidlo „Zobraziť menu a lištu HA“.
+- Dotykom: ťukni na stavovú hlášku vľavo hore; v okne Obsluha je tlačidlo „Zobraziť menu HA“.
 - Zobrazené menu sa po dvoch minútach skryje samo. Pri úprave dashboardu sa neskrýva.
 
 ```yaml
@@ -201,7 +214,7 @@ insets: { top: 30 }        # ručný odstup obsahu v px (top, right, bottom, lef
 
 ## Satelitná funkcia
 
-Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Popis je vždy vodorovne a vlečie sa za satelitom. Ťuknutím na satelit sa pred ním rozbalí lišta tlačidiel (oproti popisu, pozdĺž dráhy: hore a dole vodorovná, po stranách zvislá; ak tam nie je miesto, nájde si najbližšie voľné pri satelite) a ostatné satelity ustúpia do pozadia; kým sú rozbalené, obeh stojí, a po 12 sekundách bez dotyku sa zbalia. Ťuknutie mimo satelitu je hlas ako doteraz.
+Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Satelity sú z priesvitného skla so žiarou vo farbe entity, aby neboli ostrejšie ani tmavšie než ona. Popis je vždy vodorovne a vlečie sa za satelitom. Ťuknutím na satelit sa pred ním rozbalí lišta tlačidiel (oproti popisu, pozdĺž dráhy: hore a dole vodorovná, po stranách zvislá; ak tam nie je miesto, nájde si najbližšie voľné pri satelite) a ostatné satelity ustúpia do pozadia; kým sú rozbalené, obeh stojí, a po 12 sekundách bez dotyku sa zbalia. Ťuknutie mimo satelitu je hlas ako doteraz.
 
 Kým satelity bežia, entita im ustúpi: zmenší sa a posunie tak, aby sa celý obeh zmestil medzi údaje vľavo, okraj obrazovky a text rozhovoru pod entitou. Na tablete 1280 × 800 je to asi o štvrtinu. Keď posledný satelit zmizne, entita sa vráti. Na úzkej obrazovke (telefón na výšku, okno 4 : 3) stoja satelity v riadku pod entitou a tlačidlá sa rozbalia pod popisom.
 
@@ -243,7 +256,7 @@ satellites:
 
 ### Prehľad oblasti
 
-Oblasť z Home Assistanta, v ktorej je aspoň jeden satelit len na pozeranie, má vlastné okno (napríklad **Čistička**). Otvoríš ho ťuknutím na taký satelit, tlačidlom „Prehľad: Čistička“ v prehľade Stav domu alebo hlasom („ukáž čističku“, „stav čističky“).
+Oblasť z Home Assistanta, v ktorej je aspoň jeden satelit len na pozeranie, má vlastné okno (napríklad **Čistička**). Otvoríš ho ťuknutím na taký satelit, dlaždicou oblasti v okne Obsluha alebo hlasom („ukáž čističku“, „stav čističky“).
 
 - Hore veta o stave: „Všetko v poriadku“, alebo čo sa práve hlási a odkedy, vo farbe stupňa.
 - Karta pre každý satelit oblasti: či beží a ako dlho, koľko bežal dnes a kedy naposledy, pás posledných 24 hodín a stĺpce za 10 dní. Krátke a riedke behy (čerpadlo) sa rátajú počtom spustení, dlhé (dúchadlo) hodinami.
@@ -253,7 +266,8 @@ Okno nič neovláda a nepotrebuje žiadne nastavenie; riadi sa oblasťou a ští
 
 ## Druhá vrstva: ponuka bez hlasu
 
-Pre toho, kto z nejakého dôvodu nemôže hovoriť. **Dlhé stlačenie entity** (0,55 s): body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace satelity:
+Pre toho, kto z nejakého dôvodu nemôže hovoriť. **Tlačidlo vpravo hore** (kruh v rovnakom skle ako satelity; ikona napovedá, čo sa stane: na tablete entita so satelitmi na dráhe, na telefóne entita so satelitmi na vodítku): body entity sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace satelity. Druhé ťuknutie na tlačidlo ponuku zavrie; počas rozhovoru a pri otvorenom okne je tlačidlo stlmené. Dlhé stlačenie entity už ponuku neotvára (do verzie 2.26 to tak bolo), voľba `hold_ms` sa nepoužíva.
+
 
 | Satelit | Čo otvorí |
 |---|---|
@@ -274,7 +288,6 @@ Zámky a alarm sa v okne Zapnúť / vypnúť neponúkajú, ani keby mali štíto
 ```yaml
 menu:                       # false = druhá vrstva vypnutá
   items: [music, switch, vacuum, weather, cameras]
-  hold_ms: 550
   seconds: 20
   window_seconds: 60
   switch_label: hud_prepinac
@@ -297,7 +310,7 @@ Karta kreslí 31 snímok za sekundu. Všetko, čo sa len posúva (satelity na dr
 
 **Regulátor plynulosti.** Karta priebežne meria, koľko snímok zariadenie naozaj stihne. Keď ich viac než polovica mešká, plátna sa začnú kresliť v nižšom rozlíšení (o pätinu, najviac o 40 %, nikdy pod jeden bod na pixel). Ak to nepomôže, rozlíšenie sa vráti, lebo príčina je inde. Keď má zariadenie asi 20 sekúnd rezervu, rozlíšenie sa skúsi vrátiť. Rozloženie, texty a okná sa pritom nemenia.
 
-**Koľko to robí u mňa.** Ťukni na stavovú hlášku hore. Prehľad „Stav domu“ ukáže riadok `Výkon: 30 snímok/s · najmenej 22 · rozlíšenie 100 %`: aktuálny stav, najslabšiu chvíľu od posledného zavretia prehľadu (napríklad počas hlasu alebo kamier) a rozlíšenie plátien.
+**Koľko to robí u mňa.** Ťukni na stavovú hlášku hore. Okno Obsluha má dole riadok `Karta 2.27.0 · aktuálna · Výkon: 30 snímok/s · najmenej 22 · rozlíšenie 100 %`: aktuálny stav, najslabšiu chvíľu od posledného zavretia okna (napríklad počas hlasu alebo kamier) a rozlíšenie plátien.
 
 ```yaml
 adaptive: false     # regulátor vypnutý, plátna vždy v plnom rozlíšení
