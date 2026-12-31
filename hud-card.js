@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.30.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.31.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -142,6 +142,10 @@
  *     vysávač   entita vacuum so štítkom: miestnosť a priebeh zo snímačov toho istého zariadenia · pauza · do doku
  *     kúrenie   entita climate so štítkom (napr. sauna): teplota a cieľ · vypnúť
  *     iné       čokoľvek so štítkom, čo má stav zapnuté: názov a ako dlho beží · vypnúť
+ *     svetlo    každé zapnuté svetlo (samo, bez štítku): satelit žiari farbou svetla a oblúk okolo disku ukazuje jas.
+ *               Po rozbalení pás prepína, čo nastavuje prstenec okolo satelitu: jas · teplota bielej · farba (len to,
+ *               čo svetlo vie). Guľôčka sa ťahá po obvode, alebo sa na prstenec ťukne; posledné tlačidlo svetlo vypne.
+ *               Svetlo, ktoré vie len zapnúť a vypnúť, má iba tlačidlo vypnúť. Keď je dráha plná, svetlá ustúpia ostatným.
  *   Štítok v Home Assistantovi: HUD satelit (hud_satelit).
  *   LEN NA POZERANIE: štítok HUD satelit info (hud_satelit_info) – satelit ukáže stav a ako dlho beží, tlačidlá nemá.
  *   Snímače (binary_sensor, sensor) sú také vždy. Hodí sa na to, čo sa z chodby ovládať nemá (čerpadlo, dúchadlo).
@@ -154,6 +158,7 @@
  *   satellites: false               # celú funkciu vypnúť; inak voliteľné doladenie:
  *   satellites:
  *     media: auto                   # auto = prehrávače Music Assistanta · false · alebo zoznam entít media_player
+ *     lights: auto                  # auto = všetky svetlá · false · alebo zoznam entít light
  *     label: hud_satelit            # iný štítok, alebo false = štítky nečítať
  *     info_label: hud_satelit_info  # štítok satelitu len na pozeranie; false = nečítať
  *     readonly: [switch.x]          # len na pozeranie bez štítku
@@ -219,7 +224,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.30.0';
+  const VERSION = '2.31.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -484,8 +489,12 @@
       noWatch: 'Karta zatiaľ nič nesleduje. Zariadenia doplníš v nastavení „alerts“.',
       satMusic: 'Hudba', satPaused: 'pozastavené', satVac: 'Vysávač', satOn: 'Beží', satLong: 'Beží pridlho', satOver: (d, lim) => `${d} · limit ${lim}`, satOpen: 'Ťuknutím rozbalíš ovládanie',
       satVolume: (n) => `Hlasitosť ${n}`, satTarget: (v) => `Cieľ ${v}`,
+      satLight: 'Svetlo', satBri: (n) => `Jas ${n} %`, satDial: 'Šípkami alebo ťahaním po obvode zmeníš hodnotu',
+      lightTone: { warm: 'teplá biela', neutral: 'neutrálna biela', cool: 'studená biela', white: 'biela' },
+      lightHue: ['červená', 'oranžová', 'žltá', 'zelená', 'tyrkysová', 'modrá', 'fialová', 'ružová'],
+      lightShort: { warm: 'Teplá', neutral: 'Neutrálna', cool: 'Studená', white: 'Biela', temp: 'Teplota', hue: 'Farba' },
       vacState: { cleaning: 'vysáva', returning: 'sa vracia do doku', paused: 'stojí', error: 'má problém' },
-      satBtn: { play: 'Prehrať', pause: 'Pozastaviť', resume: 'Pokračovať', prev: 'Predošlá skladba', next: 'Ďalšia skladba', off: 'Vypnúť', vdn: 'Tichšie', vup: 'Hlasnejšie', dock: 'Poslať do doku' },
+      satBtn: { play: 'Prehrať', pause: 'Pozastaviť', resume: 'Pokračovať', prev: 'Predošlá skladba', next: 'Ďalšia skladba', off: 'Vypnúť', vdn: 'Tichšie', vup: 'Hlasnejšie', dock: 'Poslať do doku', bri: 'Jas', temp: 'Teplota bielej', hue: 'Farba' },
       rooms: { 'living room': 'Obývačka', kitchen: 'Kuchyňa', bathroom: 'Kúpeľňa', 'master bedroom': 'Spálňa', wardrobe: 'Šatník', hall: 'Chodba', 'hall 1': 'Chodba',
         'hall 2': 'Chodba', corridor: 'Chodba', 'dining room': 'Jedáleň', study: 'Pracovňa', toilet: 'WC', balcony: 'Balkón' },
     },
@@ -537,8 +546,12 @@
       noWatch: 'Nothing is being watched yet. Add devices under "alerts".',
       satMusic: 'Music', satPaused: 'paused', satVac: 'Vacuum', satOn: 'Running', satLong: 'Running too long', satOver: (d, lim) => `${d} · limit ${lim}`, satOpen: 'Tap for controls',
       satVolume: (n) => `Volume ${n}`, satTarget: (v) => `Target ${v}`,
+      satLight: 'Light', satBri: (n) => `Brightness ${n} %`, satDial: 'Use the arrow keys or drag around the rim to change the value',
+      lightTone: { warm: 'warm white', neutral: 'neutral white', cool: 'cool white', white: 'white' },
+      lightHue: ['red', 'orange', 'yellow', 'green', 'turquoise', 'blue', 'purple', 'pink'],
+      lightShort: { warm: 'Warm', neutral: 'Neutral', cool: 'Cool', white: 'White', temp: 'White', hue: 'Colour' },
       vacState: { cleaning: 'is cleaning', returning: 'is returning to the dock', paused: 'is paused', error: 'has a problem' },
-      satBtn: { play: 'Play', pause: 'Pause', resume: 'Resume', prev: 'Previous track', next: 'Next track', off: 'Turn off', vdn: 'Quieter', vup: 'Louder', dock: 'Send to the dock' },
+      satBtn: { play: 'Play', pause: 'Pause', resume: 'Resume', prev: 'Previous track', next: 'Next track', off: 'Turn off', vdn: 'Quieter', vup: 'Louder', dock: 'Send to the dock', bri: 'Brightness', temp: 'White temperature', hue: 'Colour' },
       rooms: {},
     },
   };
@@ -1039,6 +1052,28 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sbn:active,.sbn.hot{background:color-mix(in srgb,var(--sc) 38%,transparent)}
 .sbn.na:active{background:none}
 .sbn:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(3)}}
+/* svetlo: prstenec okolo rozbaleného satelitu. Rozmery píše skript (--dr = polomer, --dt = hrúbka), farby podľa režimu. */
+.sd .sr{transition:opacity .2s linear}
+.sat.dial.open .sd .sr{opacity:0}
+.sdl{position:absolute;left:0;top:0;width:0;height:0;opacity:0;pointer-events:none}
+.sat.ro .sdl{display:none}
+.sat.open .sdl{z-index:3}
+.sdl .da{position:absolute;left:0;top:0;border-radius:50%;
+  -webkit-mask:radial-gradient(circle,transparent calc(var(--dr) - var(--dt) / 2 - .5px),#000 calc(var(--dr) - var(--dt) / 2 + .3px),#000 calc(var(--dr) + var(--dt) / 2 - .3px),transparent calc(var(--dr) + var(--dt) / 2 + .5px));
+  mask:radial-gradient(circle,transparent calc(var(--dr) - var(--dt) / 2 - .5px),#000 calc(var(--dr) - var(--dt) / 2 + .3px),#000 calc(var(--dr) + var(--dt) / 2 - .3px),transparent calc(var(--dr) + var(--dt) / 2 + .5px))}
+.sdl .dc{position:absolute;left:0;top:0;border-radius:50%}
+.sdl .dh{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.sdl .dp{fill:none;stroke:transparent;pointer-events:none;touch-action:none}
+.sat.open .sdl .dp{pointer-events:stroke;cursor:pointer}
+.sdl .db{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;width:${U(15)};height:${U(15)};border-radius:50%;pointer-events:none;background:var(--hud-text);
+  box-shadow:0 0 0 ${U(2.2)} color-mix(in srgb,var(--hud-bg) 88%,transparent),0 0 ${U(12)} color-mix(in srgb,var(--sc) 80%,transparent);transition:opacity .15s linear}
+.sdl .db.nov{opacity:0}
+.sdl .db:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(4)}}
+/* rozbalené svetlo: v disku je drobný názov (najviac dva riadky) a pod ním väčšia hodnota, ktorú práve nastavuje prstenec */
+.sat.t-light.open .sl .t,.sat.t-light.open .sl .t.lng,.sats.cmp .sat.t-light.open .sl .t,.sats.cmp .sat.t-light.open .sl .t.lng{font-size:${U(11.5)};font-weight:400;line-height:1.2;
+  white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:${MIX('--hud-text', 80)}}
+.sat.t-light.open .sl .s{font-size:${U(16.5)};color:var(--hud-text)}
+.sat.t-light.open .sd .gl{opacity:0}
 /* malá obrazovka: satelity po stranách entity (flank) a ponuka navlečená na vodítku pod ňou (string); tok karty sa nemení */
 .sats.cmp .sd{width:${U(50)};height:${U(50)}}
 .sats.cmp .se,.sats.cmp .so{display:none}
@@ -2876,6 +2911,10 @@ registerProcessor('hud-rec',HudRec);`;
     heat: satIcon('<g><path d="M-6.5 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/><path d="M0 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/><path d="M6.5 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/></g>',
       'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"', 'hw'),
     dot: satIcon('<circle r="4.5"/>'),
+    // režimy prstenca svetla: jas, teplota bielej, farba (žiarovku do disku má už okno Zapnúť / vypnúť)
+    bri: satIcon('<circle r="3.5"/><path d="M0-9.6v2.5M0 7.1v2.5M-9.6 0h2.5M7.1 0h2.5M-6.8-6.8l1.8 1.8M5 5l1.8 1.8M-6.8 6.8l1.8-1.8M5-5l1.8-1.8"/>', SAT_LINE),
+    temp: satIcon('<circle r="7.8"/><path d="M0-7.8a7.8 7.8 0 0 1 0 15.6z" fill="currentColor" stroke="none"/>', SAT_LINE),
+    hue: satIcon('<path d="M0-9.6c3.7 4.5 6.5 7.5 6.5 11.3a6.5 6.5 0 0 1-13 0c0-3.8 2.8-6.8 6.5-11.3z"/>', SAT_LINE),
   };
   /* Druhy satelitov. Nový druh = nový riadok: trieda vzhľadu, obrázok, tlačidlá a kedy je činnosť živá.
      Texty a povely k druhu sú v _satRender a _satAct. */
@@ -2893,7 +2932,35 @@ registerProcessor('hud-rec',HudRec);`;
     },
     vacuum: { cls: 't-vac', glyph: 'vac', buttons: ['pause', 'dock'], active: (st) => st.state === 'cleaning' || st.state === 'returning' || st.state === 'paused' || st.state === 'error' },
     climate: { cls: 't-heat', glyph: 'heat', buttons: ['off'], active: (st) => st.state !== 'off' },
+    // svetlo: tlačidlá si satelit skladá podľa toho, čo svetlo vie (lightModes), pozri _satMake
+    light: { cls: 't-light', glyph: 'bulb', buttons: ['off'], active: (st) => st.state === 'on' },
     other: { cls: 't-on', glyph: 'dot', buttons: ['off'], active: (st) => st.state === 'on' || st.state === 'active' || st.state === 'heating' || st.state === 'open' },
+  };
+  /* Svetlo. Prstenec okolo rozbaleného satelitu je oblúk, ktorý sa začína vľavo tesne nad pásom tlačidiel, ide cez vrch
+     a končí vpravo (uhly: 0 = hore, v smere hodín; začiatok a rozsah si počíta _lightDial). Hodnota 0 až 1 je poloha na ňom.
+     Na dráhe sa svetlo zväčšuje LIGHT_ZOOM-krát, na malej obrazovke ako ostatné satelity (disk je tam menší). */
+  const LIGHT_ZOOM = 1.4;
+  const LIGHT_COLOR = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww']);
+  const LIGHT_HUES = [0, 60, 120, 180, 240, 300, 360].map((h) => `hsl(${h} 78% 64%)`);
+  // čo svetlo vie: jas, teplotu bielej, farbu
+  const lightModes = (st) => {
+    const m = (st && st.attributes && st.attributes.supported_color_modes) || [];
+    const out = [];
+    if (m.some((x) => x !== 'onoff')) out.push('bri');
+    if (m.includes('color_temp')) out.push('temp');
+    if (m.some((x) => LIGHT_COLOR.has(x))) out.push('hue');
+    return out;
+  };
+  const lightRange = (a) => {
+    const lo = Number(a && a.min_color_temp_kelvin) || 2000;
+    const hi = Number(a && a.max_color_temp_kelvin) || 6500;
+    return hi > lo ? [lo, hi] : [2000, 6500];
+  };
+  // farba bieleho svetla na obrazovke: 2000 K jantárová, okolo 4250 K smotanová, od 6500 K chladná
+  const kelvinRgb = (K) => {
+    const f = clamp((K - 2000) / 4500, 0, 1);
+    const m = (x, y, z) => Math.round(f < 0.5 ? x + (y - x) * f * 2 : y + (z - y) * (f - 0.5) * 2);
+    return `rgb(${m(255, 255, 206)},${m(176, 232, 224)},${m(100, 206, 255)})`;
   };
   const satType = (c) => {
     const d = c.type || String(c.entity).split('.')[0];
@@ -2942,18 +3009,21 @@ registerProcessor('hud-rec',HudRec);`;
   // Ideál: disk rastie smerom od entity, takže jeho vnútorný okraj ostane, kde bol. Keď tam nie je miesto, hľadá sa najbližšie
   // miesto vo voľnej ploche, kde disk ani pás neprekryjú entitu. Pás smie vybočiť zo stredu disku, kým cezeň stále prechádza.
   // Vracia { x, y } stred disku, bo = vodorovný posun pásu, by = zvislý posun stredu pásu, RB = polomer disku.
-  const satZoom = (x, y, rd, cx, cy, R, zone, box, u, bhw, bhh, lh, lo, obst) => {
-    const RB = rd * SAT_ZOOM;
+  // ex = o koľko presahuje disk to, čo je okolo neho (prstenec svetla); s ním sa počíta pri okrajoch, entite a prekážkach.
+  // zm = koľkokrát disk narastie (bez neho SAT_ZOOM).
+  const satZoom = (x, y, rd, cx, cy, R, zone, box, u, bhw, bhh, lh, lo, obst, ex, zm) => {
+    const RB = rd * (zm || SAT_ZOOM);
+    const RX = RB + (ex || 0);
     const by = Math.max(RB * 0.66, lo + lh / 2 + 4 * u + bhh);
     const low = Math.max(RB, by + bhh);
     const pad = 3 * u;
     const d = Math.hypot(x - cx, y - cy) || 1;
-    const ix = x + ((x - cx) / d) * (RB - rd);
-    const iy = y + ((y - cy) / d) * (RB - rd);
+    const ix = x + ((x - cx) / d) * (RX - rd);
+    const iy = y + ((y - cy) / d) * (RX - rd);
     const slack = Math.max(0, bhw - RB * 0.55);
     const at = (px, py, hard) => {
-      if (box && hard && (px - RB < box.L + pad || px + RB > box.R - pad || py - RB < box.T + pad || py + low > box.B - pad)) return null;
-      for (const o of obst) if (satGap(o[0], o[1], o[2], o[3], px, py) < RB + 6 * u) return null;
+      if (box && hard && (px - RX < box.L + pad || px + RX > box.R - pad || py - RX < box.T + pad || py + low > box.B - pad)) return null;
+      for (const o of obst) if (satGap(o[0], o[1], o[2], o[3], px, py) < RX + 6 * u) return null;
       // pás: v strede disku; inak tam, kde ostane vo voľnej ploche a mimo entity
       let lo = -slack;
       let hi = slack;
@@ -2982,9 +3052,9 @@ registerProcessor('hud-rec',HudRec);`;
       }
       if (k >= 1e6) return null;
       const dc = Math.hypot(px - cx, py - cy);
-      const kd = Math.max(0, R + RB + 6 * u - dc);
+      const kd = Math.max(0, R + RX + 6 * u - dc);
       // do otáčavých oblúkov okolo entity disk radšej nezasahuje, ale smie
-      const kz = Math.max(0, zone + RB - dc);
+      const kz = Math.max(0, zone + RX - dc);
       return { x: px, y: py, bo, cost: (px - ix) * (px - ix) + (py - iy) * (py - iy) + 40 * (k * k + kd * kd) + 5 * kz * kz + 0.05 * bo * bo };
     };
     let best = at(ix, iy, true);
@@ -3002,8 +3072,8 @@ registerProcessor('hud-rec',HudRec);`;
     }
     if (!best) {
       // voľná plocha je na celú zostavu primalá: aspoň disk ostane v nej
-      const px = box ? clamp(ix, box.L + pad + RB, Math.max(box.L + pad + RB, box.R - pad - RB)) : ix;
-      const py = box ? clamp(iy, box.T + pad + RB, Math.max(box.T + pad + RB, box.B - pad - low)) : iy;
+      const px = box ? clamp(ix, box.L + pad + RX, Math.max(box.L + pad + RX, box.R - pad - RX)) : ix;
+      const py = box ? clamp(iy, box.T + pad + RX, Math.max(box.T + pad + RX, box.B - pad - low)) : iy;
       best = at(px, py, false) || { x: px, y: py, bo: 0 };
     }
     return { x: best.x, y: best.y, bo: best.bo, by, RB };
@@ -3794,6 +3864,7 @@ registerProcessor('hud-rec',HudRec);`;
       const lower = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [String(k).toLowerCase(), v]));
       this._satCfg = {
         media: o.media === undefined ? 'auto' : o.media,
+        lights: o.lights === undefined ? 'auto' : o.lights,
         label: o.label === undefined ? SAT_LABEL : o.label,
         infoLabel: o.info_label === undefined ? SAT_INFO_LABEL : o.info_label,
         readonly: new Set([].concat(o.readonly || []).map(String)),
@@ -3853,6 +3924,14 @@ registerProcessor('hud-rec',HudRec);`;
           if (a && (a.mass_player_type || a.app_id === 'music_assistant')) add(id);
         }
       }
+      // svetlá: všetky, ktoré nie sú v Home Assistantovi skryté, alebo len vymenované
+      if (sc.lights === 'auto' || sc.lights === true) {
+        for (const id in states) {
+          if (id.charCodeAt(0) !== 108 || !id.startsWith('light.')) continue;
+          if (ents[id] && ents[id].hidden) continue;
+          add(id);
+        }
+      } else if (Array.isArray(sc.lights)) for (const m of sc.lights.map(asEnt)) if (String(m.entity).startsWith('light.')) add(m.entity, m);
       for (const c of list.values()) {
         const ls = (ents[c.entity] && ents[c.entity].labels) || [];
         c.ro = c.readonly === true || sc.readonly.has(c.entity) || SAT_INFO_DOMAINS.has(c.entity.split('.')[0])
@@ -3926,8 +4005,16 @@ registerProcessor('hud-rec',HudRec);`;
         const keep = solo.length === 1 ? solo[0] : arr.find((a) => a.st.attributes.mass_player_type === 'group') || arr[0];
         for (const a of arr) if (a !== keep) drop.add(a);
       }
+      // plná dráha: svetlá ustúpia ostatným činnostiam, najprv tie, ktoré na dráhe ešte nie sú
+      let pool = act.filter((a) => !drop.has(a));
+      if (pool.length > this._satCfg.max) {
+        const lights = pool.filter((a) => a.type === 'light')
+          .sort((a, b) => (this._sats.has(a.c.entity) ? 0 : 1) - (this._sats.has(b.c.entity) ? 0 : 1));
+        const out = new Set(lights.slice(Math.max(0, lights.length - (pool.length - this._satCfg.max))));
+        pool = pool.filter((a) => !out.has(a));
+      }
       // satelity, ktoré už bežia, držia svoje miesto; nové sa pridávajú za ne
-      let list = act.filter((a) => !drop.has(a))
+      let list = pool
         .sort((a, b) => (this._sats.has(a.c.entity) ? 0 : 1) - (this._sats.has(b.c.entity) ? 0 : 1))
         .slice(0, this._satCfg.max);
       // otvorená ponuka: namiesto bežiacich činností vystúpia vodiace satelity
@@ -3949,7 +4036,7 @@ registerProcessor('hud-rec',HudRec);`;
           changed = true;
         }
         if (!s) {
-          s = this._satMake(a.c, a.type);
+          s = this._satMake(a.c, a.type, a.st);
           if (a.type === 'guide') s.dl = fresh++ * 0.085;
           changed = true;
         }
@@ -3971,9 +4058,13 @@ registerProcessor('hud-rec',HudRec);`;
       if (changed) this._satLayout(false);
     }
 
-    _satMake(c, type) {
+    _satMake(c, type, st) {
       const T = SAT_TYPES[type];
       const t = this._t;
+      // svetlo: tlačidlá režimov len vtedy, keď je z čoho vyberať; jediný režim (jas) má prstenec bez tlačidla
+      const modes = type === 'light' ? lightModes(st) : null;
+      const blist = modes ? (modes.length > 1 ? modes : []).concat('off') : T.buttons;
+      const groups = modes ? (modes.length > 1 ? [modes.length, 1] : null) : T.groups;
       const node = el('div', `sat ${T.cls}`);
       const disc = el('button', 'sd');
       disc.type = 'button';
@@ -4010,7 +4101,7 @@ registerProcessor('hud-rec',HudRec);`;
       const bar = el('div', 'sbb');
       // deliace čiarky medzi skupinami tlačidiel (prehrávač: skladby | hlasitosť)
       const seps = [];
-      for (let i = 1; i < (T.groups || []).length; i++) {
+      for (let i = 1; i < (groups || []).length; i++) {
         const sp = el('i');
         seps.push(sp);
         bar.append(sp);
@@ -4020,8 +4111,9 @@ registerProcessor('hud-rec',HudRec);`;
         id: c.entity, type, cfg: c, el: node, disc, gl, img, eq, lab, kEl, tEl, sEl, pr: disc.querySelector('.pr'), btns: [], bar, seps,
         ro: false, lim: 0, a: 0, e: 0, open: false, gone: false, off: null, offT: 0, lw: 0, lh: 0, sig: '', pic: '', run: true, vol: null, volT: 0, eqT: 0, eqPx: 0, extra: null,
         seq: ++this._satSeq,
+        groups, modes, mode: modes && modes.length ? modes[0] : '', dial: null, dv: null, dvT: 0, col: '', sendT: 0, sendTo: 0,
       };
-      for (const a of T.buttons) {
+      for (const a of blist) {
         const b = el('button', a === 'play' || a === 'pause' ? 'sbn pri' : 'sbn');
         b.type = 'button';
         b.tabIndex = -1;
@@ -4059,13 +4151,347 @@ registerProcessor('hud-rec',HudRec);`;
       disc.addEventListener('click', toggle);
       lab.addEventListener('click', toggle);
       node.append(disc, lab, bbox);
+      if (modes && modes.length) node.append(this._lightMake(s));
       this._satEl.append(node);
       this._sats.set(s.id, s);
       this._satKey = '';
       return s;
     }
 
+    /* ---- svetlo ---- */
+
+    /* Prstenec svetla: oblúk (farby píše _lightPaint), dve zaoblené čiapočky na koncoch, guľôčka s hodnotou
+       a neviditeľný široký oblúk, ktorý berie dotyk. Rozmery a polohu píše _lightDial podľa rozbaleného disku. */
+    _lightMake(s) {
+      const root = el('div', 'sdl');
+      const arc = el('i', 'da');
+      const c0 = el('i', 'dc');
+      const c1 = el('i', 'dc');
+      const svg = satSvg('svg', 'dh');
+      svg.setAttribute('aria-hidden', 'true');
+      const hit = satSvg('path', 'dp');
+      svg.append(hit);
+      const bead = el('button', 'db nov');
+      bead.type = 'button';
+      bead.tabIndex = -1;
+      bead.setAttribute('role', 'slider');
+      bead.setAttribute('aria-valuemin', '0');
+      bead.setAttribute('aria-valuemax', '100');
+      bead.title = this._t.satDial;
+      root.append(arc, c0, c1, svg, bead);
+      const D = { root, arc, c0, c1, svg, hit, bead, key: '', sig: '', v: null, cx: 0, cy: 0, rr: null, u: 1, drag: null, from: 255, span: 210 };
+      s.dial = D;
+      s.el.classList.add('dial');
+      const stop = (e) => e.stopPropagation();
+      hit.addEventListener('click', stop);
+      hit.addEventListener('pointerdown', (e) => {
+        if (!s.open || s.ro || (e.button != null && e.button > 0)) return;
+        e.stopPropagation();
+        e.preventDefault();
+        D.drag = e.pointerId;
+        try {
+          hit.setPointerCapture(e.pointerId);
+        } catch (_) { /* staršie prehliadače: ťahanie skončí pri opustení oblúka */ }
+        this._lightDrag(s, e, false);
+      });
+      hit.addEventListener('pointermove', (e) => {
+        if (D.drag === e.pointerId) this._lightDrag(s, e, false);
+      });
+      hit.addEventListener('pointerup', (e) => {
+        if (D.drag !== e.pointerId) return;
+        D.drag = null;
+        this._lightDrag(s, e, true);
+      });
+      hit.addEventListener('pointercancel', (e) => {
+        if (D.drag !== e.pointerId) return;
+        D.drag = null;
+        this._lightFlush(s);
+      });
+      bead.addEventListener('click', stop);
+      bead.addEventListener('keydown', (e) => {
+        if (!s.open || s.ro) return;
+        const step = s.mode === 'hue' ? 15 / 360 : 0.05;
+        const cur = D.v == null ? (s.mode === 'bri' ? 0.5 : 0) : D.v;
+        let v = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') v = cur + step;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') v = cur - step;
+        else if (e.key === 'Home') v = 0;
+        else if (e.key === 'End') v = 1;
+        if (v == null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this._lightSet(s, s.mode, clamp(v, 0, 1), true);
+      });
+      return root;
+    }
+
+    /* Čo svetlo práve robí, v polohách prstenca 0 až 1 (null = neplatí: biele svetlo nemá farbu a naopak).
+       Krátko po zásahu prstom platí to, čo nastavil prst, aby guľôčka neskákala späť, kým svetlo odpovie. */
+    _lightInfo(s, st) {
+      const t = this._t;
+      const a = st.attributes || {};
+      const [lo, hi] = lightRange(a);
+      const b = Number(a.brightness);
+      let bri = a.brightness != null && Number.isFinite(b) ? clamp(b / 255, 0, 1) : null;
+      const K0 = Number(a.color_temp_kelvin);
+      let temp = a.color_mode === 'color_temp' && K0 > 0 ? clamp((K0 - lo) / (hi - lo), 0, 1) : null;
+      let hue = null;
+      let sat = 100;
+      if (LIGHT_COLOR.has(a.color_mode) && Array.isArray(a.hs_color)) {
+        hue = ((((Number(a.hs_color[0]) || 0) % 360) + 360) % 360) / 360;
+        sat = Number(a.hs_color[1]);
+        if (!Number.isFinite(sat)) sat = 100;
+      }
+      const d = s.dv && Date.now() - s.dvT < 3000 ? s.dv : null;
+      if (d) {
+        if (d.bri != null) bri = d.bri;
+        if (d.temp !== undefined) temp = d.temp;
+        if (d.hue !== undefined) {
+          hue = d.hue;
+          if (d.hue != null) sat = d.sat;
+        }
+      }
+      let tone = '';
+      let tk = '';
+      let col = '';
+      if (temp != null) {
+        const K = lo + temp * (hi - lo);
+        tk = K < 3000 ? 'warm' : K < 4500 ? 'neutral' : 'cool';
+        tone = t.lightTone[tk];
+        col = kelvinRgb(K);
+      } else if (hue != null) {
+        const h = hue * 360;
+        if (sat < 12) tk = 'white';
+        tone = sat < 12 ? t.lightTone.white : t.lightHue[h < 15 || h >= 345 ? 0 : h < 45 ? 1 : h < 70 ? 2 : h < 160 ? 3 : h < 200 ? 4 : h < 255 ? 5 : h < 290 ? 6 : 7];
+        col = `hsl(${Math.round(h)} ${Math.round(Math.min(72, sat * 0.8))}% 70%)`;
+      }
+      return { bri, temp, hue, sat, pct: bri == null ? null : Math.max(1, Math.round(bri * 100)), tone, tk, col };
+    }
+
+    /* Druhý riadok popisu. Rozbalený satelit hovorí, čo nastavuje prstenec; zbalený dáva súhrn (jas a odtieň),
+       svetlo bez nastavení ako dlho svieti. */
+    _lightSub(s, L, st) {
+      const t = this._t;
+      const up = (x) => (x ? x.charAt(0).toUpperCase() + x.slice(1) : x);
+      if (s.open && s.dial) {
+        // do disku sa zmestí jedno krátke slovo: Teplá, Neutrálna, Studená, názov farby
+        if (s.mode === 'bri') return L.pct != null ? t.satBri(L.pct) : t.satBtn.bri;
+        if (s.mode === 'temp') return L.temp != null ? t.lightShort[L.tk] : t.lightShort.temp;
+        return L.hue != null ? (L.tk ? t.lightShort[L.tk] : up(L.tone)) : t.lightShort.hue;
+      }
+      if (s.modes && s.modes.length) return [L.pct != null ? `${L.pct} %` : '', L.tone].filter(Boolean).join(' · ');
+      const min = Math.max(0, (Date.now() - Date.parse(st.last_changed)) / 60000);
+      return min >= 1 ? this._dur(min) : t.justNow;
+    }
+
+    // satelit aj jeho vodítko žiaria farbou svetla; bez farby ostáva farba karty
+    _lightTint(s, col) {
+      if (s.col === col) return;
+      s.col = col;
+      for (const e of [s.el, s.g]) {
+        if (col) e.style.setProperty('--sc', col);
+        else e.style.removeProperty('--sc');
+      }
+    }
+
+    /* Farby prstenca podľa režimu, zvýraznené tlačidlo režimu a poloha guľôčky. */
+    _lightPaint(s, L, st) {
+      const D = s.dial;
+      const t = this._t;
+      const m = s.mode;
+      const v = m === 'bri' ? L.bri : m === 'temp' ? L.temp : L.hue;
+      for (const b of s.btns) {
+        if (b.a === 'off') continue;
+        const on = b.a === m;
+        b.el.classList.toggle('pri', on);
+        b.el.setAttribute('aria-pressed', String(on));
+      }
+      const SC = 'var(--sc)';
+      const DIM = 'color-mix(in srgb,var(--sc) 30%,transparent)';
+      const SPAN = D.span;
+      let stops;
+      let c0;
+      let c1;
+      if (m === 'bri') {
+        const a = ((v || 0) * SPAN).toFixed(1);
+        stops = `${SC} 0deg,${SC} ${a}deg,${DIM} ${a}deg,${DIM} ${SPAN.toFixed(1)}deg`;
+        c0 = v > 0 ? SC : DIM;
+        c1 = v >= 0.995 ? SC : DIM;
+      } else if (m === 'temp') {
+        const [lo, hi] = lightRange(st.attributes);
+        const cs = [0, 1, 2, 3, 4].map((i) => kelvinRgb(lo + (i / 4) * (hi - lo)));
+        stops = cs.map((c, i) => `${c} ${((i * SPAN) / 4).toFixed(1)}deg`).join(',');
+        c0 = cs[0];
+        c1 = cs[4];
+      } else {
+        stops = LIGHT_HUES.map((c, i) => `${c} ${((i * SPAN) / 6).toFixed(1)}deg`).join(',');
+        c0 = LIGHT_HUES[0];
+        c1 = LIGHT_HUES[6];
+      }
+      const bg = `conic-gradient(from ${D.from.toFixed(1)}deg,${stops},transparent ${SPAN.toFixed(1)}deg)`;
+      if (bg !== D.sig) {
+        D.sig = bg;
+        D.arc.style.background = bg;
+        D.c0.style.background = c0;
+        D.c1.style.background = c1;
+      }
+      D.v = v;
+      D.bead.setAttribute('aria-label', `${t.satBtn[m]}. ${t.satDial}`);
+      D.bead.setAttribute('aria-valuenow', v == null ? '0' : String(Math.round(v * 100)));
+      D.bead.setAttribute('aria-valuetext', this._lightSub({ open: true, dial: D, mode: m }, L, st));
+      this._lightBead(s);
+    }
+
+    _lightBead(s) {
+      const D = s.dial;
+      D.bead.classList.toggle('nov', D.v == null);
+      if (D.v == null || D.rr == null) return;
+      const a = ((D.from + D.span * D.v) * Math.PI) / 180;
+      const h = 7.5 * D.u;
+      D.bead.style.transform = `translate(${(D.cx + D.rr * Math.sin(a) - h).toFixed(1)}px,${(D.cy - D.rr * Math.cos(a) - h).toFixed(1)}px)`;
+    }
+
+    /* Prstenec okolo rozbaleného disku v jednej snímke: (X, Y) = stred disku, r = jeho polomer, phi = o aký uhol pod
+       vodorovnou osou disku sa oblúk na oboch stranách končí (tesne nad pásom). Prepisuje sa len pri zmene. */
+    _lightDial(s, X, Y, r, u, op, phi) {
+      const D = s.dial;
+      D.root.style.opacity = op;
+      const rr = r + 10 * u;
+      const key = `${X.toFixed(1)}|${Y.toFixed(1)}|${rr.toFixed(1)}|${phi.toFixed(3)}`;
+      if (key === D.key) return;
+      D.key = key;
+      const pd = (phi * 180) / Math.PI;
+      const turn = Math.abs(D.span - (180 + 2 * pd)) > 0.05;
+      D.from = 270 - pd;
+      D.span = 180 + 2 * pd;
+      D.cx = X;
+      D.cy = Y;
+      D.rr = rr;
+      D.u = u;
+      const th = 6.5 * u;
+      const box = 2 * rr + th;
+      D.arc.style.width = `${box.toFixed(1)}px`;
+      D.arc.style.height = `${box.toFixed(1)}px`;
+      D.arc.style.transform = `translate(${(X - box / 2).toFixed(1)}px,${(Y - box / 2).toFixed(1)}px)`;
+      D.arc.style.setProperty('--dr', `${rr.toFixed(1)}px`);
+      D.arc.style.setProperty('--dt', `${th.toFixed(1)}px`);
+      const at = (deg, rad) => {
+        const a = (deg * Math.PI) / 180;
+        return [rad * Math.sin(a), -rad * Math.cos(a)];
+      };
+      [[D.c0, D.from], [D.c1, D.from + D.span]].forEach(([c, deg]) => {
+        const [x, y] = at(deg, rr);
+        c.style.width = `${th.toFixed(1)}px`;
+        c.style.height = `${th.toFixed(1)}px`;
+        c.style.transform = `translate(${(X + x - th / 2).toFixed(1)}px,${(Y + y - th / 2).toFixed(1)}px)`;
+      });
+      // dotyk: široký neviditeľný oblúk, posunutý von, aby stred disku ostal na zbalenie satelitu
+      const rh = rr + 4 * u;
+      const hw = 18 * u;
+      const S = 2 * (rh + hw);
+      const [ax, ay] = at(D.from, rh);
+      const [bx, by] = at(D.from + D.span, rh);
+      D.svg.setAttribute('width', S.toFixed(1));
+      D.svg.setAttribute('height', S.toFixed(1));
+      D.svg.setAttribute('viewBox', `0 0 ${S.toFixed(1)} ${S.toFixed(1)}`);
+      D.svg.style.transform = `translate(${(X - S / 2).toFixed(1)}px,${(Y - S / 2).toFixed(1)}px)`;
+      D.hit.setAttribute('d', `M${(S / 2 + ax).toFixed(1)} ${(S / 2 + ay).toFixed(1)}A${rh.toFixed(1)} ${rh.toFixed(1)} 0 1 1 ${(S / 2 + bx).toFixed(1)} ${(S / 2 + by).toFixed(1)}`);
+      D.hit.setAttribute('stroke-width', (2 * hw).toFixed(1));
+      // iný rozsah oblúka: farby treba rozložiť nanovo
+      const st = turn && this._hass && this._hass.states[s.id];
+      if (st) this._lightPaint(s, this._lightInfo(s, st), st);
+      else this._lightBead(s);
+    }
+
+    // prst na prstenci: uhol od stredu disku je poloha na oblúku; v medzere dole platí bližší koniec
+    _lightDrag(s, e, final) {
+      const r = s.disc.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2);
+      const dy = e.clientY - (r.top + r.height / 2);
+      if (Math.hypot(dx, dy) < 4) {
+        if (final) this._lightFlush(s);
+        return;
+      }
+      const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+      const D = s.dial;
+      let v = ((((deg - D.from) % 360) + 360) % 360) / D.span;
+      if (v > 1) v = v < (1 + 360 / D.span) / 2 ? 1 : 0;
+      this._lightSet(s, s.mode, v, final);
+    }
+
+    /* Nová hodnota z prstenca. Obraz sa zmení hneď, svetlu sa počas ťahania posiela najviac raz za 280 ms
+       a po pustení ešte posledná hodnota. */
+    _lightSet(s, mode, v, final) {
+      const st = this._hass && this._hass.states[s.id];
+      if (!st || s.ro) return;
+      const now = Date.now();
+      const d = s.dv && now - s.dvT < 3000 ? s.dv : {};
+      if (mode === 'bri') d.bri = Math.max(0.01, v);
+      else if (mode === 'temp') {
+        d.temp = v;
+        d.hue = null;
+      } else {
+        const a = st.attributes || {};
+        const cs = LIGHT_COLOR.has(a.color_mode) && Array.isArray(a.hs_color) ? Number(a.hs_color[1]) : 0;
+        // sýtosť ostáva, akú svetlo malo; z bielej a z bledých odtieňov sa prechádza na plnú farbu
+        if (d.sat == null) d.sat = cs >= 40 ? cs : 100;
+        d.hue = v;
+        d.temp = null;
+      }
+      s.dv = d;
+      s.dvT = now;
+      s.dvMode = mode;
+      this._satTouchT = now;
+      // len to, čo sa mení pod prstom; celý popis sa prepíše pri najbližšej zmene stavu
+      const L = this._lightInfo(s, st);
+      s.sEl.textContent = this._lightSub(s, L, st);
+      this._lightTint(s, L.col);
+      this._lightPaint(s, L, st);
+      s.sig = '';
+      if (s.sendTo) {
+        clearTimeout(s.sendTo);
+        s.sendTo = 0;
+      }
+      const wait = 280 - (now - (s.sendT || 0));
+      if (final || wait <= 0) this._lightSend(s);
+      else s.sendTo = setTimeout(() => this._lightSend(s), wait);
+    }
+
+    _lightSend(s) {
+      s.sendTo = 0;
+      const st = this._hass && this._hass.states[s.id];
+      const d = s.dv;
+      const mode = s.dvMode;
+      if (!st || !d || !mode) return;
+      s.sendT = Date.now();
+      let data;
+      if (mode === 'bri') data = { brightness_pct: clamp(Math.round(d.bri * 100), 1, 100) };
+      else if (mode === 'temp') {
+        const [lo, hi] = lightRange(st.attributes);
+        data = { color_temp_kelvin: clamp(Math.round((lo + d.temp * (hi - lo)) / 50) * 50, lo, hi) };
+      } else data = { hs_color: [Math.round(d.hue * 360) % 360, Math.round(d.sat)] };
+      const sent = JSON.stringify(data);
+      if (sent === s.sent && Date.now() - (s.sentT || 0) < 3000) return;
+      s.sent = sent;
+      s.sentT = Date.now();
+      try {
+        const p = this._hass.callService('light', 'turn_on', Object.assign({ entity_id: s.id }, data));
+        if (p && p.catch) p.catch((e) => console.warn('hud-card: svetlo', s.id, e));
+      } catch (e) {
+        console.warn('hud-card: svetlo', s.id, e);
+      }
+    }
+
+    // čakajúca hodnota: odoslať hneď (koniec ťahania mimo oblúka), alebo zahodiť (svetlo sa vypína)
+    _lightFlush(s, drop) {
+      if (!s.sendTo) return;
+      clearTimeout(s.sendTo);
+      s.sendTo = 0;
+      if (!drop) this._lightSend(s);
+    }
+
     _satDrop(s) {
+      if (s.sendTo) clearTimeout(s.sendTo);
       s.el.remove();
       s.g.remove();
       this._sats.delete(s.id);
@@ -4128,6 +4554,8 @@ registerProcessor('hud-rec',HudRec);`;
       let p = null;
       let run = true;
       let over = false;
+      let xs = '';
+      let LI = null;
       if (s.type === 'media_player') {
         run = st.state !== 'paused';
         const where = this._satArea(s.id) || String(name || fname).split(/\s+/)[0];
@@ -4169,6 +4597,16 @@ registerProcessor('hud-rec',HudRec);`;
         title = a.current_temperature != null && Number.isFinite(cur) ? `${this._num(cur, 0)} °C` : this._stateText(st);
         sub = a.temperature != null && Number.isFinite(goal) ? t.satTarget(`${this._num(goal, 0)} °C`) : '';
         if (a.current_temperature != null && a.temperature != null && Number.isFinite(cur) && goal > 0) p = clamp(cur / goal, 0, 1);
+      } else if (s.type === 'light') {
+        LI = this._lightInfo(s, st);
+        const where = this._satArea(s.id);
+        // dlhý názov miestnosti stojí v prvom riadku sám, krátky za slovom Svetlo
+        k = where ? (where.length <= 10 ? `${t.satLight} · ${where}` : where) : t.satLight;
+        // názov ako v okne Zapnúť / vypnúť (vlastný z nastavenia, inak meno entity bez „Switch 2“)
+        title = s.cfg.name || this._menuName(s.id, fname);
+        if (LI.pct != null) p = LI.bri;
+        sub = this._lightSub(s, LI, st);
+        xs = `${s.mode}|${s.open}|${LI.col}|${LI.temp == null ? 'x' : LI.temp.toFixed(3)}|${LI.hue == null ? 'x' : LI.hue.toFixed(3)}`;
       } else {
         k = t.satOn;
         title = name || fname;
@@ -4181,7 +4619,7 @@ registerProcessor('hud-rec',HudRec);`;
           sub = t.satOver(this._dur(min), s.lim);
         }
       }
-      const sig = [k, title, sub, pic, p == null ? 'x' : Math.round(p * 250), run, st.state, over, s.ro].join('|');
+      const sig = [k, title, sub, pic, p == null ? 'x' : Math.round(p * 250), run, st.state, over, s.ro, xs].join('|');
       if (sig === s.sig) return;
       s.sig = sig;
       s.run = run;
@@ -4204,6 +4642,10 @@ registerProcessor('hud-rec',HudRec);`;
       s.el.classList.toggle('run', run);
       s.el.classList.toggle('over', over);
       s.g.classList.toggle('over', over);
+      if (LI) {
+        this._lightTint(s, LI.col);
+        if (s.dial) this._lightPaint(s, LI, st);
+      }
       s.pr.style.strokeDasharray = p == null ? '22 100' : `${(p * 100).toFixed(1)} 100`;
       s.pr.style.strokeOpacity = p == null && !run ? '0' : '';
       s.disc.setAttribute('aria-label', `${title}${sub ? ', ' + sub : ''}${s.ro ? '' : `. ${t.satOpen}`}`);
@@ -4262,6 +4704,15 @@ registerProcessor('hud-rec',HudRec);`;
       s.el.classList.toggle('open', on);
       s.disc.setAttribute('aria-expanded', String(on));
       for (const b of s.btns) b.el.tabIndex = on ? 0 : -1;
+      if (s.type === 'light') {
+        if (s.dial) s.dial.bead.tabIndex = on ? 0 : -1;
+        // rozbalený popis hovorí, čo práve nastavuje prstenec; zbalený je zasa súhrn
+        const st = this._hass && this._hass.states[s.id];
+        if (st && !s.gone) {
+          s.sig = '';
+          this._satRender(s, st);
+        }
+      }
     }
 
     _satToggle(s) {
@@ -4311,12 +4762,14 @@ registerProcessor('hud-rec',HudRec);`;
       const { cx, cy, R, u, P, snap } = o;
       const rd = P.rd;
       const nb = s.btns.length;
-      const groups = SAT_TYPES[s.type].groups || [nb];
+      const groups = s.groups || SAT_TYPES[s.type].groups || [nb];
       const bhw = satBeltW(u, nb, groups.length) / 2;
       const bhh = P.rb + 5 * u;
-      const RB = rd * SAT_ZOOM;
-      // veľký disk (dráha): hore zmenšený obrázok, popis v strede; malý disk: len popis, kúsok nad stredom
       const small = !!o.small;
+      // svetlo na dráhe rastie menej (okolo neho je ešte prstenec); na malej obrazovke je disk menší, tam rastie ako ostatné
+      const zm = s.type === 'light' && !small ? LIGHT_ZOOM : SAT_ZOOM;
+      const RB = rd * zm;
+      // veľký disk (dráha): hore zmenšený obrázok, popis v strede; malý disk: len popis, kúsok nad stredom
       const lo = small ? -0.08 * RB : 0;
       if (!s.zIn) {
         s.zIn = true;
@@ -4324,12 +4777,14 @@ registerProcessor('hud-rec',HudRec);`;
         s.lhIn = s.lab.offsetHeight || s.lh;
       }
       const bq = o.box;
-      const zk = `${x.toFixed(1)}|${y.toFixed(1)}|${cx.toFixed(0)}|${cy.toFixed(0)}|${R.toFixed(0)}|${u}|${rd}|${s.lhIn}|${nb}|${bq ? `${bq.L.toFixed(0)},${bq.T.toFixed(0)},${bq.R.toFixed(0)},${bq.B.toFixed(0)}` : ''}`;
-      if (!s.zp || s.zp.k !== zk) s.zp = Object.assign({ k: zk }, satZoom(x, y, rd, cx, cy, R, o.zone || 0, bq, u, bhw, bhh, s.lhIn, lo, this._satObst()));
+      // prstenec svetla s guľôčkou presahuje disk
+      const ex = s.dial ? 18 * u : 0;
+      const zk = `${x.toFixed(1)}|${y.toFixed(1)}|${cx.toFixed(0)}|${cy.toFixed(0)}|${R.toFixed(0)}|${u}|${rd}|${s.lhIn}|${nb}|${ex}|${zm}|${bq ? `${bq.L.toFixed(0)},${bq.T.toFixed(0)},${bq.R.toFixed(0)},${bq.B.toFixed(0)}` : ''}`;
+      if (!s.zp || s.zp.k !== zk) s.zp = Object.assign({ k: zk }, satZoom(x, y, rd, cx, cy, R, o.zone || 0, bq, u, bhw, bhh, s.lhIn, lo, this._satObst(), ex, zm));
       const z = s.zp;
       const ez = s.e * s.e * (3 - 2 * s.e);
       const ek = satBack(s.e);
-      const r = rd * (1 + (SAT_ZOOM - 1) * ez);
+      const r = rd * (1 + (zm - 1) * ez);
       const X = x + (z.x - x) * ez;
       const Y = y + (z.y - y) * ez;
       const D = `${(2 * r).toFixed(1)}px`;
@@ -4365,6 +4820,8 @@ registerProcessor('hud-rec',HudRec);`;
         }
         ox += 9 * u;
       });
+      // oblúk prstenca sa končí tesne nad pásom: o koľko pod vodorovnou osou disku, určuje poloha pásu
+      if (s.dial) this._lightDial(s, X, Y, r, u, op, Math.asin(clamp((z.by - bhh - 1.5 * u) / (RB + 10 * u), 0.09, 0.6)));
       return { X, Y, r };
     }
 
@@ -4377,6 +4834,10 @@ registerProcessor('hud-rec',HudRec);`;
       s.lab.style.maxWidth = '';
       s.bar.style.opacity = '0';
       for (const b of s.btns) b.el.style.opacity = '0';
+      if (s.dial) {
+        s.dial.root.style.opacity = '0';
+        s.dial.key = '';
+      }
     }
 
     // riadok satelitov je v toku karty: po zmene treba prepočítať mierku
@@ -4424,6 +4885,16 @@ registerProcessor('hud-rec',HudRec);`;
       } else if (s.type === 'vacuum') {
         if (b.a === 'pause') call('vacuum', st.state === 'paused' ? 'start' : 'pause');
         else call('vacuum', 'return_to_base');
+      } else if (s.type === 'light') {
+        if (b.a === 'off') {
+          this._lightFlush(s, true);
+          call('light', 'turn_off');
+          dismiss();
+        } else if (s.mode !== b.a) {
+          s.mode = b.a;
+          s.sig = '';
+          this._satRender(s, st);
+        }
       } else if (s.type === 'climate') {
         call(s.id.split('.')[0], 'turn_off');
         dismiss();
@@ -4659,7 +5130,7 @@ registerProcessor('hud-rec',HudRec);`;
         // medzi dráhou a malým rozložením sa polohy počítajú inak; flank a string si miesta satelitov nechávajú
         const hard = !prev || prev === 'orbit' || mode === 'orbit' || !mode;
         for (const s of this._sats.values()) {
-          for (const e of [s.el, s.disc, s.lab, s.bar].concat(s.btns.map((b) => b.el))) {
+          for (const e of [s.el, s.disc, s.lab, s.bar].concat(s.btns.map((b) => b.el), s.dial ? [s.dial.root] : [])) {
             e.style.transform = '';
             e.style.opacity = '';
             e.style.pointerEvents = '';
@@ -4668,6 +5139,7 @@ registerProcessor('hud-rec',HudRec);`;
           s.disc.style.transform = 'scale(0)';
           s.lab.style.opacity = '0';
           s.zp = null;
+          if (s.dial) s.dial.key = '';
           if (s.zIn) this._satZoomEnd(s);
           s.eqPx = 0;
           s.bOn = s.e > 0 || s.open;

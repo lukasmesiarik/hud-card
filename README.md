@@ -12,6 +12,7 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 - Ručná ponuka bez hlasu: tlačidlo vpravo hore v rovnakom skle ako satelity.
 - Entita reaguje na počasie, teplotu, dotyk, prijatý povel a poplach.
 - Satelitná funkcia: čo v dome práve beží (hudba, vysávač, sauna), obieha okolo entity ako satelit na vodítku, s obrázkom, popisom a základným ovládaním.
+- Zapnuté svetlá sú satelity vo farbe svetla; jas, teplota bielej a farba sa nastavujú prstencom okolo satelitu.
 - Rozloženie sa prispôsobí telefónu, tabletu aj monitoru.
 
 ## Entita v priestore
@@ -235,6 +236,7 @@ Na malej obrazovke (telefón, tablet na výšku, nízke okno), kde sa obeh nezme
 | Hudba | prehrávač Music Assistanta hrá (sám, bez štítku); pozastavený ostane 10 minút | obrázok, skladba, interpret, kde hrá | predošlá, prehrať alebo pozastaviť, ďalšia, hlasitosť − a + |
 | Vysávač | `vacuum` so štítkom vysáva, vracia sa alebo stojí | miestnosť a priebeh | pauza alebo pokračovať, do doku |
 | Kúrenie | `climate` so štítkom nie je vypnuté (sauna) | teplota a cieľ | vypnúť |
+| Svetlo | každé svetlo, ktoré svieti (samo, bez štítku) | miestnosť, názov, jas a odtieň; satelit žiari farbou svetla | jas, teplota bielej, farba (prstencom), vypnúť |
 | Iné | entita so štítkom je zapnutá | názov a ako dlho beží | vypnúť |
 
 Štítok v Home Assistantovi je **HUD satelit** (`hud_satelit`). Predošlá a ďalšia skladba sú zhasnuté, keď ich prehrávač nepodporuje; satelit hudby zmizne sám, keď prehrávač prestane hrať. Skupina prehrávačov a jej členovia, ktorí hrajú tú istú frontu, sú jeden satelit. Naraz sa ukáže najviac šesť satelitov.
@@ -242,6 +244,7 @@ Na malej obrazovke (telefón, tablet na výšku, nízke okno), kde sa obeh nezme
 ```yaml
 satellites:                 # false = funkciu vypnúť; všetko ostatné je voliteľné
   media: auto               # auto = prehrávače Music Assistanta · false · alebo zoznam entít
+  lights: auto              # auto = všetky svetlá · false · alebo zoznam entít
   names: { vacuum.roborock_s8_maxv_ultra: Rudolf }   # meno do popisu („Rudolf vysáva“)
   rooms: { Bedroom: Izba Laura }                      # preklad miestností z mapy vysávača
   period: 240               # sekúnd na jeden obeh; 0 = satelity stoja
@@ -250,6 +253,25 @@ satellites:                 # false = funkciu vypnúť; všetko ostatné je voli
 ```
 
 Pri `animations: false` alebo zmenšenom pohybe v systéme satelity neobiehajú a ukážu sa hneď.
+
+### Svetlo
+
+Každé svetlo, ktoré svieti, vyletí ako satelit samo. Disk aj vodítko žiaria farbou svetla (pri bielom svetle podľa teploty bielej) a tenký oblúk na disku ukazuje jas. V popise je miestnosť, názov a súhrn, napríklad „65 % · modrá“.
+
+Ťuknutím sa satelit zväčší (na dráhe 1,4-krát, na malej obrazovke ako ostatné satelity) a okolo neho sa rozloží **prstenec**. Pás pod ním určuje, čo prstenec nastavuje: **jas**, **teplotu bielej** alebo **farbu**; ponúkne len to, čo svetlo vie. Guľôčku ťaháš prstom po obvode, alebo ťukneš na miesto na oblúku. V disku je názov svetla a hodnota, ktorú práve meníš. Posledné tlačidlo svetlo vypne.
+
+- Obraz sa mení hneď pod prstom, svetlu sa počas ťahania posiela hodnota najviac raz za 280 ms a po pustení ešte posledná.
+- Pri výbere farby ostáva sýtosť, akú svetlo malo; z bieleho svetla sa prechádza na plnú farbu.
+- Svetlo, ktoré vie len jas, má prstenec bez tlačidiel režimov. Svetlo, ktoré vie len zapnúť a vypnúť, má iba tlačidlo vypnúť a v popise, ako dlho svieti.
+- Názov je rovnaký ako v okne Zapnúť / vypnúť (`menu.names`, inak meno entity).
+- Keď je dráha plná (šesť satelitov), svetlá ustúpia ostatným činnostiam.
+- Svetlo skryté v Home Assistantovi satelit nemá. So štítkom **HUD satelit info** je len na pozeranie.
+- Guľôčka sa dá ovládať aj klávesnicou (šípky, Home, End).
+
+```yaml
+satellites:
+  lights: auto              # auto = všetky svetlá · false = žiadne · alebo zoznam: [light.kniznica, light.lampa]
+```
 
 ### Satelit len na pozeranie a limit behu
 
