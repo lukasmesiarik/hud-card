@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.29.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.30.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -128,6 +128,8 @@
  *       trigger: binary_sensor.y    # keď sa zapne, kamera vyskočí sama (môže byť aj zoznam); okno ostane aj po
  *                                   # vypnutí spúšťača, ďalšie zapnutie počas zobrazenia len predĺži čas
  *       title: Vozidlo na parkovisku
+ *       seconds: 60                 # vlastný čas tejto kamery namiesto camera_seconds (napr. zvonček)
+ *       talk: false                 # vypne tlačidlo hovoru; inak sa ukáže samo pri kamere s obojsmerným zvukom
  *
  * SATELITNÁ FUNKCIA
  *   Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Popis ostáva vodorovne.
@@ -172,6 +174,9 @@
  *   "aká je predpoveď" / "ako bude zajtra" / "bude v sobotu pršať" / "ako bude večer" / "predpoveď na týždeň"
  *                                                         → predpoveď z entity weather (text aj hlasom)
  *   Obraz kamery zavrieš ťuknutím alebo krížikom, inak sa zavrie sám po camera_seconds.
+ *   HOVOR CEZ KAMERU: ak Home Assistant (od 2026.11, Labs „Two-way audio“) hlási pri kamere obojsmerný zvuk, je dole
+ *   v obraze tlačidlo mikrofónu. Ťuknutie spustí mikrofón smerom von aj zvuk od kamery, ďalšie ťuknutie hovor ukončí.
+ *   Počas hovoru sa okno samo nezavrie a ťuknutie do obrazu ho nezavrie. Treba adresu https.
  *
  * HUDBA: okno „Prehrať hudbu“ ukáže obľúbené rádiá a playlisty (obľúbené toho používateľa Music Assistanta, ktorý sa volá ako prihlásený
  *   používateľ HA, alebo menu.music.username); tlačidlo „Celá knižnica“ v tom istom okne otvorí
@@ -214,7 +219,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.29.0';
+  const VERSION = '2.30.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -454,6 +459,9 @@
       aiAsk: 'Povoliť AI zmeny v dome? Ťukni znova na potvrdenie.', aiBusy: 'Prepínam…', aiFail: 'Nepodarilo sa prepnúť',
       quietName: 'Tichý režim', quietOn: (hm) => (hm ? `Zapnutý do ${hm} · odpovede len písomne` : 'Zapnutý · odpovede len písomne'),
       quietOff: (hm) => (hm ? `Vypnutý · sám sa zapne o ${hm}` : 'Vypnutý'), quietSayOn: 'Tichý režim je zapnutý. Odpovedám len písomne.', quietSayOff: 'Tichý režim je vypnutý.',
+      talkStart: 'Hovoriť', talkStartSub: 'Ťukni a hovor s návštevou', talkWait: 'Spájam…', talkWaitSub: 'Mikrofón sa pripája', talkOn: 'Hovor beží', talkOnSub: 'Ťukni na ukončenie',
+      talkEnd: 'Ukončiť hovor', talkDenied: 'Mikrofón nie je povolený', talkDeniedSub: 'Povoľ ho v nastaveniach prehliadača', talkFail: 'Hovor sa nepodaril', talkFailSub: 'Ťukni a skús to znova',
+      talkInsecure: 'Hovor len cez https', talkInsecureSub: 'Otvor Home Assistant cez zabezpečenú adresu', talkTag: 'Hovor',
       allCams: 'Všetky kamery', camClose: 'Zavrieť okno', perf: (fps, pct, min) => `Výkon: ${fps} snímok/s${min == null ? '' : ` · najmenej ${min}`} · rozlíšenie ${pct} %`,
       guideK: 'Chcem', guide: { music: 'prehrať hudbu', switch: 'zapnúť / vypnúť', vacuum: 'vysávať', weather: 'predpoveď počasia', cameras: 'vidieť kamery' },
       menuPhase: 'Čo chceš?', menuFoot: 'Ťuknutie inde ponuku zavrie', menuHint: 'Ťukni na satelit. Ťuknutie inde ponuku zavrie.',
@@ -504,6 +512,9 @@
       aiAsk: 'Let AI make changes at home? Tap again to confirm.', aiBusy: 'Switching…', aiFail: 'Could not switch',
       quietName: 'Quiet mode', quietOn: (hm) => (hm ? `On until ${hm} · answers in writing only` : 'On · answers in writing only'),
       quietOff: (hm) => (hm ? `Off · turns on by itself at ${hm}` : 'Off'), quietSayOn: 'Quiet mode is on. I answer in writing only.', quietSayOff: 'Quiet mode is off.',
+      talkStart: 'Talk', talkStartSub: 'Tap and talk to the visitor', talkWait: 'Connecting…', talkWaitSub: 'Starting the microphone', talkOn: 'Call is on', talkOnSub: 'Tap to end',
+      talkEnd: 'End call', talkDenied: 'Microphone is blocked', talkDeniedSub: 'Allow it in the browser settings', talkFail: 'The call failed', talkFailSub: 'Tap to try again',
+      talkInsecure: 'Calls need https', talkInsecureSub: 'Open Home Assistant over a secure address', talkTag: 'Call',
       allCams: 'All cameras', camClose: 'Close window', perf: (fps, pct, min) => `Performance: ${fps} fps${min == null ? '' : ` · lowest ${min}`} · resolution ${pct} %`,
       guideK: 'I want to', guide: { music: 'play music', switch: 'switch on / off', vacuum: 'vacuum', weather: 'see the forecast', cameras: 'see the cameras' },
       menuPhase: 'What would you like?', menuFoot: 'Tap elsewhere to close', menuHint: 'Tap a satellite. Tap elsewhere to close.',
@@ -890,6 +901,44 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .camptz button.on,.camptz button:active{background:${MIX('--hud-accent', 22)};border-color:var(--hud-accent)}
 .camptz .ar button{width:${U(40)};padding:0}
 .camptz svg{width:${U(15)};height:${U(15)}}
+/* hovor cez kameru: sklenený pás s diskom mikrofónu dole v obraze (vzhľad satelitov), farba --sc */
+.cambody>.camtalk{position:absolute;left:50%;bottom:${U(14)};width:auto;height:auto;min-width:${U(266)};max-width:calc(100% - ${U(20)});box-sizing:border-box;transform:translateX(-50%);
+  display:flex;align-items:center;gap:${U(14)};padding:${U(8)} ${U(24)} ${U(8)} ${U(8)};border-radius:${U(40)};pointer-events:auto;cursor:pointer;--sc:var(--hud-accent);--lv:0;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--sc) 20%,transparent),color-mix(in srgb,var(--sc) 7%,transparent)),color-mix(in srgb,var(--hud-bg) 58%,transparent);
+  box-shadow:0 0 0 ${U(1)} color-mix(in srgb,var(--sc) 30%,transparent),0 0 ${U(22)} color-mix(in srgb,var(--sc) 22%,transparent),inset 0 0 ${U(12)} color-mix(in srgb,var(--sc) 12%,transparent);
+  backdrop-filter:blur(${U(6)});-webkit-backdrop-filter:blur(${U(6)});transition:box-shadow .3s ease,opacity .3s linear;-webkit-tap-highlight-color:transparent}
+.cambody>.camtalk[hidden]{display:none}
+.hud.noglass .cambody>.camtalk{background:linear-gradient(180deg,color-mix(in srgb,var(--sc) 20%,transparent),color-mix(in srgb,var(--sc) 7%,transparent)),color-mix(in srgb,var(--hud-bg) 90%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
+.ctb{all:unset;box-sizing:border-box;position:relative;flex:none;width:${U(54)};height:${U(54)};border-radius:50%;display:grid;place-items:center;cursor:pointer;
+  color:color-mix(in srgb,var(--sc) 80%,var(--hud-text));
+  background:radial-gradient(circle at 50% 36%,color-mix(in srgb,var(--sc) 30%,transparent) 0,color-mix(in srgb,var(--sc) 12%,transparent) 55%,color-mix(in srgb,var(--sc) 5%,transparent) 100%);
+  box-shadow:0 0 0 ${U(1)} color-mix(in srgb,var(--sc) 34%,transparent),0 0 ${U(20)} color-mix(in srgb,var(--sc) 24%,transparent),inset 0 0 ${U(14)} color-mix(in srgb,var(--sc) 14%,transparent);
+  transition:box-shadow .3s ease,background .3s ease}
+.ctb svg{width:48%;height:48%;opacity:.94;filter:drop-shadow(0 0 ${U(6)} color-mix(in srgb,var(--sc) 70%,transparent))}
+.ctb svg[hidden]{display:none}
+.ctb::before{content:"";position:absolute;inset:${U(-4)};border-radius:50%;border:${U(1.6)} solid var(--sc);opacity:0;pointer-events:none}
+.ctb:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(4)}}
+.ctl{display:flex;flex-direction:column;min-width:0;line-height:1.24;text-align:left}
+.ctl b{font-weight:300;font-size:${U(18)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl i{font-style:normal;font-size:${U(12.5)};color:${MIX('--hud-text', 74)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.camtalk[data-state="connecting"] .ctb::before{opacity:.9;border-color:color-mix(in srgb,var(--sc) 18%,transparent);border-top-color:var(--sc);animation:ctspin .9s linear infinite}
+.camtalk[data-state="on"]{box-shadow:0 0 0 ${U(1.5)} color-mix(in srgb,var(--sc) 80%,transparent),0 0 ${U(30)} color-mix(in srgb,var(--sc) 40%,transparent),inset 0 0 ${U(14)} color-mix(in srgb,var(--sc) 22%,transparent)}
+.camtalk[data-state="on"] .ctb{background:radial-gradient(circle at 50% 36%,color-mix(in srgb,var(--sc) 62%,transparent) 0,color-mix(in srgb,var(--sc) 34%,transparent) 60%,color-mix(in srgb,var(--sc) 20%,transparent) 100%);color:var(--hud-text);
+  box-shadow:0 0 0 ${U(1)} color-mix(in srgb,var(--sc) 60%,transparent),0 0 calc(${U(10)} + ${U(22)} * var(--lv)) color-mix(in srgb,var(--sc) 55%,transparent),inset 0 0 ${U(14)} color-mix(in srgb,var(--sc) 20%,transparent)}
+.camtalk[data-state="on"] .ctb::before{opacity:calc(.25 + .75 * var(--lv));transform:scale(calc(1 + .07 * var(--lv)))}
+.camtalk[data-state="denied"],.camtalk[data-state="fail"]{--sc:var(--hud-l3)}
+.camtalk[data-state="denied"],.camtalk[data-state="na"]{cursor:default}
+.camtalk[data-state="denied"] .ctb,.camtalk[data-state="na"] .ctb{cursor:default;color:${MIX('--hud-text', 46)}}
+.camtalk[data-state="denied"] .ctb svg,.camtalk[data-state="na"] .ctb svg{filter:none}
+.camframe.incall{border-color:var(--hud-accent)}
+.camframe.incall .cambar i{transition:none !important;transform:scaleX(1) !important}
+/* úzka obrazovka: obraz je malý, pás s mikrofónom tiež */
+.stack .cambody>.camtalk{bottom:${U(8)};min-width:${U(214)};gap:${U(10)};padding:${U(5)} ${U(18)} ${U(5)} ${U(5)}}
+.stack .ctb{width:${U(48)};height:${U(48)}}
+.stack .ctl b{font-size:${U(15.5)}}
+.stack .ctl i{font-size:${U(11.5)}}
+@keyframes ctspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.camtalk[data-state="connecting"] .ctb::before{animation:none}}
 .camtile .live{position:absolute;inset:0;pointer-events:none}
 .camtile .live>*{display:block;width:100%;height:100%}
 .camtile.wait::after{content:'';position:absolute;right:${U(8)};top:${U(8)};width:${U(7)};height:${U(7)};border-radius:50%;background:var(--hud-accent);animation:blink 1.2s steps(2) infinite}
@@ -3051,6 +3100,17 @@ registerProcessor('hud-rec',HudRec);`;
     const imgs = node.localName === 'img' ? [node] : deepAll(node, 'img');
     for (const i of imgs) if (shown(i) && i.naturalWidth > 0 && /camera_proxy_stream/.test(i.currentSrc || i.src || '')) return 'MJPEG';
     return '';
+  };
+  /* Hovor cez kameru: prehrávač Home Assistanta (od 2026.11) vie poslať mikrofón späť do kamery.
+     Vráti prvok prúdu (má toggleMicrophone) a prehrávač WebRTC (jeho microphoneState: off, connecting, on, denied). */
+  const camTalkParts = (node) => {
+    const stream = deepAll(node, 'ha-camera-stream').find((n) => typeof n.toggleMicrophone === 'function') || null;
+    const player = deepAll(node, 'ha-web-rtc-player').find((n) => typeof n.toggleMicrophone === 'function') || null;
+    return { stream, player };
+  };
+  const TALK_ICON = {
+    mic: satIcon('<path d="M0-9.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM-6.6-2a6.6 6.6 0 0 0 13.2 0M0 4.6v4.9"/>', SAT_LINE, 'i-mic'),
+    off: satIcon('<path d="M0-9.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM-6.6-2a6.6 6.6 0 0 0 13.2 0M0 4.6v4.9M-9-9.5 9 9.5"/>', SAT_LINE, 'i-off'),
   };
   const CAM_X = satIcon('<path d="M-7-7 7 7M7-7-7 7"/>', SAT_LINE);
   const PTZ_ICON = {
@@ -6493,6 +6553,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._camLayer.hidden = true;
       this._camLayer.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (this._talkBusy()) return;
         this._closeCam();
       });
       hud.append(this._camLayer);
@@ -6510,6 +6571,7 @@ registerProcessor('hud-rec',HudRec);`;
             // okno sa otvorí pri zapnutí spúšťača, aj keď ho karta uvidí zapnutý hneď prvýkrát (tablet sa práve prebudil)
             if (!on || prev === true) return;
             if (this._camOpen && this._camCur === cam.entity) this._camExtend(cam, cam.title);
+            else if (this._talkBusy()) this._talkNext = { cam, t: Date.now() };
             else this._openCam(cam, cam.title);
           });
         }
@@ -7709,6 +7771,7 @@ registerProcessor('hud-rec',HudRec);`;
       clearTimeout(this._gridTimer);
       clearTimeout(this._camHide);
       this._camQuiet();
+      this._talkNext = null;
       const token = (this._camToken = {});
       this._camLive = null;
       let frame = layer.querySelector('.camframe');
@@ -7773,6 +7836,7 @@ registerProcessor('hud-rec',HudRec);`;
       }
       const secs = this._camSecs || Math.max(5, Number(this._config.camera_seconds) || 30);
       clearTimeout(this._camTimer);
+      if (this._talkBusy()) return;
       const fill = this._camLayer && this._camLayer.querySelector('.cambar i');
       if (fill) {
         fill.style.transition = 'none';
@@ -7829,6 +7893,7 @@ registerProcessor('hud-rec',HudRec);`;
           const top = Object.keys(count).sort((p, q) => count[q] - count[p])[0];
           txt = lives.length > 1 ? `${on.length}/${lives.length} · ${top}` : top;
         }
+        if (this._talk && this._talk.state === 'on') txt = this._t.talkTag;
         const k = this._camLayer && this._camLayer.querySelector('.camhead .k');
         if (k && k.textContent !== txt) k.textContent = txt;
         this._camWatchT = setTimeout(tick, performance.now() - t0 < 20000 ? 700 : 4000);
@@ -7838,6 +7903,7 @@ registerProcessor('hud-rec',HudRec);`;
 
     /* upratanie pri zavretí alebo výmene obsahu okna: koniec sledovania, zastavenie otáčania */
     _camQuiet() {
+      this._talkDrop();
       clearTimeout(this._camWatchT);
       this._camKinds = null;
       this._winRefresh = null;
@@ -7847,7 +7913,7 @@ registerProcessor('hud-rec',HudRec);`;
     async _openCam(cam, title, preset) {
       const name = cam.name || `${this._t.cam} ${cam.number}`;
       const ptz = this._camPtz(cam);
-      const { frame, bar, token } = this._camShell(title || name, title ? name : '');
+      const { frame, bar, token } = this._camShell(title || name, title ? name : '', cam.seconds);
       this._camCur = cam.entity;
       frame.classList.toggle('hasptz', !!ptz);
       const body = el('div', 'cambody');
@@ -7860,6 +7926,283 @@ registerProcessor('hud-rec',HudRec);`;
       body.append(live.node);
       this._camLive = live;
       this._camWatch(token, [live]);
+      this._talkSetup(cam, body, token);
+    }
+
+    /* ---------- hovor cez kameru (zvonček) ---------- */
+    /* Tlačidlo sa ukáže len pri kamere, pri ktorej Home Assistant hlási obojsmerný zvuk (camera/capabilities).
+       Ťuknutie zapne mikrofón smerom von aj zvuk od kamery; ďalšie ťuknutie alebo zavretie okna hovor ukončí.
+       Počas hovoru sa okno samo nezavrie a ťuknutie do obrazu ho nezavrie. */
+    _talkBusy() {
+      const k = this._talk;
+      return !!k && (k.want || k.state === 'on' || k.state === 'connecting');
+    }
+
+    async _talkSetup(cam, body, token) {
+      if (cam.talk === false || !this._hass || !this._hass.callWS) return;
+      let caps = null;
+      try {
+        caps = await this._hass.callWS({ type: 'camera/capabilities', entity_id: cam.entity });
+      } catch (e) {
+        caps = null; // staršie Home Assistanty príkaz nepoznajú
+      }
+      if (this._camToken !== token || !caps || !caps.two_way_audio || !body.isConnected) return;
+      const ui = el('div', 'camtalk');
+      const btn = el('button', 'ctb');
+      btn.type = 'button';
+      btn.innerHTML = TALK_ICON.mic + TALK_ICON.off;
+      const lab = el('span', 'ctl');
+      const b1 = el('b');
+      const b2 = el('i');
+      lab.append(b1, b2);
+      ui.append(btn, lab);
+      const k = (this._talk = { cam, token, ui, btn, b1, b2, body, state: 'off', want: false, meterOff: null, grace: 0, sync: 0, on: null, ev: '' });
+      ui.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._talkToggle();
+      });
+      // prehrávač hlási každú zmenu mikrofónu; stav sa číta z neho, nie z poradia udalostí
+      k.on = (e) => {
+        k.ev = (e && e.detail && e.detail.state) || '';
+        this._talkSync();
+      };
+      body.addEventListener('microphone-changed', k.on);
+      body.append(ui);
+      this._talkShow(window.isSecureContext === false ? 'na' : 'off');
+    }
+
+    _talkShow(state) {
+      const k = this._talk;
+      if (!k) return;
+      const t = this._t;
+      k.state = state;
+      k.ui.dataset.state = state;
+      const txt = {
+        off: [t.talkStart, t.talkStartSub], connecting: [t.talkWait, t.talkWaitSub], on: [t.talkOn, t.talkOnSub],
+        denied: [t.talkDenied, t.talkDeniedSub], fail: [t.talkFail, t.talkFailSub], na: [t.talkInsecure, t.talkInsecureSub],
+      }[state];
+      k.b1.textContent = txt[0];
+      k.b2.textContent = txt[1];
+      const live = state === 'on' || state === 'connecting';
+      k.btn.setAttribute('aria-label', live ? t.talkEnd : txt[0]);
+      k.btn.setAttribute('aria-pressed', live ? 'true' : 'false');
+      k.btn.disabled = state === 'denied' || state === 'na';
+      const [mic, off] = k.btn.querySelectorAll('svg');
+      const showMic = live || state === 'off';
+      mic.toggleAttribute('hidden', !showMic); // prvky SVG nemajú vlastnosť hidden, len atribút
+      off.toggleAttribute('hidden', showMic);
+      const frame = k.body.closest('.camframe');
+      if (frame) frame.classList.toggle('incall', live);
+      // hlavička sa inak prepisuje len raz za čas
+      const head = this._camLayer && this._camLayer.querySelector('.camhead .k');
+      if (head) head.textContent = state === 'on' ? t.talkTag : (this._camKinds && this._camKinds[0]) || '';
+      if (state === 'on') this._talkMeter();
+      else this._talkMeterStop();
+      this._talkAwake(live);
+    }
+
+    /* počas hovoru si karta pýta od prehliadača, aby obrazovka nezhasla (kde to prehliadač vie) */
+    _talkAwake(on) {
+      const w = this._talkWake || (this._talkWake = { lock: null, want: false });
+      if (w.want === on) return;
+      w.want = on;
+      if (!on) {
+        if (w.lock) {
+          try { w.lock.release(); } catch (e) { /* ignore */ }
+          w.lock = null;
+        }
+        return;
+      }
+      try {
+        if (navigator.wakeLock && navigator.wakeLock.request) {
+          navigator.wakeLock.request('screen').then((l) => {
+            if (w.want && !w.lock) w.lock = l;
+            else l.release();
+          }).catch(() => {});
+        }
+      } catch (e) { /* bez zámku beží hovor ďalej */ }
+    }
+
+    /* zosúladí tlačidlo so stavom prehrávača; krátke „off“ pri štarte (prehrávač sa pripája nanovo) nie je zlyhanie */
+    _talkSync() {
+      const k = this._talk;
+      if (!k) return;
+      clearTimeout(k.sync);
+      k.sync = setTimeout(() => {
+        if (this._talk !== k) return;
+        const { player } = camTalkParts(this._camLive && this._camLive.node);
+        const ps = (player && player.microphoneState) || k.ev;
+        if (!ps) return;
+        if (ps === 'denied') {
+          k.want = false;
+          clearTimeout(k.grace);
+          this._talkListen(false);
+          this._talkShow('denied');
+          return this._talkIdle();
+        }
+        if (ps === 'on' || ps === 'connecting') {
+          if (!k.want) return; // hovor sa práve ukončuje
+          clearTimeout(k.grace);
+          k.grace = 0;
+          return this._talkShow(ps);
+        }
+        // off
+        if (!k.want) {
+          if (k.state === 'on' || k.state === 'connecting') {
+            this._talkShow('off');
+            this._talkIdle();
+          }
+          return;
+        }
+        if (!k.grace) {
+          k.grace = setTimeout(() => {
+            k.grace = 0;
+            if (this._talk !== k || !k.want) return;
+            const now = camTalkParts(this._camLive && this._camLive.node).player;
+            if (now && (now.microphoneState === 'on' || now.microphoneState === 'connecting')) return this._talkSync();
+            k.want = false;
+            this._talkShow('fail'); // zvuk od kamery ostáva zapnutý, aspoň počuť návštevu
+            this._talkIdle();
+          }, 2500);
+        }
+      }, 40);
+    }
+
+    /* zvuk od kamery: obraz v karte beží stlmený, počas hovoru sa stlmenie zruší */
+    _talkListen(on) {
+      const { stream, player } = camTalkParts(this._camLive && this._camLive.node);
+      try {
+        if (stream) stream.muted = !on;
+        const v = (stream && stream.videoElement) || (player && player.videoElement);
+        if (v) {
+          v.muted = !on;
+          if (on && v.paused && v.play) v.play().catch(() => {});
+        }
+      } catch (e) { /* zvuk je doplnok, obraz beží ďalej */ }
+    }
+
+    async _talkToggle() {
+      const k = this._talk;
+      if (!k || k.state === 'denied' || k.state === 'na') return;
+      const { stream, player } = camTalkParts(this._camLive && this._camLive.node);
+      if (this._talkBusy()) return this._talkEnd();
+      if (!stream) return this._talkShow('fail');
+      // mikrofón nesmie držať hlasový asistent
+      if (this._phase && this._phase !== 'idle') {
+        this._abort();
+        if (this._stopAudio) this._stopAudio();
+        this._setPhase('idle');
+      }
+      k.want = true;
+      clearTimeout(this._camTimer); // počas hovoru sa okno samo nezavrie
+      this._talkShow('connecting');
+      this._talkListen(true);
+      try {
+        // prehrávač je už zapnutý (stav sa rozišiel): netreba prepínať
+        if (!(player && (player.microphoneState === 'on' || player.microphoneState === 'connecting'))) await stream.toggleMicrophone();
+      } catch (e) {
+        if (this._talk !== k) return;
+        k.want = false;
+        this._talkShow('fail');
+        return this._talkIdle();
+      }
+      if (this._talk === k) this._talkSync();
+    }
+
+    /* ukončenie hovoru tlačidlom: mikrofón sa vypne, zvuk stíši a okno začne znova odpočítavať */
+    async _talkEnd() {
+      const k = this._talk;
+      if (!k) return;
+      k.want = false;
+      clearTimeout(k.grace);
+      k.grace = 0;
+      const { stream, player } = camTalkParts(this._camLive && this._camLive.node);
+      this._talkListen(false);
+      this._talkShow('off');
+      try {
+        const ps = player && player.microphoneState;
+        if (stream && (ps ? ps === 'on' || ps === 'connecting' : true)) await stream.toggleMicrophone();
+      } catch (e) { /* prehrávač mikrofón pustí aj sám pri zavretí */ }
+      if (this._talk === k) this._talkIdle();
+    }
+
+    /* po hovore: odpočet okna nanovo, prípadne kamera, ktorá sa ohlásila medzitým */
+    _talkIdle() {
+      const k = this._talk;
+      if (!k || this._camToken !== k.token) return;
+      const next = this._talkNext;
+      this._talkNext = null;
+      if (next && Date.now() - next.t < 90000 && next.cam.entity !== k.cam.entity) return this._openCam(next.cam, next.cam.title);
+      this._camExtend(k.cam);
+    }
+
+    /* okno sa zatvára alebo mení obsah: hovor končí hneď, bez ďalších krokov */
+    _talkDrop() {
+      const k = this._talk;
+      if (!k) return;
+      this._talk = null;
+      clearTimeout(k.grace);
+      clearTimeout(k.sync);
+      this._talkMeterStop(k);
+      this._talkAwake(false);
+      k.body.removeEventListener('microphone-changed', k.on);
+      const frame = k.body.closest('.camframe');
+      if (frame) frame.classList.remove('incall');
+      try {
+        const { stream, player } = camTalkParts(this._camLive && this._camLive.node);
+        const ps = player && player.microphoneState;
+        if (stream) {
+          stream.muted = true;
+          if (ps ? ps === 'on' || ps === 'connecting' : k.want) Promise.resolve(stream.toggleMicrophone()).catch(() => {});
+        }
+      } catch (e) { /* prehrávač mikrofón pustí pri odstránení z okna */ }
+      k.want = false;
+      k.ui.remove();
+    }
+
+    /* krúžok okolo mikrofónu dýcha podľa hlasu */
+    _talkMeter() {
+      const k = this._talk;
+      if (!k || k.meterOff) return;
+      try {
+        const { stream, player } = camTalkParts(this._camLive && this._camLive.node);
+        const track = (stream && stream.microphoneTrack) || (player && player.microphoneTrack);
+        if (!track || !Recorder.supported) return;
+        const g = Recorder.hold();
+        const ctx = g.ctx;
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const src = ctx.createMediaStreamSource(new MediaStream([track]));
+        const an = ctx.createAnalyser();
+        an.fftSize = 256;
+        src.connect(an);
+        const buf = new Uint8Array(an.fftSize);
+        let lv = 0;
+        const iv = setInterval(() => {
+          an.getByteTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) {
+            const v = (buf[i] - 128) / 128;
+            sum += v * v;
+          }
+          lv += (Math.min(1, Math.sqrt(sum / buf.length) * 5) - lv) * 0.4;
+          k.ui.style.setProperty('--lv', lv.toFixed(3));
+        }, 70);
+        k.meterOff = () => {
+          clearInterval(iv);
+          try { src.disconnect(); } catch (e) { /* ignore */ }
+          Recorder.release();
+          k.ui.style.removeProperty('--lv');
+        };
+      } catch (e) {
+        k.meterOff = null; // krúžok je ozdoba
+      }
+    }
+
+    _talkMeterStop(k = this._talk) {
+      if (k && k.meterOff) {
+        k.meterOff();
+        k.meterOff = null;
+      }
     }
 
     _openGrid() {
@@ -8053,6 +8396,7 @@ registerProcessor('hud-rec',HudRec);`;
       clearTimeout(this._camTimer);
       clearTimeout(this._gridTimer);
       clearTimeout(this._camHide);
+      const hadTalk = this._talkBusy();
       this._camQuiet();
       this._camToken = null;
       this._camOpen = false;
@@ -8071,12 +8415,20 @@ registerProcessor('hud-rec',HudRec);`;
           layer.textContent = '';
         }
       };
-      if (!layer || layer.hidden || animate === false || layer.classList.contains('instant')) return finish();
+      const nx = this._talkNext;
+      this._talkNext = null;
+      const queued = hadTalk && nx && Date.now() - nx.t < 90000 ? nx : null;
+      if (!layer || layer.hidden || animate === false || layer.classList.contains('instant')) {
+        finish();
+        if (queued) this._openCam(queued.cam, queued.cam.title);
+        return;
+      }
       // zatvorenie: okno zhasne a body sa vrátia do gule
       const prog = this._camProg != null ? this._camProg : 1;
       layer.classList.remove('open');
       this._camAnim = { dir: -1, t0: performance.now() - (1 - prog) * 1000 };
       this._camHide = setTimeout(finish, prog * 1000 + 80);
+      if (queued) this._openCam(queued.cam, queued.cam.title);
     }
 
     /* krok prechodu okna; volá sa pred každým vykreslením entity */

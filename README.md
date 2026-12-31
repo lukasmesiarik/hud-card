@@ -5,7 +5,7 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 ## Čo vie
 
 - Hlas cez Assist (rozpoznanie reči, povel, hlasová odpoveď) priamo na obrazovke.
-- Kamery na povel („ukáž kameru 3“, „ukáž parkovisko“, „ukáž kamery“) aj automaticky podľa spúšťača. Živý obraz ide cez prehrávač Home Assistanta, mriežka všetkých kamier je tiež naživo. Kamera s otáčaním má pod obrazom uložené predvoľby a šípky („ukáž terasu“, „kamera na bazén“).
+- Kamery na povel („ukáž kameru 3“, „ukáž parkovisko“, „ukáž kamery“) aj automaticky podľa spúšťača. Pri zvončeku s obojsmerným zvukom je v okne tlačidlo mikrofónu na hovor s návštevou. Živý obraz ide cez prehrávač Home Assistanta, mriežka všetkých kamier je tiež naživo. Kamera s otáčaním má pod obrazom uložené predvoľby a šípky („ukáž terasu“, „kamera na bazén“).
 - Predpoveď počasia na povel („aká je predpoveď“, „ako bude zajtra“, „bude v sobotu pršať“, „ako bude večer“, „predpoveď na týždeň“). Dáta berie z entity `weather` cez `weather.get_forecasts`, odpoveď zobrazí a prečíta hlasom asistenta. Aktuálne počasie („aké je počasie“) ostáva na asistentovi.
 - Povely pre kamery a „stav domu“ vybaví karta sama. Vetu o inom zariadení, v ktorej sa slovo kamera len vyskytuje („zapni Kamera 1 Reflektor“), aj dlhší povel pri otvorenej kamere („vypni telku“) pustí asistentovi; obraz zavrie „zavri“ alebo „zavri kameru“.
 - Stavová hláška so štyrmi stupňami (oznam, upozornenie, výstraha, poplach). Ťuknutím sa otvorí okno **Obsluha**: čo sa práve hlási, posledné udalosti, tichý režim, hlasitosť odpovedí, jas tabletu a verzia karty.
@@ -153,6 +153,7 @@ cameras:
     name: Kamera 1
     aliases: [vchod, dver]
     trigger: binary_sensor.zvoncek     # keď sa zapne, kamera vyskočí sama
+    seconds: 60                        # vlastný čas okna tejto kamery (inak camera_seconds)
     title: Návšteva pri dverách
 
 chips:
@@ -169,6 +170,14 @@ Viac hodnôt spojených znakom `+` sa vo vete spriemeruje: `|avg0` zaokrúhli na
 Otáčanie (PTZ) si karta nájde sama: hľadá na zariadení kamery entity, ktoré integrácia označuje `ptz_preset`, `ptz_left`, `ptz_right`, `ptz_up`, `ptz_down`, `ptz_stop` (Reolink), prípadne `ptz_zoom_in` a `ptz_zoom_out`. Pod obrazom sú potom uložené predvoľby a šípky; držanie šípky kamerou hýbe, pustenie ju zastaví. Názov predvoľby funguje aj hlasom („ukáž terasu“, „kamera na bazén“, „otoč kameru na dvor“); názov zadaný v `aliases` má prednosť. `ptz: false` pri kamere otáčanie vypne, `ptz: { preset: select.x, left: button.x, right: …, up: …, down: …, stop: … }` ho zadá ručne.
 
 Kamera so spúšťačom (`trigger`) vyskočí, keď sa spúšťač zapne, a zavrie sa po `camera_seconds` alebo ťuknutím; vypnutie spúšťača ju nezavrie. Otvorí sa aj vtedy, keď karta uvidí spúšťač zapnutý hneď prvýkrát (tablet sa práve prebudil), a po obnovení spojenia sa neotvorí druhýkrát. Ďalšie zapnutie počas zobrazenia tej istej kamery obraz nepreruší, len nanovo odpočíta čas.
+
+**Hovor cez kameru (zvonček).** Ak Home Assistant pri kamere hlási obojsmerný zvuk, je dole v obraze sklenené tlačidlo mikrofónu. Ťuknutie spustí mikrofón smerom von aj zvuk od kamery (obraz inak beží stlmený), ďalšie ťuknutie hovor ukončí. Počas hovoru sa okno samo nezavrie, ťuknutie do obrazu ho nezavrie a karta požiada prehliadač, aby obrazovka nezhasla; krížik alebo „zavri“ hovor ukončí. Keď sa počas hovoru ohlási iná kamera so spúšťačom, okno sa neprepne a jej obraz sa otvorí až po hovore. Čo treba:
+
+- Home Assistant 2026.11 alebo novší a zapnutá funkcia „Two-way audio“ v Nastavenia → Systém → Labs,
+- integrácia, ktorá hovor pri kamere ponúka (Reolink s protokolom RTSP, kamery Matter),
+- adresa https, inak prehliadač mikrofón nepovolí; tlačidlo je vtedy vypnuté s vysvetlením.
+
+Karta nič z toho nenastavuje, len sa Home Assistanta pýta (`camera/capabilities`) a používa mikrofón jeho prehrávača. `talk: false` pri kamere tlačidlo vypne, `seconds: 60` jej dá vlastný čas okna namiesto `camera_seconds`.
 
 Všetky nastavenia sú popísané v hlavičke súboru `hud-card.js`.
 
