@@ -209,14 +209,16 @@
  *   (Claude → Konektory → konektor → ⋮ → Refresh tools list). Zapnutie čítania platí hneď, zmeny vtedy odmietne Home Assistant.
  *
  * ČASOVAČ
- *   „Nastav časovač na 10 minút“, „cestoviny o 8 minút“, „pripomeň mi o pol hodiny vypnúť rúru“, „koľko zostáva“, „pridaj 5 minút“,
- *   „pozastav časovač“, „zruš časovač“ vybaví karta sama; ručne je v ponuke bez hlasu okno Časovač. Odpočet beží v Home Assistantovi
- *   (pomocníci timer.hud_casovac_1 až 4, prežije aj reštart HA) a na dráhe je satelit s časom: −1, pauza, +1, +5 minút, zrušiť.
+ *   „Nastav časovač na 10 minút“, „nastav časovač cestoviny na 8 minút“, „pripomeň mi o pol hodiny vypnúť rúru“, „koľko zostáva“,
+ *   „pridaj 5 minút“, „zmeň časovač na 15 minút“, „pozastav časovač“, „zruš časovač 2“ vybaví karta sama. Samotné „Nastav časovač“:
+ *   Orb sa opýta „Na ako dlho?“ a hneď počúva odpoveď („desať minút“, „desať minút cestoviny“); keď nikto neodpovie, otvorí okno Časovač.
+ *   Okno otvorí aj „ukáž časovač“ a ponuka bez hlasu. Názov je ľubovoľný a nepovinný; bez neho je to Časovač 1, Časovač 2…
+ *   Odpočet beží v Home Assistantovi (pomocníci timer.hud_casovac_1 až 4, prežije aj reštart HA) a na dráhe je satelit s časom:
+ *   −1, pauza, +1, +5 minút, zrušiť.
  *   Keď čas vyprší, zvoní a svieti na každom zariadení, ktoré má kartu práve otvorenú; stíšenie na jednom platí pre všetky.
  *   Pomocníkov si pri prvom použití založí karta sama (účet správcu).
  *   timers: false                   # časovač vypnúť; inak voliteľne:
  *   timers:
- *     names: [Cestoviny, Čaj, Rúra] # názvy na ťuknutie v okne Časovač
  *     max: 4                        # koľko časovačov naraz
  *     sound: true                   # false = bez zvonenia, len obraz
  *     tick: true                    # jemné tikanie, kým časovač beží; false = nikdy. Každé zariadenie si ho vypne v okne Časovač
@@ -257,7 +259,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.35.0';
+  const VERSION = '2.36.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -492,15 +494,17 @@
       svcEvents: 'Posledné udalosti', svcNoEvents: 'Za posledných 24 hodín nič.', svcEvErr: 'História nie je dostupná.', svcToday: 'dnes', svcYday: 'včera', svcShort: 'chvíľu',
       svcVoice: 'Hlas', svcVol: 'Hlasitosť odpovedí', svcDevice: 'Toto zariadenie', svcBright: 'Jas obrazovky', svcReload: 'Načítať znova',
       svcVer: (v) => `Karta ${v}`, svcCurrent: 'aktuálna', svcOld: (v) => `v Home Assistantovi je už ${v}, načítaj znova`, svcMenuShow: 'Zobraziť menu HA', svcMenuHide: 'Skryť menu HA',
-      tmName: 'Časovač', tmNames: ['Cestoviny', 'Čaj', 'Rúra', 'Pračka', 'Sauna'], tmNew: 'Nový časovač', tmRun: 'Beží', tmMin: 'min', tmNone: 'Žiadny časovač nebeží.',
-      tmGo: (n, d) => `Spustiť${n ? ` ${n}` : ''} · ${d}`, tmCount: (n) => (n === 1 ? '1 beží' : n < 5 ? `${n} bežia` : `${n} beží`), tmEndAt: (h) => `koniec o ${h}`, tmPaused: 'pozastavený',
-      tmTip: 'Hlasom: „Nastav časovač na 10 minút“, „Čaj o 5 minút“, „Koľko zostáva?“, „Zruš časovač“.',
+      tmName: 'Časovač', tmPh: (n) => `Názov (inak ${n})`, tmLabel: 'Názov časovača', tmNew: 'Nový časovač', tmRun: 'Beží', tmMin: 'min', tmNone: 'Žiadny časovač nebeží.',
+      tmGo: (d) => `Spustiť · ${d}`, tmCount: (n) => (n === 1 ? '1 beží' : n < 5 ? `${n} bežia` : `${n} beží`), tmEndAt: (h) => `koniec o ${h}`, tmPaused: 'pozastavený',
+      tmTip: 'Hlasom: „Nastav časovač“, „Nastav časovač cestoviny na 10 minút“, „Koľko zostáva?“, „Zruš časovač 1“.',
       tmTick: 'Tikanie', tmTickOn: 'Jemne tiká, kým časovač beží', tmTickOff: 'Na tomto zariadení vypnuté', tmTickSay: (on) => (on ? 'Tikanie je zapnuté.' : 'Tikanie je vypnuté.'),
       tmUp: 'Čas vypršal', tmUpRow: (n) => `${n}: čas vypršal`, tmUpSay: (n) => `${n}: čas vypršal. Ťukni kamkoľvek a stíšiš ho.`, tmLess: 'Menej', tmMore: 'Viac',
-      tmStarted: (n, d, h) => (n ? `${n}: ${d}, koniec o ${h}.` : `Časovač na ${d} beží, koniec o ${h}.`),
+      tmStarted: (n, d, h) => `${n}: ${d}, koniec o ${h}.`,
       tmLeft: (n, d, p) => `${n}: ešte ${d}${p ? ', pozastavený' : ''}.`, tmCancelled: (n) => `${n}: zrušené.`, tmAllCancelled: 'Všetky časovače sú zrušené.',
       tmChanged: (n, d) => `${n}: ešte ${d}.`, tmPausedSay: (n, d) => `${n}: pozastavený, ostáva ${d}.`, tmResumed: (n, d) => `${n}: pokračuje, ešte ${d}.`,
-      tmWhich: (l) => `Beží ich viac: ${l}. Povedz, ktorý myslíš.`, tmAsk: 'Na ako dlho?', tmShort: 'Toľko už uberať nejde.',
+      tmWhich: (l) => `Ktorý myslíš? ${l}.`, tmOr: (l) => `Ktorý myslíš? ${l.slice(0, -1).join(', ')}, alebo ${l[l.length - 1]}?`, tmWhichNo: 'Nerozumel som, ktorý. Povedz to celé, napríklad „zruš časovač 1“.',
+      tmMiss: (n, l) => `Časovač ${n} nebeží.${l ? ` Beží ${l}.` : ''}`, tmDrop: 'Dobre, nechávam tak.',
+      tmAsk: (n) => (n ? `${n}: na ako dlho?` : 'Na ako dlho? Môžeš pridať aj názov.'), tmAskSay: (n) => (n ? `${n}: na ako dlho?` : 'Na ako dlho?'), tmAgain: 'Nerozumel som. Povedz napríklad „desať minút“.', tmShort: 'Toľko už uberať nejde.',
       tmFull: (n) => `Naraz môže bežať najviac ${n}. Najprv niektorý zruš.`, tmAdmin: 'Prvý časovač musí založiť účet správcu.', tmFail: 'Časovač sa nepodarilo spustiť.', tmActFail: 'Home Assistant povel neprijal.',
       updBtn: 'Aktualizovať kartu', updCheck: 'Zisťujem novú verziu…', updInstall: (v) => `Inštalujem ${v}…`, updDone: (v) => `Nainštalovaná ${v}, načítavam znova…`,
       updReload: (v) => `V Home Assistantovi je už ${v}, načítavam znova…`, updCurrent: (v) => `Novšia verzia nie je, karta ${v} je aktuálna`,
@@ -567,15 +571,17 @@
       svcEvents: 'Recent events', svcNoEvents: 'Nothing in the last 24 hours.', svcEvErr: 'History is not available.', svcToday: 'today', svcYday: 'yesterday', svcShort: 'a moment',
       svcVoice: 'Voice', svcVol: 'Answer volume', svcDevice: 'This device', svcBright: 'Screen brightness', svcReload: 'Reload',
       svcVer: (v) => `Card ${v}`, svcCurrent: 'up to date', svcOld: (v) => `Home Assistant already has ${v}, reload`, svcMenuShow: 'Show the HA menu', svcMenuHide: 'Hide the HA menu',
-      tmName: 'Timer', tmNames: ['Pasta', 'Tea', 'Oven', 'Washing', 'Sauna'], tmNew: 'New timer', tmRun: 'Running', tmMin: 'min', tmNone: 'No timer is running.',
-      tmGo: (n, d) => `Start${n ? ` ${n}` : ''} · ${d}`, tmCount: (n) => `${n} running`, tmEndAt: (h) => `ends at ${h}`, tmPaused: 'paused',
+      tmName: 'Timer', tmPh: (n) => `Name (otherwise ${n})`, tmLabel: 'Timer name', tmNew: 'New timer', tmRun: 'Running', tmMin: 'min', tmNone: 'No timer is running.',
+      tmGo: (d) => `Start · ${d}`, tmCount: (n) => `${n} running`, tmEndAt: (h) => `ends at ${h}`, tmPaused: 'paused',
       tmTip: 'A running timer circles the orb. Tap it to add time, pause or cancel.',
       tmTick: 'Ticking', tmTickOn: 'Ticks softly while a timer runs', tmTickOff: 'Off on this device', tmTickSay: (on) => (on ? 'Ticking is on.' : 'Ticking is off.'),
       tmUp: 'Time is up', tmUpRow: (n) => `${n}: time is up`, tmUpSay: (n) => `${n}: time is up. Tap anywhere to silence it.`, tmLess: 'Less', tmMore: 'More',
-      tmStarted: (n, d, h) => `${n || 'Timer'}: ${d}, ends at ${h}.`,
+      tmStarted: (n, d, h) => `${n}: ${d}, ends at ${h}.`,
       tmLeft: (n, d, p) => `${n}: ${d} left${p ? ', paused' : ''}.`, tmCancelled: (n) => `${n}: cancelled.`, tmAllCancelled: 'All timers are cancelled.',
       tmChanged: (n, d) => `${n}: ${d} left.`, tmPausedSay: (n, d) => `${n}: paused, ${d} left.`, tmResumed: (n, d) => `${n}: running again, ${d} left.`,
-      tmWhich: (l) => `There are more: ${l}. Say which one.`, tmAsk: 'For how long?', tmShort: 'That much cannot be taken off.',
+      tmWhich: (l) => `Which one? ${l}.`, tmOr: (l) => `Which one? ${l.slice(0, -1).join(', ')} or ${l[l.length - 1]}?`, tmWhichNo: 'I did not get which one. Say the whole command.',
+      tmMiss: (n, l) => `Timer ${n} is not running.${l ? ` Running: ${l}.` : ''}`, tmDrop: 'All right, never mind.',
+      tmAsk: (n) => (n ? `${n}: for how long?` : 'For how long? You can add a name.'), tmAskSay: (n) => (n ? `${n}: for how long?` : 'For how long?'), tmAgain: 'I did not get that. Say, for example, “ten minutes”.', tmShort: 'That much cannot be taken off.',
       tmFull: (n) => `At most ${n} timers can run at once. Cancel one first.`, tmAdmin: 'The first timer has to be created by an administrator.', tmFail: 'The timer could not be started.', tmActFail: 'Home Assistant refused the command.',
       updBtn: 'Update the card', updCheck: 'Checking for a new version…', updInstall: (v) => `Installing ${v}…`, updDone: (v) => `Installed ${v}, reloading…`,
       updReload: (v) => `Home Assistant already has ${v}, reloading…`, updCurrent: (v) => `No newer version, card ${v} is up to date`,
@@ -794,7 +800,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .tmbig button:active{background:${MIX('--hud-accent', 30)}}
 .tmbig button:focus-visible,.tmrow button:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(2)}}
 .wtimer .wchips{font-variant-numeric:tabular-nums}
-.wtimer .wchips+.wchips{margin-top:${U(12)}}
+.wtimer .tmname{margin-top:${U(12)};min-height:${U(46)};font-size:${U(16)};font-weight:300}
+.wtimer .tmmins{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:${U(6)}}
+.tmmins .wchip{padding:0;justify-content:center}
 .tmgo{margin-top:${U(16)}}
 .tmgo .wbtn{background:${MIX('--hud-accent', 30)};border-color:var(--hud-accent)}
 .wtimer.nw .tmgo .wbtn{width:100%}
@@ -873,6 +881,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .camlayer{position:absolute;inset:0;z-index:6;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;cursor:pointer;
   padding:var(--it) var(--ir) var(--ib) var(--il);container-type:size}
 .camlayer[hidden]{display:none}
+.camlayer.typing{align-items:start;padding-top:calc(var(--it) + ${U(10)})}
 .camdim{position:absolute;inset:0;background:color-mix(in srgb,var(--hud-bg) 84%,transparent);opacity:0;transition:opacity 1s linear}
 .camlayer.open .camdim{opacity:1;transition-duration:1.2s}
 .camframe{position:relative;width:min(86%,${U(1040)},calc((94cqh - ${U(46)}) * 16 / 9));max-height:94%;display:flex;flex-direction:column;border:1px solid var(--hud-accent);
@@ -3217,8 +3226,14 @@ registerProcessor('hud-rec',HudRec);`;
   };
   const TM_NUM = { nula: 0, jeden: 1, jedna: 1, jednu: 1, jedno: 1, dva: 2, dve: 2, tri: 3, styri: 4, pat: 5, sest: 6, sedem: 7, osem: 8, devat: 9, desat: 10, jedenast: 11, dvanast: 12, trinast: 13,
     strnast: 14, patnast: 15, sestnast: 16, sedemnast: 17, osemnast: 18, devatnast: 19, dvadsat: 20, tridsat: 30, styridsat: 40, patdesiat: 50, sestdesiat: 60, sedemdesiat: 70, osemdesiat: 80, devatdesiat: 90, sto: 100 };
-  const TM_UNIT = (w) => (/^(h|hod|hodin\w*|hodink\w*)$/.test(w) ? 3600 : /^(m|min|minut\w*)$/.test(w) ? 60 : /^(s|sek|sekund\w*)$/.test(w) ? 1 : 0);
+  // „o 18. hodine“ je čas na hodinách, nie trvanie
+  const TM_UNIT = (w) => (w === 'hodine' ? 0 : /^(h|hod|hodin\w*|hodink\w*)$/.test(w) ? 3600 : /^(m|min|minut\w*)$/.test(w) ? 60 : /^(s|sek|sekund\w*)$/.test(w) ? 1 : 0);
   const TM_NOUN = /^(casovac\w*|casomier\w*|odpocet|odpoct\w*|odpocitavan\w*)$/;
+  // „na siedmu hodinu“, „do siedmej hodiny“: tiež čas na hodinách
+  const TM_HOUR = /^(prv|druh|tret|stvrt|piat|siest|siedm|osm|deviat|desiat|jedenast|dvanast|trinast|strnast|patnast|sestnast|sedemnast|osemnast|devatnast|dvadsiat)(a|u|ej|iu|ia|y)$/;
+  // poradie časovača: „prvý“, „druhého“, „na treťom“, „jednotku“
+  const TM_ORD = [/^(prv(y|eho|emu|om|ym|u|a)|jednotk\w*)$/, /^(druh(y|eho|emu|om|ym|u|a)|dvojk\w*)$/, /^(tret(i|ieho|iemu|om|im|iu|ia)|trojk\w*)$/, /^(stvrt(y|eho|emu|om|ym|u|a)|stvork\w*)$/, /^(piat(y|eho|emu|om|ym|u|a)|patk\w*)$/, /^(siest(y|eho|emu|om|ym|u|a)|sestk\w*)$/];
+  const tmOrd = (x) => TM_ORD.findIndex((r) => r.test(x || '')) + 1;
   // číslo slovom aj číslicami („dvadsať päť“, „25“, „1,5“): [hodnota, koľko slov], inak null
   const tmNum = (w, i) => {
     const x = w[i];
@@ -3261,8 +3276,9 @@ registerProcessor('hud-rec',HudRec);`;
       }
       return [sec, j - i];
     }
-    const u = TM_UNIT(x || '');
-    if (u && x.length > 3) return w[i + 1] === 'a' && w[i + 2] === 'pol' && !TM_UNIT(w[i + 3] || '') ? [u * 1.5, 3] : [u, 1];
+    // bez čísla len jednotné číslo: „minútu“, „hodina“; „zopár minút“ ani „koľko je hodín“ trvanie nie je
+    const u = /^(hodin|minut|sekund)(a|u|ka|ku)$/.test(x || '') && !TM_HOUR.test(w[i - 1] || '') ? TM_UNIT(x) : 0;
+    if (u) return w[i + 1] === 'a' && w[i + 2] === 'pol' && !TM_UNIT(w[i + 3] || '') ? [u * 1.5, 3] : [u, 1];
     return null;
   };
   // prvé trvanie vo vete, aj zložené („hodinu a pätnásť minút“): { sec, from, to }
@@ -3291,80 +3307,245 @@ registerProcessor('hud-rec',HudRec);`;
     const n = Math.max(3, Math.min(x.length, y.length) - 1);
     return x.length >= 2 && (x === y || (Math.min(x.length, y.length) >= 3 && Math.abs(x.length - y.length) <= 3 && x.slice(0, n) === y.slice(0, n)));
   };
-  const TM_STOP = new Set(['mi', 'ma', 'nam', 'prosim', 'ta', 'te', 'si', 'na', 'o', 'pre', 'za', 's', 'so', 'k', 'ku', 'z', 'zo', 'nazvom', 'menom', 'nazov', 'a', 'este', 'novy', 'dalsi', 'jeden', 'vo', 'v', 'do', 'od', 'teraz', 'ze', 'aby', 'som', 'ten', 'to', 'tam', 'casu', 'cas']);
-  /* Veta o časovači → čo sa má stať, alebo null (veta patrí asistentovi). run = názvy práve bežiacich časovačov, names = ponúkané názvy.
-     { op: start | ask | status | cancel | add | pause | resume, sec, name, all } */
-  const hudTimerQuery = (text, run, names) => {
-    const raw = String(text || '').replace(/(\d)[.,](\d)/g, '$1_$2').replace(/[.,!?;:"'()\u201e\u201c\u201d]/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
-    const w = raw.map((x) => hudNorm(x));
-    if (!w[0] || w.length > 14) return null;
-    const first = w[0] === 'prosim' || w[0] === 'hej' ? w[1] || '' : w[0];
-    const skip = new Set();
-    w.forEach((x, i) => { if (TM_NOUN.test(x)) skip.add(i); });
+  // číslo časovača bez názvu („Časovač 2“ → 2), inak 0
+  const tmNo = (name) => Number((/^(?:casovac|timer) (\d+)$/.exec(hudNorm(name)) || [])[1]) || 0;
+  // pomocné slová: na začiatku a na konci názvu sa vynechajú, pri hľadaní časovača sa nerátajú
+  const TM_STOP = new Set(('mi ma nam prosim ta te si na o pre za s so k ku z zo nazvom menom nazov nazvi nazvat nazvany pomenuj pomenovat vola sa oznac oznacit oznacenim ho ju a este novy nova dalsi jeden vo v do od teraz hned ihned '
+    + 'ze aby som ten to toho tomu tie tam tu casu cas tak asi zhruba priblizne okolo presne povedzme dajme nech bude trva no ok okej dobre dakujem vdaka len iba nejaky rychlo claude orb hej ahoj cislo').split(' '));
+  // zdvorilosti pred samotným povelom („prosím ťa, mohol by si mi…“)
+  const TM_LEAD = /^(prosim|ta|hej|ahoj|claude|orb|ok|okej|no|tak|a|mozes|mohol|mohla|by|si|mi|ma|vies|chcem|chcel|chcela|som|povedz|povedat|vediet|teraz|hned|potrebujem|potreboval|potrebovala)$/;
+  const TM_SET = /^(nastav(?!en)\w*|spust\w*|zapn(i|ut|ite)|daj|dat|dajte|pust(i|it|ite)|vytvor\w*|zacn(i|ite)|zacat|pridaj|pridat|urob|sprav|odpocitaj\w*|odpocitat|odmeraj\w*|odmerat|pripomen\w*|upozorni\w*)$/;
+  const TM_PREP = /^(na|v|vo|z|zo|s|so|pre|pod|nad|pri|do|od|k|ku|o|po|bez|cez|za)$/;
+  /* „na rúru“, „na zelenú fazuľku“ → „rúra“, „zelená fazuľka“: 4. pád ženského rodu späť na základný tvar, lebo názov
+     svieti na satelite a číta ho hlas. Ostatné slová majú v 4. páde rovnaký tvar, alebo sa nedajú spoľahlivo uhádnuť. */
+  const tmNom = (r) => {
+    const n = r.map((x) => hudNorm(x));
+    const a = n.indexOf('a');
+    if (a > 0) return [...tmNom(r.slice(0, a)), r[a], ...tmNom(r.slice(a + 1))];
+    let k = n.findIndex((x) => TM_PREP.test(x));
+    if (k < 0) k = n.length;
+    const h = k - 1;
+    if (h < 0 || n[h].length < 3 || !/u$/i.test(r[h]) || /^(tofu|tiramisu|menu|ragu|sudoku|tabu|guru|bambu|haiku|vonku|dnu|spolu|znovu|znova)$/.test(n[h])) return r;
+    if (!r.slice(0, h).every((x) => /[uú]$/i.test(x))) return r;
+    const E = { u: 'a', U: 'A', ú: 'á', Ú: 'Á' };
+    return r.map((x, i) => (i > h ? x : x.slice(0, -1) + E[x.slice(-1)]));
+  };
+  // názov z vety: úseky medzi slovom časovač, trvaním a číslom, bez pomocných slov na krajoch
+  const tmTitle = (raw, w, used) => {
+    const out = [];
+    for (let i = 0; i < w.length; i++) {
+      if (used.has(i)) continue;
+      let a = i;
+      while (i < w.length && !used.has(i)) i++;
+      let b = i;
+      const lead = a === 0;         // len na začiatku vety je „nastav“ či „pripomeň“ povel; inde patrí do názvu
+      const cut = (k) => TM_STOP.has(w[k]) || (lead && (TM_LEAD.test(w[k]) || TM_SET.test(w[k])));
+      // po „s názvom“ a po predložkách s iným pádom sa tvar nemení
+      let acc = true;
+      while (a < b && cut(a)) {
+        if (/^(na|pre|za)$/.test(w[a])) acc = true;
+        else if (/^(k|ku|do|od|z|zo|s|so|v|vo|nazvom|menom|nazov|nazvi|nazvat|nazvany|pomenuj|pomenovat|vola|oznac|oznacit|oznacenim)$/.test(w[a])) acc = false;
+        a++;
+      }
+      while (b > a && cut(b - 1)) b--;
+      if (a < b) out.push((acc ? tmNom(raw.slice(a, b)) : raw.slice(a, b)).join(' '));
+    }
+    const s = out.join(' ').replace(/_/g, ',').trim();
+    // zvyšok s hodinami či minútami alebo samé čísla nie sú názov
+    if (s.length < 2 || !/[a-z]/i.test(hudNorm(s)) || hudNorm(s).split(' ').some((x) => x === 'hodine' || (x.length > 2 && TM_UNIT(x)))) return '';
+    const c = s.length > 28 ? s.slice(0, 29).replace(/\s+\S*$/, '').slice(0, 28) : s;
+    return c.charAt(0).toUpperCase() + c.slice(1);
+  };
+  const tmWords = (text) => {
+    const raw = String(text || '').replace(/(\d)[.,](\d)/g, '$1_$2').replace(/[.,!?;:"'()\u201e\u201c\u201d]/g, ' ').replace(/\s[-\u2013\u2014]+\s/g, ' ')
+      .replace(/(\d)(min|sek|hod|h|m|s)(?=\s|$)/gi, '$1 $2').replace(/\s+/g, ' ').trim().split(' ');
+    return { raw, w: raw.map((x) => hudNorm(x)) };
+  };
+  // povel za číslom: „časovač 2 zruš“
+  const TM_ACT = /^(zrus|zrusit|vypni|zastav|pozastav|pokracuj|ukonci)$/;
+  // „časovač 2“, „časovač číslo dva“, „druhý časovač“: { n, from, to }, alebo null („časovač 2 vajíčka“ je názov)
+  const tmRef = (w, noun, used) => {
+    for (const i of noun) {
+      const o = i > 0 ? tmOrd(w[i - 1]) : 0;
+      if (o) return { n: o, from: i - 1, to: i };
+      const sure = w[i + 1] === 'cislo' || w[i + 1] === 'c';
+      const j = i + (sure ? 2 : 1);
+      if (j >= w.length || used.has(j)) continue;
+      const num = tmOrd(w[j]) ? [tmOrd(w[j]), 1] : tmNum(w, j);
+      if (!num || !(num[0] >= 1 && num[0] <= 20) || !Number.isInteger(num[0])) continue;
+      const k = j + num[1];
+      if (sure || k >= w.length || used.has(k) || TM_STOP.has(w[k]) || tmNum(w, k) || TM_ACT.test(w[k])) return { n: num[0], from: i + 1, to: k };
+    }
+    return null;
+  };
+  /* ktorý z bežiacich časovačov má vo vete aspoň jedno zo slov; strict = každé. Pri rovnosti žiadny. */
+  const tmFind = (list, toks, strict) => {
+    let best = '';
+    let top = -1;
+    let tie = false;
+    for (const n of list) {
+      const nw = hudNorm(n).split(' ').filter((x) => !TM_NOUN.test(x) && !TM_STOP.has(x));
+      const hit = toks.filter((t) => nw.some((x) => x === t || tmSame(x, t))).length;
+      if (!hit || (strict && hit < toks.length)) continue;
+      const sc = hit * 10 - Math.max(0, nw.length - hit);
+      if (sc > top) {
+        best = n;
+        top = sc;
+        tie = false;
+      } else if (sc === top && n !== best) tie = true;
+    }
+    return tie ? '' : best;
+  };
+  /* Veta o časovači → čo sa má stať, alebo null (veta patrí asistentovi). run = názvy práve bežiacich časovačov.
+     { op: open | ask | start | set | status | cancel | add | pause | resume | tick, sec, name, num, all, miss }
+     Nový časovač: name = názov z vety, num = číslo z vety („druhý časovač“). Ostatné povely: name = presný názov bežiaceho,
+     miss = číslo, ktoré nebeží. */
+  const hudTimerQuery = (text, run) => {
+    const { raw, w } = tmWords(text);
+    if (!w[0] || w.length > 18) return null;
+    const list = run || [];
+    const any = list.length > 0;
+    const noun = new Set();
+    w.forEach((x, i) => { if (TM_NOUN.test(x)) noun.add(i); });
     // „minútka“ je v kuchyni časovač, ale aj 60 sekúnd: časovač je len hneď za slovesom alebo na začiatku vety
-    w.forEach((x, i) => { if (/^minutk\w*$/.test(x) && (i === 0 || (i === 1 && /^(nastav|spust|zapn|daj|zrus|vypn|zastav|pozastav)/.test(w[0])))) skip.add(i); });
+    w.forEach((x, i) => {
+      if (!/^minutk\w*$/.test(x)) return;
+      let j = i - 1;
+      while (j >= 0 && TM_LEAD.test(w[j])) j--;
+      if (j < 0 || /^(nastav|spust|zapn|zrus|vypn|zastav|pozastav|pokracuj)/.test(w[j]) || (/^(daj|dat)$/.test(w[j]) && tmDur(w, new Set([i])))) noun.add(i);
+    });
+    // vlastný časovač obrazovky tabletu v Home Assistantovi
+    if (/\bcasovac\w* (setrica|vypnutia) obrazovky\b/.test(w.join(' '))) return null;
+    const d = tmDur(w, noun);
+    const used = new Set(noun);
+    if (d) for (let i = d.from; i < d.to; i++) used.add(i);
+    const ref = tmRef(w, noun, used);
+    if (ref) for (let i = ref.from; i < ref.to; i++) used.add(i);
+    const first = w.find((x, i) => !used.has(i) && !TM_LEAD.test(x)) || '';
     // „vypni tikanie“, „zapni tikanie hodín“
-    if (w.length <= 5 && w.some((x) => /^tik(anie|ania|at|aj|a|ot)$/.test(x)) && !w.some((x) => TM_UNIT(x) && !/^hodin$/.test(x))) {
+    if (w.length <= 6 && w.some((x) => /^tik(anie|ania|at|aj|a|ot)$/.test(x))) {
       if (/^(vypn|zrus|zastav|stis|prestan|ukonc)/.test(first)) return { op: 'tick', on: false };
       if (/^(zapn|spust|pust|daj)/.test(first)) return { op: 'tick', on: true };
       return null;
     }
-    const noun = skip.size > 0;
-    const d = tmDur(w, skip);
-    const used = new Set(skip);
-    if (d) for (let i = d.from; i < d.to; i++) used.add(i);
-    const rest = (verb) => w.map((x, i) => i).filter((i) => !used.has(i) && !TM_STOP.has(w[i]) && !(verb && verb.test(w[i])));
-    const nameOf = (ids) => {
-      if (!ids.length) return '';
-      const own = names.find((n) => ids.length <= 2 && tmSame(n, raw[ids[0]]));
-      if (own) return own;
-      const a = raw.slice(ids[0], ids[ids.length - 1] + 1).filter((x, i) => !used.has(ids[0] + i)).join(' ').slice(0, 28).trim();
-      return a ? a.charAt(0).toUpperCase() + a.slice(1) : '';
+    const named = noun.size > 0;
+    /* ktorý časovač veta myslí: { name } (prázdne = neurčila), miss = číslo, ktoré nebeží, lost = slová, ktoré nesedia */
+    const pick = (verb) => {
+      const ids = w.map((x, i) => i).filter((i) => !used.has(i) && !TM_STOP.has(w[i]) && !TM_LEAD.test(w[i]) && !verb.test(w[i]));
+      let no = ref ? ref.n : 0;
+      if (!no && ids.length === 1) no = tmOrd(w[ids[0]]) || (tmNum(w, ids[0]) || [0])[0];
+      if (no) {
+        const hit = list.find((n) => tmNo(n) === no);
+        return hit ? { name: hit, sure: true } : { name: '', miss: no };
+      }
+      if (!ids.length) return { name: '' };
+      const hit = tmFind(list, ids.map((i) => { const n = tmNum(w, i); return n ? String(n[0]) : w[i]; }), !named);
+      return hit ? { name: hit, sure: true } : { name: '', lost: true };
     };
-    const runs = (ids) => (ids.length ? run.find((n) => tmSame(n, raw[ids[0]])) || null : '');
-    const any = run.length > 0;
+    const out = (op, p, more) => Object.assign({ op, name: p.name }, p.miss ? { miss: p.miss } : {}, more);
     // koľko zostáva
-    if (/^(kolko|kedy|ako|aky|bezi|stav|ukaz)$/.test(first) && !d) {
-      const r = rest(/^(kolko|kedy|ako|dlho|aky|je|bezi|bezia|stav|ukaz|ma|maju|zostava|ostava|zostalo|ostalo|konca|koniec|konci|skonci|vyprsi|zazvoni|vsetky)$/);
-      const nm = runs(r);
-      if (noun) return { op: 'status', name: nm || '' };
-      if (any && nm !== null && first !== 'stav' && first !== 'aky' && first !== 'ukaz' && (w.some((x) => /^(zostava|ostava|zostalo|ostalo|este)$/.test(x)) || (first === 'kedy' && r.length))) return { op: 'status', name: nm };
+    if (/^(kolko|kedy|ako|aky|ake|ktory|ktore|bezi|bezia|stav)$/.test(first) && (named || !d)) {
+      const p = pick(/^(kolko|kedy|ako|dlho|aky|ake|ktory|ktore|je|su|bezi|bezia|stav|ma|maju|zostava|ostava|zostalo|ostalo|konca|koniec|konci|skonci|vyprsi|zazvoni|vsetky|vsetko|nejake|prave)$/);
+      if (named) return out('status', p);
+      if (any && !p.lost && !p.miss && first !== 'stav' && first !== 'aky' && (w.some((x) => /^(zostava|ostava|zostalo|ostalo|este)$/.test(x)) || (first === 'kedy' && p.sure))) return out('status', p);
       return null;
     }
     if (/^(pozastav|pauz|zapauz)/.test(first)) {
-      const nm = runs(rest(/^(pozastav\w*|pauz\w*|zapauz\w*)$/));
-      return noun || (any && nm) ? { op: 'pause', name: nm || '' } : null;
+      const p = pick(/^(pozastav\w*|pauz\w*|zapauz\w*)$/);
+      return named || (any && p.sure) ? out('pause', p) : null;
     }
     if (/^(pokracuj|obnov)/.test(first)) {
-      const nm = runs(rest(/^(pokracuj\w*|obnov\w*)$/));
-      return noun || (any && nm) ? { op: 'resume', name: nm || '' } : null;
+      const p = pick(/^(pokracuj\w*|obnov\w*)$/);
+      return named || (any && p.sure) ? out('resume', p) : null;
     }
-    if (/^(zrus|vypn|zastav|ukonc|vymaz|stopn|skonc)/.test(first) && !d) {
-      const r = rest(/^(zrus\w*|vypn\w*|zastav\w*|ukonc\w*|vymaz\w*|stopn\w*|skonc\w*|vsetk\w*)$/);
-      const nm = runs(r);
-      if (noun) return { op: 'cancel', name: nm || '', all: w.some((x) => /^vsetk/.test(x)) };
-      return any && nm && /^(zrus|ukonc)/.test(first) ? { op: 'cancel', name: nm } : null;
+    // „vypnutie rúry“ je názov, nie povel: platí len rozkaz a neurčitok
+    if (/^(zrus|zrusit|zruste|vypni|vypnut|zastav|zastavit|ukonci|ukoncit|vymaz|vymazat|stopni|stopnut|skonci|stop)$/.test(first)) {
+      const p = pick(/^(zrus\w*|vypn\w*|zastav\w*|ukonc\w*|vymaz\w*|stop\w*|skonc\w*|vsetk\w*)$/);
+      if (named) return out('cancel', p, { all: w.some((x) => /^vsetk/.test(x) || x === 'casovace') });
+      return any && p.sure && !d && /^(zrus|ukonc)/.test(first) ? out('cancel', p) : null;
     }
-    if (d && /^(pridaj|pridat|predlz|uber|ubrat|skrat)/.test(first)) {
-      const nm = runs(rest(/^(pridaj\w*|pridat|predlz\w*|uber\w*|ubrat|skrat\w*)$/));
-      if (!any || (!noun && nm === null)) return noun ? { op: 'status', name: '' } : null;
-      return { op: 'add', sec: /^(uber|ubrat|skrat)/.test(first) ? -d.sec : d.sec, name: nm || '' };
+    // „pridaj časovač na 5 minút“ je nový časovač; „pridaj (časovaču) 5 minút“ mení bežiaci
+    const fresh = /^(pridaj|pridat)$/.test(first) && [...noun].some((i) => w[i] === 'casovac' && !TM_PREP.test(w[i - 1] || ''));
+    if (d && !fresh && /^(pridaj|pridat|predlz|uber|ubrat|skrat)/.test(first)) {
+      const p = pick(/^(pridaj\w*|pridat|predlz\w*|uber\w*|ubrat|skrat\w*)$/);
+      if (!any || (!named && (p.lost || p.miss))) return named ? { op: 'status', name: '' } : null;
+      return out('add', p, { sec: /^(uber|ubrat|skrat)/.test(first) ? -d.sec : d.sec });
+    }
+    if (d && named && any && /^(zmen|zmenit|prestav|prestavit|uprav|upravit)$/.test(first)) return d.sec < 1 || d.sec > 86400 ? null : out('set', pick(/^(zmen\w*|prestav\w*|uprav\w*)$/), { sec: d.sec });
+    // okno: „ukáž časovač“, „otvor nastavenie časovača“
+    if (named && !d && (/^(otvor|otvorit|ukaz|ukazat|zobraz|zobrazit|okno|nastaveni\w*)$/.test(first) || (w.length === 1 && w[0] === 'casovace'))) return { op: 'open' };
+    // pokračovanie pozastaveného: „spusti časovač 1“
+    if (named && !d && any && /^(spust|zapn|pust)/.test(first)) {
+      const p = pick(TM_SET);
+      if (p.sure) return out('resume', p);
     }
     // nový časovač
-    const verb = /^(nastav\w*|spust\w*|zapn\w*|daj\w*|pust\w*|vytvor\w*|zacni|odpocitaj\w*|odmeraj\w*|pripomen\w*|upozorni\w*|prosim|hej)$/;
-    const starts = noun || /^(odpocitaj|odmeraj|pripomen|upozorni)/.test(first);
-    if (starts) {
-      if (!d) return noun && (verb.test(first) || w.length <= 2) ? { op: 'ask', name: nameOf(rest(verb)) } : null;
-      if (d.sec < 1 || d.sec > 86400) return null;
-      return { op: 'start', sec: d.sec, name: nameOf(rest(verb)) };
+    if (!named && !/^(odpocitaj|odmeraj|pripomen|upozorni)/.test(first)) return null;
+    if (/^(je|nie|nejde|ide|funguj\w*|nefunguj\w*|zvon\w*|nezvon\w*|netik\w*|skonc\w*|vyprs\w*|preco|co|kde|kto|ci|zavri|zatvor)$/.test(first)) return null;
+    const name = tmTitle(raw, w, used);
+    const num = ref ? ref.n : 0;
+    if (!d) {
+      const lead = w.findIndex((x, i) => !TM_LEAD.test(x) && !/^(novy|dalsi|este|jeden)$/.test(x) && !(ref && i >= ref.from && i < ref.to));
+      return named && (TM_SET.test(first) || noun.has(lead)) ? { op: 'ask', name, num } : null;
     }
-    // „cestoviny o 8 minút“, „10 minút na čaj“: len známy názov a nič iné vo vete (nie sauna, tá sa zapína)
-    if (d && d.sec >= 1 && d.sec <= 86400) {
-      const r = rest();
-      const own = r.length === 1 ? names.find((n) => tmSame(n, raw[r[0]])) : '';
-      if (own && !/^saun/.test(hudNorm(own))) return { op: 'start', sec: d.sec, name: own };
+    return d.sec < 1 || d.sec > 86400 ? null : { op: 'start', sec: d.sec, name, num };
+  };
+  // veta, ktorá zjavne patrí niečomu inému než časovaču
+  const TM_OTHER = /^(zapn\w*|vypn\w*|rozsviet\w*|zasviet\w*|zhasn\w*|zahas\w*|nastav\w*|stlm\w*|odtlm\w*|stis\w*|zvys\w*|zniz\w*|otvor\w*|zavri|zavriet|zatvor\w*|zatiahn\w*|vytiahn\w*|ukaz\w*|zobraz\w*|pozri|pust|pusti|pustit|prehraj\w*|hraj|povedz|precitaj|vysav\w*|povysav\w*|zamkn\w*|odomkn\w*|je|su|bude|budu|aky|aka|ake|ako|kolko|ktor\w*|kto|co|kde|kedy|preco|ci|mas|mame)$/;
+  /* Odpoveď na otázku Orbu. q.kind: dur = „Na ako dlho?“ (q.name, q.num = čo už vie), which = „Ktorý myslíš?“ (q.q = čakajúci povel).
+     Vráti povel ako hudTimerQuery, { op: drop } = nechať tak, { op: which } = znova sa opýtať, alebo null (veta patrí niekomu inému). */
+  const hudTimerAnswer = (text, q, run) => {
+    const { raw, w } = tmWords(text);
+    if (!w[0]) return null;
+    const list = run || [];
+    const first = w.find((x) => !TM_LEAD.test(x) && !TM_STOP.has(x)) || w[0];
+    const no = /^(zrus|zrusit|nic|nie|nechaj|nechajme|nechcem|stop|storno|koniec|zavri|zatvor|netreba|zabudni|dost|ziadny|ziadne|ziaden)$/.test(first);
+    const noun = new Set();
+    w.forEach((x, i) => { if (TM_NOUN.test(x)) noun.add(i); });
+    if (q.kind === 'which') {
+      if (q.q.op === 'cancel' && w.some((x) => /^(vsetk\w*|oba|obe|obidv\w*|obidve)$/.test(x))) return Object.assign({}, q.q, { all: true, name: '' });
+      const ids = w.map((x, i) => i).filter((i) => !noun.has(i) && !TM_STOP.has(w[i]) && !TM_LEAD.test(w[i]) && !/^(zrus\w*|vypn\w*|zastav\w*|pozastav\w*|pokracuj\w*|pridaj\w*|uber\w*|myslim|nie|nic)$/.test(w[i]));
+      const ref = tmRef(w, noun, new Set());
+      const n = ref ? ref.n : w.length <= 4 && ids.length <= 1 ? tmOrd(w[ids[0]]) || (ids.length ? (tmNum(w, ids[0]) || [0])[0] : w.includes('jeden') ? 1 : 0) : 0;
+      // číslo časovača; keď taký nebeží, poradie, v akom ich Orb vymenoval
+      const hit = n ? list.find((x) => tmNo(x) === n) || list[n - 1] || '' : ids.length ? tmFind(list, ids.map((i) => { const m = tmNum(w, i); return m ? String(m[0]) : w[i]; }), true) : '';
+      if (hit) return Object.assign({}, q.q, { name: hit, miss: 0 });
+      if (no && w.length <= 4) return { op: 'drop' };
+      const full = hudTimerQuery(text, run);
+      if (full) return full;
+      return TM_OTHER.test(first) || w.length > 6 ? null : { op: 'which', q: q.q, tries: (q.tries || 0) + 1 };
     }
-    return null;
+    const more = (x) => Object.assign({ op: 'ask', name: q.name || '', num: q.num || 0, tries: (q.tries || 0) + 1 }, x);
+    const full = hudTimerQuery(text, run);
+    if (full) {
+      if (full.op === 'cancel' && !full.name && !full.all) return { op: 'drop' };
+      if (full.op !== 'start' && full.op !== 'ask') return full;
+      return Object.assign(full.op === 'ask' ? more({}) : {}, full, { name: full.name || (full.num ? '' : q.name || ''), num: full.num || (full.name ? 0 : q.num || 0) });
+    }
+    let d = tmDur(w);
+    if (no && !d && w.length <= 4) return { op: 'drop' };
+    if (TM_OTHER.test(first) && !/^(nastav\w*|daj|dat)$/.test(first)) return null;
+    if (!d) {
+      // samotné číslo sú minúty: „desať“, „tak desať a pol“, „cestoviny osem“; „2 vajíčka“ je názov
+      const rest = w.map((x, i) => i).filter((i) => !TM_STOP.has(w[i]) && !TM_LEAD.test(w[i]));
+      const at = rest.find((i) => tmNum(w, i));
+      if (at !== undefined) {
+        const m = tmNum(w, at);
+        const half = w[at + m[1]] === 'a' && w[at + m[1] + 1] === 'pol';
+        const to = at + m[1] + (half ? 2 : 0);
+        if (!rest.some((i) => i >= to)) d = { sec: Math.round((m[0] + (half ? 0.5 : 0)) * 60), from: at, to };
+      } else if (w.length <= 3 && w.includes('jeden')) d = { sec: 60, from: w.indexOf('jeden'), to: w.indexOf('jeden') + 1 };
+    }
+    const used = new Set(noun);
+    if (d) {
+      if (d.sec < 1 || d.sec > 86400) return more({ again: true });
+      for (let i = d.from; i < d.to; i++) used.add(i);
+      const name = tmTitle(raw, w, used);
+      return { op: 'start', sec: d.sec, name: name || q.name || '', num: name ? 0 : q.num || 0 };
+    }
+    const name = tmTitle(raw, w, used);
+    if (name && w.length <= 6) return more({ name, num: 0 });
+    return w.length <= 6 ? more({ again: true }) : null;
   };
   // zvonenie: tri tóny dvakrát, vyrobí sa raz (22 kHz, 16 bitov, asi 1,7 s)
   let TM_WAV = '';
@@ -3954,6 +4135,13 @@ registerProcessor('hud-rec',HudRec);`;
       const hud = this._hud;
       if (!hud) return;
       if (!this.clientWidth) return;
+      // klávesnica zmenšila stránku: kým sa píše, mierka ostáva, inak by sa zmenšilo aj písmo v okne. Okno sa do výšky zmestí posúvaním.
+      const field = this._typing();
+      if (field && this._szW === this.clientWidth && hud.clientHeight < this._szH) {
+        this._camDirty = true;
+        field.scrollIntoView({ block: 'nearest' });
+        return;
+      }
       // režim posúvania mení výšku karty, preto sa pred meraním dostupnej výšky vypne
       if (this.hasAttribute('scroll')) {
         this.removeAttribute('scroll');
@@ -3962,6 +4150,8 @@ registerProcessor('hud-rec',HudRec);`;
       this._fullSync();
       const ins = this._insets();
       const H = hud.clientHeight || 740;
+      this._szW = this.clientWidth;
+      this._szH = H;
       const w = Math.max(1, hud.clientWidth - ins.l - ins.r);
       const h = Math.max(1, H - ins.t - ins.b);
       // pod sebou: obrazovka na výšku; úzke okno naležato (malý telefón) ostáva v dvoch stĺpcoch
@@ -5190,11 +5380,11 @@ registerProcessor('hud-rec',HudRec);`;
       this._tmEnds = [];
       this._tmRing = null;
       this._tmSkew = 0;
+      this._tmDlg = null;            // otázka Orbu, ktorá čaká na odpoveď hlasom
       this._tmCfg = null;
       if (o === false || this._config.satellites === false) return;
       const c = o && typeof o === 'object' ? o : {};
-      const names = (Array.isArray(c.names) ? c.names : this._t.tmNames).map((x) => String(x == null ? '' : x).trim().slice(0, 28)).filter(Boolean).slice(0, 10);
-      this._tmCfg = { names, max: clamp(Math.round(Number(c.max) || 4), 1, 6), sound: c.sound !== false, tick: c.tick !== false, entities: new Set([].concat(c.entities || []).map(String).filter((x) => x.startsWith('timer.'))) };
+      this._tmCfg = { max: clamp(Math.round(Number(c.max) || 4), 1, 6), sound: c.sound !== false, tick: c.tick !== false, entities: new Set([].concat(c.entities || []).map(String).filter((x) => x.startsWith('timer.'))) };
     }
 
     _tmAdmin() {
@@ -5213,10 +5403,30 @@ registerProcessor('hud-rec',HudRec);`;
       return out.sort();
     }
 
-    // meno časovača; pomocník bez vlastného názvu je len „Časovač“
+    // meno časovača; pomocník bez vlastného názvu („HUD časovač 2“) je „Časovač 2“
     _tmName(st) {
       const n = String((st && st.attributes && st.attributes.friendly_name) || '').trim();
-      return !n || /^HUD časovač( \d+)?$/i.test(n) ? this._t.tmName : n;
+      const m = /^HUD časovač(?: (\d+))?$/i.exec(n);
+      return n && !m ? n : this._t.tmName + (m && m[1] ? ` ${m[1]}` : '');
+    }
+
+    /* Označenie nového časovača: zadaný názov, inak „Časovač“ s číslom z povelu alebo s najnižším voľným. Názov, ktorý už beží,
+       dostane číslo („Cestoviny 2“), aby sa dali rozoznať očami aj hlasom. */
+    _tmFree(name, num) {
+      const t = this._t;
+      const busy = new Set();
+      for (const id of this._tmIds()) {
+        const st = this._hass.states[id];
+        if (st.state !== 'idle' || this._tmEnds.some((e) => e.id === id)) busy.add(hudNorm(this._tmName(st)));
+      }
+      let own = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 28).trim();
+      if (hudNorm(own) === hudNorm(t.tmName)) own = '';
+      if (own && !busy.has(hudNorm(own))) return own;
+      const base = own || t.tmName;
+      if (!own && num > 0 && !busy.has(hudNorm(`${base} ${num}`))) return `${base} ${num}`;
+      let n = own ? 2 : 1;
+      while (busy.has(hudNorm(`${base} ${n}`))) n++;
+      return `${base} ${n}`;
     }
 
     // koľko ostáva (ms), z čoho (s) a aká časť
@@ -5273,9 +5483,11 @@ registerProcessor('hud-rec',HudRec);`;
         if (this._tmEnd(id, st, now)) {
           const e = { id, name: this._tmName(st), since: st.last_changed };
           ends.push(e);
-          // zvoní len ten, ktorého beh táto stránka videla; po neskoršom otvorení karty ostáva už len obraz
-          if (seen && seen.live) {
-            seen.live = false;
+          /* Zvoní ten, ktorého beh táto stránka videla (aj keď spala a o konci sa dozvie až po prebudení), a tiež ten, čo skončil pred
+             chvíľou: tablet sa pri konci mohol zobudiť a stránku načítať nanovo. Pri neskoršom otvorení karty ostáva už len obraz. */
+          if (seen ? seen.live : now - this._tmSkew - Date.parse(st.last_changed) < 60000) {
+            if (seen) seen.live = false;
+            else this._tmSeen.set(id, { st, icon: a.icon, live: false });
             ring = e;
           }
         } else if (a.icon === TM_RUN && this._tmAdmin() && a.editable !== false) {
@@ -5525,23 +5737,32 @@ registerProcessor('hud-rec',HudRec);`;
       await this._hass.callWS({ type: 'timer/update', timer_id: obj, name: own, icon: name === '' ? TM_IDLE : TM_RUN, restore: true });
     }
 
-    /* Nový časovač: voľný pomocník, alebo sa založí ďalší. Chyby: full, admin, inak dôvod z HA. */
-    async _tmStart(sec, name) {
+    // miesto pre nový časovač: { id } = voľný pomocník, { make } = číslo ďalšieho, ktorý treba založiť. Chyby: full, admin.
+    _tmSlot() {
       const now = Date.now();
       const ids = this._tmIds().filter((id) => TM_RE.test(id));
-      let id = ids.find((x) => this._hass.states[x].state === 'idle' && !this._tmEnd(x, this._hass.states[x], now));
-      if (!id && ids.length >= this._tmCfg.max) {
+      const id = ids.find((x) => this._hass.states[x].state === 'idle' && !this._tmEnd(x, this._hass.states[x], now));
+      if (id) return { id };
+      if (ids.length >= this._tmCfg.max) {
         // plno, ale niektorý už len svieti: jeho miesto sa uvoľní
         const e = this._tmEnds.find((x) => ids.includes(x.id));
         if (!e) throw new Error('full');
-        id = e.id;
-        this._tmGone.set(id, this._hass.states[id].last_changed);
+        return { id: e.id, end: true };
       }
+      if (!this._tmAdmin()) throw new Error('admin');
+      let n = 1;
+      while (ids.includes(`timer.hud_casovac_${n}`)) n++;
+      return { make: n };
+    }
+
+    /* Nový časovač: voľný pomocník, alebo sa založí ďalší. Chyby: full, admin, inak dôvod z HA. */
+    async _tmStart(sec, name, num) {
+      const slot = this._tmSlot();
+      if (slot.end) this._tmGone.set(slot.id, this._hass.states[slot.id].last_changed);
+      const label = this._tmFree(name, num);
+      let id = slot.id;
       if (!id) {
-        if (!this._tmAdmin()) throw new Error('admin');
-        let n = 1;
-        while (ids.includes(`timer.hud_casovac_${n}`)) n++;
-        const r = await this._hass.callWS({ type: 'timer/create', name: `HUD časovač ${n}`, icon: TM_IDLE, restore: true });
+        const r = await this._hass.callWS({ type: 'timer/create', name: `HUD časovač ${slot.make}`, icon: TM_IDLE, restore: true });
         id = `timer.${r.id}`;
       }
       this._tmTidy.delete(id);
@@ -5549,8 +5770,7 @@ registerProcessor('hud-rec',HudRec);`;
       // značka a meno až po štarte: voľný pomocník so značkou by na iných zariadeniach vyzeral ako vypršaný
       const st = this._hass.states[id];
       if (this._tmAdmin() && !(st && st.attributes.editable === false)) {
-        const m = /_(\d+)$/.exec(id);
-        await this._hass.callWS({ type: 'timer/update', timer_id: id.slice(6), name: name || `HUD časovač${m ? ` ${m[1]}` : ''}`, icon: TM_RUN, restore: true })
+        await this._hass.callWS({ type: 'timer/update', timer_id: id.slice(6), name: label, icon: TM_RUN, restore: true })
           .catch((e) => console.warn('hud-card: názov časovača', e));
       }
       this._satScanT = 0;
@@ -5594,40 +5814,80 @@ registerProcessor('hud-rec',HudRec);`;
       const t = this._t;
       clearTimeout(this._guard);
       this._continue = false;
+      this._tmDlg = null;
       let text = '';
+      let speech = '';
+      let ask = null;
       let ok = true;
       const list = this._tmRunning();
       const hit = q.name ? list.filter((x) => x.name === q.name) : list;
-      const span = (ms, acc) => tmSpan(Math.ceil(ms / 1000), t === TEXT.sk, acc);
+      const span = (ms) => tmSpan(Math.ceil(ms / 1000), t === TEXT.sk);
       const left = (id) => this._tmLeft(this._hass.states[id]).ms;
       const hm = (ms) => {
         const d = new Date(Date.now() + ms);
         return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
       };
+      const set = async (x) => {
+        await this._tmCall(x.id, 'start', { duration: tmHms(q.sec) });
+        return t.tmStarted(x.name, span(q.sec * 1000), hm(q.sec * 1000));
+      };
+      if (q.op === 'drop' || q.op === 'open') {
+        // nechať tak; alebo len okno, čo beží, je v ňom vidieť
+        if (q.op === 'open') this._winTimer();
+        this._say(q.op === 'open' ? t.tmName : t.tmDrop);
+        return this._done();
+      }
+      if (q.op === 'ask' && q.tries > 2) return this._tmByHand(q);
       try {
         if (q.op === 'tick') {
           this._tmTickSet(q.on);
           text = t.tmTickSay(q.on);
         } else if (q.op === 'start') {
-          await this._tmStart(q.sec, q.name);
-          text = t.tmStarted(q.name, span(q.sec * 1000, true), hm(q.sec * 1000));
+          // „nastav časovač 1 na 15 minút“: kým Časovač 1 beží, mení sa jeho čas
+          const same = q.num ? list.find((x) => tmNo(x.name) === q.num) : null;
+          if (same) text = await set(same);
+          else {
+            const label = this._tmFree(q.name, q.num);
+            await this._tmStart(q.sec, label);
+            text = t.tmStarted(label, span(q.sec * 1000), hm(q.sec * 1000));
+          }
         } else if (q.op === 'ask') {
-          this._winTimer({ name: q.name });
-          text = t.tmAsk;
+          // plno alebo chýba účet správcu: povie sa hneď, nie až po odpovedi
+          if (!(q.num && list.some((x) => tmNo(x.name) === q.num))) this._tmSlot();
+          const n = q.name || (q.num ? `${t.tmName} ${q.num}` : '');
+          text = q.again ? t.tmAgain : t.tmAsk(n);
+          speech = q.again ? t.tmAgain : t.tmAskSay(n);
+          ask = { kind: 'dur', name: q.name || '', num: q.num || 0, tries: q.tries || 0 };
         } else if (!list.length) text = t.tmNone;
-        else if (q.op === 'status') text = (hit.length ? hit : list).map((x) => t.tmLeft(x.name, span(x.ms), x.st.state === 'paused')).join(' ');
+        else if (q.miss) {
+          ok = false;
+          text = t.tmMiss(q.miss, list.map((x) => x.name).join(', '));
+        } else if (q.op === 'which' && q.tries > 1) {
+          ok = false;
+          text = t.tmWhichNo;
+        } else if (q.op === 'status') text = (hit.length ? hit : list).map((x) => t.tmLeft(x.name, span(x.ms), x.st.state === 'paused')).join(' ');
         else if (q.op === 'cancel' && q.all) {
           await Promise.all(list.map((x) => this._tmCall(x.id, 'cancel')));
           text = list.length > 1 ? t.tmAllCancelled : t.tmCancelled(list[0].name);
-        } else if (hit.length !== 1) {
-          ok = false;
-          text = t.tmWhich((hit.length ? hit : list).map((x) => `${x.name} ${tmClock(x.ms)}`).join(', '));
+        } else if (q.op === 'which' || hit.length !== 1) {
+          // ktorý z viacerých: Orb sa opýta a počúva odpoveď
+          const l = hit.length ? hit : list;
+          if (l.length < 2) {
+            // medzitým ostal jediný: radšej nič nerobiť, než zrušiť nesprávny
+            ok = false;
+            text = t.tmWhichNo;
+          } else {
+            text = t.tmWhich(l.map((x) => `${x.name} (${tmClock(x.ms)})`).join(', '));
+            speech = t.tmOr(l.map((x) => x.name));
+            ask = { kind: 'which', q: q.op === 'which' ? q.q : q, tries: q.tries || 0 };
+          }
         } else {
           const x = hit[0];
           if (q.op === 'cancel') {
             await this._tmCall(x.id, 'cancel');
             text = t.tmCancelled(x.name);
-          } else if (q.op === 'add') {
+          } else if (q.op === 'set') text = await set(x);
+          else if (q.op === 'add') {
             if (x.st.state === 'paused') await this._tmCall(x.id, 'start');
             await this._tmChange(x.id, q.sec);
             text = t.tmChanged(x.name, span(x.ms + q.sec * 1000));
@@ -5641,9 +5901,11 @@ registerProcessor('hud-rec',HudRec);`;
         }
       } catch (e) {
         ok = false;
+        ask = null;
         const m = e && e.message;
         if (m !== 'full' && m !== 'admin' && m !== 'short') console.warn('hud-card: časovač', e);
-        text = m === 'short' ? t.tmShort : q.op === 'start' ? this._tmErr(e) : t.tmActFail;
+        text = m === 'short' ? t.tmShort : q.op === 'start' || q.op === 'ask' ? this._tmErr(e) : t.tmActFail;
+        speech = '';
       }
       if (run !== this._run) return;
       if (!ok) {
@@ -5651,10 +5913,25 @@ registerProcessor('hud-rec',HudRec);`;
         this._orb.deny();
         this._setPhase('idle');
       } else {
-        if (q.op !== 'ask') this._orb.confirm();
+        if (!ask) this._orb.confirm();
         this._setPhase('accept');
       }
-      return this._tell(text, text, run);
+      if (ask) {
+        // po dohovorení otázky karta sama počúva ďalej (ako pri doplňujúcej otázke asistenta)
+        ask.text = text;
+        this._tmDlg = ask;
+        this._continue = true;
+      }
+      return this._tell(text, speech || text, run);
+    }
+
+    /* Odpoveď neprišla alebo jej Orb nerozumie: časovač sa dá nastaviť ťuknutím. Otvorené okno (kamera pri zvončeku) ostáva. */
+    _tmByHand(q) {
+      this._abort();
+      this._mood = null;
+      this._setPhase('idle');
+      this._showHint();
+      if (!this._camOpen) this._winTimer({ name: q.name, num: q.num });
     }
 
     /* ---------- okno Časovač ---------- */
@@ -5666,6 +5943,7 @@ registerProcessor('hud-rec',HudRec);`;
       const live = () => this._camToken === token;
       let min = clamp(Math.round(Number(pre && pre.min) || 10), 1, 600);
       let name = (pre && pre.name) || '';
+      const num0 = (pre && pre.num) || 0;
       const A = el('div');
       const B = el('div');
       body.append(A, B);
@@ -5688,7 +5966,7 @@ registerProcessor('hud-rec',HudRec);`;
         return b;
       };
       big.append(pm(t.tmLess, 'vdn', -1), num, pm(t.tmMore, 'vup', 1));
-      const mins = el('div', 'wchips');
+      const mins = el('div', 'wchips tmmins');
       for (const m of [1, 3, 5, 10, 15, 20, 30]) {
         const c = el('button', 'wchip', String(m));
         c.type = 'button';
@@ -5700,43 +5978,42 @@ registerProcessor('hud-rec',HudRec);`;
         });
         mins.append(c);
       }
-      const names = el('div', 'wchips');
-      const list = this._tmCfg.names.slice();
-      if (name && !list.includes(name)) list.unshift(name);
-      for (const n of list) {
-        const c = el('button', 'wchip', n);
-        c.type = 'button';
-        c._n = n;
-        c.addEventListener('click', () => {
-          name = name === n ? '' : n;
-          paintNew();
-        });
-        names.append(c);
-      }
+      // názov je ľubovoľný a nepovinný; sivý text v poli hovorí, ako sa časovač bude volať bez neho
+      const field = el('input', 'wfind tmname');
+      field.type = 'text';
+      field.maxLength = 28;
+      field.value = name;
+      field.autocomplete = 'off';
+      field.spellcheck = false;
+      field.setAttribute('autocapitalize', 'sentences');
+      field.enterKeyHint = 'done';
+      field.setAttribute('aria-label', t.tmLabel);
+      field.addEventListener('input', () => {
+        this._winTouch();
+        name = field.value.trim();
+      });
+      field.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') field.blur();
+      });
       const go = el('button', 'wbtn');
       go.type = 'button';
       const msg = el('div', 'tmmsg');
       const gob = el('div', 'tmgo');
       gob.append(go);
-      secA.append(big, mins);
-      if (list.length) secA.append(names);
-      secA.append(gob, msg);
+      secA.append(big, mins, field, gob, msg);
       const paintNew = () => {
         num.textContent = String(min);
         num.append(el('small', '', t.tmMin));
         for (const c of mins.children) c.classList.toggle('on', c._m === min);
-        for (const c of names.children) {
-          c.classList.toggle('on', c._n === name);
-          c.setAttribute('aria-pressed', String(c._n === name));
-        }
-        go.textContent = t.tmGo(name, `${min} ${t.tmMin}`);
+        go.textContent = t.tmGo(`${min} ${t.tmMin}`);
       };
       let busy = false;
       go.addEventListener('click', () => {
         if (busy) return;
         busy = true;
         msg.textContent = '';
-        this._tmStart(min * 60, name).then(() => {
+        this._tmStart(min * 60, name, num0).then(() => {
           // okno aj ponuka sa zavrú, nech je vidieť, ako satelit vyletí
           if (live()) this._closeCam();
           if (this._menuOn) this._menuClose();
@@ -5802,6 +6079,8 @@ registerProcessor('hud-rec',HudRec);`;
           return 0;
         }
         const run = this._tmRunning();
+        const ph = t.tmPh(this._tmFree('', num0));
+        if (field.placeholder !== ph) field.placeholder = ph;
         const ids = new Set(run.map((x) => x.id));
         for (const [id, r] of map) if (!ids.has(id)) {
           r.el.remove();
@@ -8535,6 +8814,23 @@ registerProcessor('hud-rec',HudRec);`;
         if (this._talkBusy()) return;
         this._closeCam();
       });
+      /* Klávesnica na obrazovke zakryje spodok: okno s poľom, do ktorého sa píše, ide k hornému okraju a po dopísaní späť.
+         Pohne sa, až keď je prst hore a ťuknutie dobehlo: inak by sa pole či tlačidlo pod prstom posunulo a ťuknutie by okno zavrelo. */
+      const lay = this._camLayer;
+      lay.addEventListener('pointerdown', () => { this._ptrDown = true; }, true);
+      for (const k of ['pointerup', 'pointercancel']) lay.addEventListener(k, () => { this._ptrDown = false; }, true);
+      const settle = (ms) => {
+        clearTimeout(this._typeTo);
+        this._typeTo = setTimeout(() => {
+          if (this._ptrDown) return settle(ms);
+          const on = !!this._typing();
+          if (lay.classList.contains('typing') === on) return;
+          lay.classList.toggle('typing', on);
+          this._camDirty = true;
+        }, ms);
+      };
+      lay.addEventListener('focusin', () => settle(120));
+      lay.addEventListener('focusout', () => settle(300));
       hud.append(this._camLayer);
 
       this._cams = (c.cameras || []).map(asEnt).filter((x) => x.entity).map((x, i) => Object.assign({ number: i + 1 }, x));
@@ -9526,6 +9822,8 @@ registerProcessor('hud-rec',HudRec);`;
     /* ---------- rozhovor ---------- */
     _setPhase(phase) {
       this._phase = phase;
+      // otázka o časovači platí, len kým rozhovor trvá
+      if (phase === 'idle' || phase === 'error') this._tmDlg = null;
       // mikrofón sa ešte len zapína: entita aj nápis počkajú, „Počúvam“ je pokyn hovoriť
       const wait = phase === 'listening' && this._micLive === false;
       const vis = wait ? 'idle' : phase;
@@ -9630,6 +9928,14 @@ registerProcessor('hud-rec',HudRec);`;
     }
 
     _fail(text, openDialog) {
+      const dlg = this._tmDlg;
+      if (dlg && text === this._t.noText) {
+        // na otázku o časovači nikto neodpovedal: „Na ako dlho?“ sa dá nastaviť ťuknutím, pri „Ktorý myslíš?“ sa nič nedeje
+        if (dlg.kind === 'dur') return this._tmByHand(dlg);
+        this._abort();
+        this._setPhase('idle');
+        return this._showHint();
+      }
       this._abort();
       this._mood = 'fail';
       if (this._orb) this._orb.deny();
@@ -9656,7 +9962,9 @@ registerProcessor('hud-rec',HudRec);`;
       this._micLive = false;
       this._setPhase('listening');
       this._heardEl.textContent = '';
-      this._say('', true);
+      // otázka o časovači ostáva na očiach, kým karta čaká na odpoveď
+      if (this._tmDlg) this._say(this._tmDlg.text);
+      else this._say('', true);
 
       this._handler = null;
       this._pending = [];
@@ -9710,7 +10018,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._micLive = true;
       if (this._phase !== 'listening') return;
       this._setPhase('listening');
-      this._say(this._t.listenHint, true);
+      if (!this._tmDlg) this._say(this._t.listenHint, true);
     }
 
     async _subscribe(msg, run) {
@@ -9734,8 +10042,13 @@ registerProcessor('hud-rec',HudRec);`;
     async _handleText(text, run) {
       const said = String(text || '').trim();
       if (!said) return this._fail(this._t.noText);
-      const tq = this._tmCfg && this._t === TEXT.sk ? hudTimerQuery(said, this._tmRunning().map((x) => x.name), this._tmCfg.names) : null;
-      if (tq) return this._tmVoice(tq, run);
+      if (this._tmCfg && this._t === TEXT.sk) {
+        const names = this._tmRunning().map((x) => x.name);
+        const dlg = this._tmDlg;
+        this._tmDlg = null;
+        const tq = (dlg && hudTimerAnswer(said, dlg, names)) || hudTimerQuery(said, names);
+        if (tq) return this._tmVoice(tq, run);
+      }
       const local = this._localCommand(said);
       if (local) {
         clearTimeout(this._guard);
@@ -9914,6 +10227,8 @@ registerProcessor('hud-rec',HudRec);`;
         layer.append(el('div', 'camdim'), frame);
       } else frame.textContent = '';
       frame.classList.remove('hasptz', 'win');
+      layer.classList.remove('typing');
+      this._ptrDown = false;
       const head = el('div', 'camhead');
       // tlačidlo na zavretie: pre toho, kto okno nezavrie hlasom
       const x = el('button', 'camx');
@@ -9956,6 +10271,12 @@ registerProcessor('hud-rec',HudRec);`;
       });
       this._camTimer = setTimeout(() => this._camToken === token && this._closeCam(undefined, 'timeout'), secs * 1000);
       return { frame, bar, token };
+    }
+
+    // v okne sa práve píše
+    _typing() {
+      const a = this.shadowRoot.activeElement;
+      return a && a.classList.contains('wfind') && this._camOpen ? a : null;
     }
 
     /* tá istá kamera je už otvorená a spúšťač sa ozval znova: obraz beží ďalej, len sa nanovo odpočíta čas */
@@ -10544,7 +10865,7 @@ registerProcessor('hud-rec',HudRec);`;
         if (this._fly) this._fly.hidden = true;
         if (layer) {
           layer.hidden = true;
-          layer.classList.remove('open');
+          layer.classList.remove('open', 'typing');
           layer.textContent = '';
         }
       };
@@ -10736,6 +11057,11 @@ registerProcessor('hud-rec',HudRec);`;
         case 'error':
           // chyba agenta (napr. výpadok služby AI alebo minutý kredit): zrozumiteľná hláška, podrobnosť ostáva v konzole
           if (d.code === 'intent-failed') console.warn('hud-card: asistent', d.message || d.code);
+          // otázka sa neprečítala, ale na obrazovke je: počúva sa ďalej
+          if (sub.stage === 'tts' && this._tmDlg) {
+            this._done();
+            break;
+          }
           this._fail(d.code === 'stt-no-text-recognized' ? this._t.noText : d.code === 'timeout' ? this._t.timeout : d.code === 'intent-failed' ? this._t.agentFail : d.message || d.code || this._t.error);
           break;
         default:

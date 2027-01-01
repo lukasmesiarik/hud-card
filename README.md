@@ -13,7 +13,7 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 - Entita reaguje na počasie, teplotu, dotyk, prijatý povel a poplach.
 - Satelitná funkcia: čo v dome práve beží (hudba, vysávač, sauna), obieha okolo entity ako satelit na vodítku, s obrázkom, popisom a základným ovládaním.
 - Zapnuté svetlá sú satelity vo farbe svetla; jas, teplota bielej a farba sa nastavujú prstencom okolo satelitu.
-- Časovače na povel („nastav časovač na 10 minút“, „čaj o 5 minút“) ako satelity s odpočtom; zvonia všade, kde je karta otvorená, a jemne tikajú.
+- Časovače na povel („nastav časovač“, „nastav časovač cestoviny na 10 minút“) ako satelity s odpočtom; zvonia všade, kde je karta otvorená, a jemne tikajú.
 - Rozloženie sa prispôsobí telefónu, tabletu aj monitoru.
 
 ## Entita v priestore
@@ -338,22 +338,27 @@ Bežiaci časovač je satelit s odpočtom a prstencom, ktorý ubúda. Spustíš 
 
 | Povedz | Čo sa stane |
 |---|---|
-| „Nastav časovač na 10 minút“, „čaj o 5 minút“, „pripomeň mi o hodinu cestoviny“ | spustí časovač, prípadne s názvom |
-| „Koľko zostáva?“, „koľko ešte cestoviny?“ | povie zostávajúci čas |
-| „Pridaj 5 minút“, „uber minútu“ | zmení bežiaci časovač |
+| „Nastav časovač“ | Orb sa opýta „Na ako dlho?“ a hneď počúva: „desať minút“, „desať“, „desať minút cestoviny“ |
+| „Nastav časovač na 10 minút“ | spustí časovač s číslom |
+| „Nastav časovač cestoviny na 10 minút“, „nastav časovač na hodinu s názvom pračka“, „pripomeň mi o 20 minút vypnúť rúru“ | spustí časovač s názvom |
+| „Koľko zostáva?“, „koľko zostáva na časovači 2?“ | povie zostávajúci čas |
+| „Pridaj 5 minút“, „uber minútu“, „zmeň časovač na 15 minút“, „nastav časovač 1 na 15 minút“ | zmení bežiaci časovač |
 | „Pozastav časovač“, „pokračuj v časovači“ | pauza a pokračovanie |
-| „Zruš časovač“, „zruš všetky časovače“ | zruší ho |
+| „Zruš časovač“, „zruš časovač 1“, „zruš cestoviny“, „zruš všetky časovače“ | zruší ho |
+| „Ukáž časovače“ | otvorí okno Časovač |
 | „Vypni tikanie“, „zapni tikanie“ | tikanie na tomto zariadení |
 
+- **Názov** je ľubovoľný a nepovinný. Bez neho sa časovače volajú Časovač 1, Časovač 2…, vždy s najnižším voľným číslom. Ten istý názov druhýkrát dostane číslo („Cestoviny 2“), prvý beží ďalej. Povel musí obsahovať slovo *časovač* (alebo *minútka*, *pripomeň*, *odpočítaj*), ostatné vety patria asistentovi.
+- **Otázky.** Keď povel niečo nepovie, Orb sa opýta a sám počúva odpoveď: „Na ako dlho?“, alebo pri viacerých časovačoch „Ktorý myslíš?“. Samotné číslo sú minúty. „Nič“ alebo „nechaj tak“ rozhovor ukončí. Keď na „Na ako dlho?“ nikto neodpovie, otvorí sa okno Časovač a čas sa dá nastaviť ťuknutím.
+- **Okno Časovač.** Čas, pole na názov (sivý text ukazuje, ako sa bude volať bez neho), bežiace časovače a vypínač tikania.
 - **Ťuknutím** sa satelit zväčší: +1 a +5 minút, −1 minúta, pauza, zrušenie.
-- **Zvonenie.** Keď čas vyprší, zvoní každé zariadenie, na ktorom je karta práve otvorená. Ťuknutie kamkoľvek ho stíši, a stíši ho aj na ostatných. Na satelite je „+1 minúta“. V tichom režime zvoní potichu a kratšie. Zariadenie so zhasnutou obrazovkou alebo bez otvorenej karty nezvoní.
-- **Tikanie.** Kým časovač beží, karta jemne tiká raz za sekundu, spolu so zmenou čísla; posledných 10 sekúnd o kúsok výraznejšie. Mlčí, keď počúva, premýšľa alebo odpovedá, počas hovoru cez zvonček, v tichom režime, pri pauze a na skrytej stránke. Vypneš ho v okne Časovač alebo hlasom, pre každé zariadenie zvlášť.
+- **Zvonenie.** Keď čas vyprší, zvoní každé zariadenie, na ktorom je karta práve otvorená. Ťuknutie kamkoľvek ho stíši, a stíši ho aj na ostatných. Na satelite je „+1 minúta“. V tichom režime zvoní potichu a kratšie.
+- **Tikanie.** Kým časovač beží, karta jemne tiká raz za sekundu, spolu so zmenou čísla; posledných 10 sekúnd o kúsok výraznejšie. Mlčí, keď počúva, premýšľa alebo odpovedá, počas hovoru cez zvonček, v tichom režime, pri pauze a na skrytej stránke (aj pri zhasnutej obrazovke). Vypneš ho v okne Časovač alebo hlasom, pre každé zariadenie zvlášť.
 - **Bežia v Home Assistantovi.** Karta používa pomocníkov typu *Časovač*: prvého si pri prvom použití vytvorí sama („HUD časovač 1“, najviac štyroch), na to treba účet správcu. Pod bežným účtom fungujú už vytvorené. Časovač preto beží aj po zavretí stránky, prežije reštart a dá sa použiť v automatizáciách (udalosť `timer.finished`).
 - **Zvuk po načítaní stránky.** Prehliadač pustí zvuk až po prvom dotyku stránky. Vo Fully Kiosk to rieši voľba *Autoplay Audio* (Web Content Settings).
 
 ```yaml
 timers:                         # false = bez časovačov
-  names: [Cestoviny, Čaj, Rúra] # názvy na ťuknutie v okne
   max: 4
   sound: true                   # false = bez zvonenia, len obraz
   tick: true                    # false = nikdy netiká a vypínač sa neukáže
@@ -361,6 +366,24 @@ timers:                         # false = bez časovačov
 ```
 
 Nič z toho nastavovať netreba, časovač funguje hneď.
+
+**Tablet, ktorý si vypína obrazovku.** So zhasnutou obrazovkou prehliadač stránku uspí a Home Assistant po piatich minútach zavrie jej spojenie, takže karta sa o konci dozvie až po prebudení (vtedy zazvoní). Aby zvonila načas, zobuď tablet automatizáciou; `switch.tablet_obrazovka` nahraď svojím prepínačom obrazovky:
+
+```yaml
+alias: Kiosk obrazovka zapnutá pri časovači
+description: Zapne obrazovku tabletu, keď skončí časovač z HUD karty.
+triggers:
+  - trigger: event
+    event_type: timer.finished
+conditions:
+  - condition: template
+    value_template: "{{ trigger.event.data.entity_id.startswith('timer.hud_casovac') }}"
+actions:
+  - action: switch.turn_on
+    target:
+      entity_id: switch.tablet_obrazovka
+mode: single
+```
 
 ## Druhá vrstva: ponuka bez hlasu
 
@@ -374,7 +397,7 @@ Pre toho, kto z nejakého dôvodu nemôže hovoriť. **Tlačidlo vpravo hore** (
 | Chcem vysávať | celý dom alebo miestnosti priradené k oblastiam pri entite vysávača; počas behu pauza a dok |
 | Chcem predpoveď počasia | teraz, najbližšie dni (teploty, zrážky, vietor) a najbližšie hodiny |
 | Chcem vidieť kamery | mriežku kamier naživo |
-| Chcem časovač | čas, názov na ťuknutie, bežiace časovače a vypínač tikania |
+| Chcem časovač | čas, pole na názov, bežiace časovače a vypínač tikania |
 
 Na malej obrazovke sú satelity ponuky navlečené na vodítku pod entitou, popisy striedavo vpravo a vľavo, a vystupujú jeden po druhom; údaje pod nimi na ten čas zhasnú. V okne Zapnúť / vypnúť sú miestnosti posuvný pás do strany so záložkami. Okno predpovede ukazuje počasie teraz s údajmi okolo (vlhkosť, vietor so smerom, tlak, zrážky, východ a západ slnka), krivku teploty a zrážky na 24 hodín a 7 dní s pruhmi teplôt na spoločnej stupnici. Všetky vyskakovacie okná (aj kamera a prehľad stavu) sú matné sklo s leskom a oblými rohmi; `glass: false` rozmazanie pozadia vypne (slabšie zariadenia).
 
