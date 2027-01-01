@@ -200,6 +200,8 @@
  *
  * OBSLUŽNÉ OKNO: ťuknutie na stavovú hlášku otvorí okno „Obsluha“ (ako ostatné okná): čo práve niečo hlási, posledné udalosti za 24 hodín,
  *   prehľady oblastí, tichý režim a hlasitosť odpovedí, jas obrazovky (tablet s Fully Kiosk), načítať znova, menu HA, verzia a výkon.
+ *   Správca tam má tlačidlo „Aktualizovať kartu“: vyžiada v obchode HA (Marketplace, staršie HACS) nové údaje o repozitári karty,
+ *   a keď je novšia verzia, nainštaluje ju akciou update.install, overí a stránku načíta znova. Netreba na to otvárať obchod.
  *   Správca tam má aj prepínač „Claude: len na čítanie“ (voľba read_only servera MCP); vrátenie práva meniť treba potvrdiť druhým ťuknutím.
  *   Stav sa číta z toho, čo Home Assistant AI naozaj dáva (zoznam nástrojov na /api/mcp), a po prepnutí sa tým istým overí.
  *   Home Assistant prepne okamžite. Claude však v už otvorenom rozhovore ostáva pri nástrojoch, s ktorými rozhovor začal, a zoznam
@@ -239,7 +241,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.33.1';
+  const VERSION = '2.34.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -474,6 +476,9 @@
       svcEvents: 'Posledné udalosti', svcNoEvents: 'Za posledných 24 hodín nič.', svcEvErr: 'História nie je dostupná.', svcToday: 'dnes', svcYday: 'včera', svcShort: 'chvíľu',
       svcVoice: 'Hlas', svcVol: 'Hlasitosť odpovedí', svcDevice: 'Toto zariadenie', svcBright: 'Jas obrazovky', svcReload: 'Načítať znova',
       svcVer: (v) => `Karta ${v}`, svcCurrent: 'aktuálna', svcOld: (v) => `v Home Assistantovi je už ${v}, načítaj znova`, svcMenuShow: 'Zobraziť menu HA', svcMenuHide: 'Skryť menu HA',
+      updBtn: 'Aktualizovať kartu', updCheck: 'Zisťujem novú verziu…', updInstall: (v) => `Inštalujem ${v}…`, updDone: (v) => `Nainštalovaná ${v}, načítavam znova…`,
+      updReload: (v) => `V Home Assistantovi je už ${v}, načítavam znova…`, updCurrent: (v) => `Novšia verzia nie je, karta ${v} je aktuálna`,
+      updFail: (m) => `Aktualizácia sa nepodarila${m ? `: ${m}` : ''}`, updNoStore: 'karta nie je nainštalovaná cez obchod Home Assistanta', updVerify: 'Home Assistant inštaláciu nepotvrdil',
       svcOverview: 'Prehľad', svcSince: (hm) => `od ${hm}`, menuBtn: 'Ručná ponuka',
       aiTitle: 'Prístup AI', aiName: 'Claude: len na čítanie', aiOn: 'Zapnuté · AI v dome nič nezmení', aiOff: 'Vypnuté · AI môže ovládať a meniť nastavenia',
       aiAsk: 'Povoliť AI zmeny v dome? Ťukni znova na potvrdenie.', aiBusy: 'Prepínam…', aiFail: 'Nepodarilo sa prepnúť',
@@ -536,6 +541,9 @@
       svcEvents: 'Recent events', svcNoEvents: 'Nothing in the last 24 hours.', svcEvErr: 'History is not available.', svcToday: 'today', svcYday: 'yesterday', svcShort: 'a moment',
       svcVoice: 'Voice', svcVol: 'Answer volume', svcDevice: 'This device', svcBright: 'Screen brightness', svcReload: 'Reload',
       svcVer: (v) => `Card ${v}`, svcCurrent: 'up to date', svcOld: (v) => `Home Assistant already has ${v}, reload`, svcMenuShow: 'Show the HA menu', svcMenuHide: 'Hide the HA menu',
+      updBtn: 'Update the card', updCheck: 'Checking for a new version…', updInstall: (v) => `Installing ${v}…`, updDone: (v) => `Installed ${v}, reloading…`,
+      updReload: (v) => `Home Assistant already has ${v}, reloading…`, updCurrent: (v) => `No newer version, card ${v} is up to date`,
+      updFail: (m) => `The update failed${m ? `: ${m}` : ''}`, updNoStore: 'the card is not installed through the Home Assistant store', updVerify: 'Home Assistant did not confirm the install',
       svcOverview: 'Overview', svcSince: (hm) => `since ${hm}`, menuBtn: 'Manual menu',
       aiTitle: 'AI access', aiName: 'Claude: read-only', aiOn: 'On · AI cannot change anything at home', aiOff: 'Off · AI can control devices and change settings',
       aiAsk: 'Let AI make changes at home? Tap again to confirm.', aiBusy: 'Switching…', aiFail: 'Could not switch',
@@ -792,6 +800,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .svfoot{display:flex;flex-wrap:wrap;gap:${U(8)}}
 .svfoot .wbtn{min-height:${U(42)};padding:0 ${U(16)};font-size:${U(12)};letter-spacing:.14em}
 .svfoot .wbtn.hot{background:${MIX('--hud-accent', 30)};border-color:var(--hud-accent)}
+.svfoot .wbtn.busy{opacity:.55;pointer-events:none}
 .svver{font-size:${U(13)};font-weight:300;font-variant-numeric:tabular-nums;color:${MIX('--hud-text', 60)};text-wrap:balance}
 .svver.old{color:var(--hud-l2)}
 
@@ -3076,6 +3085,14 @@ registerProcessor('hud-rec',HudRec);`;
     const [m, d] = easterDay(date.getFullYear());
     const diff = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), m - 1, d)) / 86400000);
     return (H.easter && H.easter[diff]) || '';
+  };
+  // porovnanie verzií x.y.z: kladné, keď je a novšia než b
+  const verCmp = (a, b) => {
+    const num = (v) => String(v).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+    const x = num(a);
+    const y = num(b);
+    for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+    return 0;
   };
   const satType = (c) => {
     const d = c.type || String(c.entity).split('.')[0];
@@ -7992,21 +8009,68 @@ registerProcessor('hud-rec',HudRec);`;
       return eff;
     }
 
+    /* entita aktualizácie tejto karty v obchode HA (Marketplace, staršie HACS) */
+    _updEntity() {
+      const st = this._hass.states;
+      if (st['update.hud_card']) return 'update.hud_card';
+      for (const k of Object.keys(st)) if (k.startsWith('update.') && /hud[-_ ]?card/i.test(`${k} ${st[k].attributes.title || ''} ${st[k].attributes.release_url || ''}`)) return k;
+      return '';
+    }
+
     /* verzia karty na tomto zariadení a či už Home Assistant nemá novšiu (stačí načítať znova) */
     _svcVersion() {
       const t = this._t;
       const st = this._hass.states;
-      let id = st['update.hud_card'] ? 'update.hud_card' : '';
-      if (!id) for (const k of Object.keys(st)) if (k.startsWith('update.') && /hud[-_ ]?card/i.test(`${k} ${st[k].attributes.title || ''} ${st[k].attributes.release_url || ''}`)) { id = k; break; }
+      const id = this._updEntity();
       const inst = id ? String(st[id].attributes.installed_version || '').replace(/^v/i, '') : '';
-      const num = (v) => String(v).split('.').map((n) => parseInt(n, 10) || 0);
-      let newer = false;
-      if (inst) {
-        const a = num(inst);
-        const b = num(VERSION);
-        for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) { newer = (a[i] || 0) > (b[i] || 0); break; }
-      }
+      const newer = !!inst && verCmp(inst, VERSION) > 0;
       return { old: newer, text: `${t.svcVer(VERSION)}${newer ? ` · ${t.svcOld(inst)}` : inst ? ` · ${t.svcCurrent}` : ''}` };
+    }
+
+    _pageReload() {
+      window.location.reload();
+    }
+
+    _updCan() {
+      const h = this._hass;
+      return !!(h && h.user && h.user.is_admin && typeof h.callWS === 'function' && typeof h.callService === 'function' && this._updEntity());
+    }
+
+    /* Aktualizácia karty jedným ťuknutím (len správca). Obchod HA si údaje o repozitári obnovuje len občas, preto sa najprv vyžiada
+       obnovenie (to isté, čo v obchode „Aktualizovať informácie“), potom sa porovnajú verzie a novšia sa nainštaluje akciou
+       update.install. Výsledok sa overí z obchodu: akcia pri neznámej entite chybu nehlási.
+       step(kind, version) hlási priebeh; vracia { done: 'installed' | 'current' | 'reload', version }. */
+    async _cardUpdate(step) {
+      const h = this._hass;
+      const id = this._updEntity();
+      const bare = (v) => String(v == null ? '' : v).replace(/^v/i, '');
+      if (!id) throw new Error('store');
+      const reg = await h.callWS({ type: 'config/entity_registry/get', entity_id: id });
+      const repo = reg && reg.unique_id != null ? String(reg.unique_id) : '';
+      const dom = reg && (reg.platform === 'marketplace' || reg.platform === 'hacs') ? reg.platform : '';
+      if (!repo || !dom) throw new Error('store');
+      step('check');
+      await h.callWS({ type: `${dom}/repository/refresh`, repository: repo });
+      const info = async () => {
+        try {
+          const r = await h.callWS({ type: `${dom}/repository/info`, repository_id: repo });
+          if (r && r.installed_version != null && r.available_version != null) return { inst: String(r.installed_version), avail: String(r.available_version) };
+        } catch (e) { /* obchod príkaz nepozná: stačia atribúty entity */ }
+        const a = (this._hass.states[id] || {}).attributes || {};
+        return { inst: String(a.installed_version || ''), avail: String(a.latest_version || '') };
+      };
+      const v = await info();
+      if (!v.inst || !v.avail) throw new Error('store');
+      // novšia v obchode nie je (staršiu karta sama neinštaluje): ostáva zistiť, či toto zariadenie nebeží na staršej
+      if (verCmp(bare(v.avail), bare(v.inst)) <= 0) return { done: verCmp(bare(v.inst), VERSION) > 0 ? 'reload' : 'current', version: bare(v.inst) };
+      step('install', bare(v.avail));
+      await h.callService('update', 'install', { entity_id: id, version: v.avail });
+      for (let i = 0; i < 20; i++) {
+        const now = await info();
+        if (bare(now.inst) === bare(v.avail)) return { done: 'installed', version: bare(v.avail) };
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      throw new Error('verify');
     }
 
     _winService() {
@@ -8229,7 +8293,7 @@ registerProcessor('hud-rec',HudRec);`;
       reload.addEventListener('click', (e) => {
         e.stopPropagation();
         reload.classList.add('hot');
-        window.location.reload();
+        this._pageReload();
       });
       const hidden = !!this._kioskOn;
       const menu = el('button', 'wbtn ghost', hidden ? t.svcMenuShow : t.svcMenuHide);
@@ -8241,13 +8305,61 @@ registerProcessor('hud-rec',HudRec);`;
       });
       foot.append(reload, menu);
       const ver = el('div', 'svver');
+      let updMsg = '';
+      let updWarn = false;
+      let updT = 0;
       const version = () => {
         const v = this._svcVersion();
-        const txt = `${v.text} · ${this._perfText()}`;
+        const txt = updMsg || `${v.text} · ${this._perfText()}`;
         if (ver.textContent !== txt) ver.textContent = txt;
-        ver.classList.toggle('old', v.old);
+        ver.classList.toggle('old', updMsg ? updWarn : v.old);
         reload.classList.toggle('hot', v.old);
       };
+      // ----- aktualizácia karty: len správca a len keď je karta z obchodu HA
+      if (this._updCan()) {
+        const upd = el('button', 'wbtn ghost', t.updBtn);
+        upd.type = 'button';
+        let updBusy = false;
+        const say = (txt, warn, hold) => {
+          clearTimeout(updT);
+          updMsg = txt;
+          updWarn = !!warn;
+          if (hold) updT = setTimeout(() => {
+            updMsg = '';
+            if (live()) version();
+          }, hold);
+          if (live()) version();
+        };
+        upd.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._winTouch();
+          if (updBusy) return;
+          updBusy = true;
+          upd.classList.add('busy');
+          upd.setAttribute('aria-busy', 'true');
+          this._cardUpdate((kind, v) => {
+            this._winTouch();
+            say(kind === 'install' ? t.updInstall(v) : t.updCheck);
+          }).then((r) => {
+            if (r.done === 'current') {
+              say(t.updCurrent(r.version), false, 7000);
+              return;
+            }
+            // nová verzia začne platiť až po načítaní stránky, aj keby okno medzitým niekto zavrel
+            say(r.done === 'installed' ? t.updDone(r.version) : t.updReload(r.version));
+            setTimeout(() => this._pageReload(), 1500);
+          }).catch((err) => {
+            console.warn('hud-card: aktualizácia karty', err);
+            const why = err instanceof Error ? (err.message === 'store' ? t.updNoStore : err.message === 'verify' ? t.updVerify : '') : String((err && err.message) || '').split('\n')[0].slice(0, 140);
+            say(t.updFail(why), true, 10000);
+          }).then(() => {
+            updBusy = false;
+            upd.classList.remove('busy');
+            upd.removeAttribute('aria-busy');
+          });
+        });
+        foot.append(upd);
+      }
       secD.append(foot, ver);
 
       // ----- prístup AI: len správca; sekcia pribudne, až keď Home Assistant povie, čo práve platí
