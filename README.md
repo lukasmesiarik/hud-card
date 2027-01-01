@@ -164,6 +164,16 @@ chips:
 
 Viac hodnôt spojených znakom `+` sa vo vete spriemeruje: `|avg0` zaokrúhli na celé číslo, `|avg` na jedno desatinné miesto. Nedostupné hodnoty sa vynechajú. `countdowns.title` je nadpis nad odpočtami v rovnakom štýle ako riadok s dňom.
 
+### Meniny a sviatky
+
+Veta s udalosťou kalendára, napríklad `"Meniny má {calendar.meniny:message}."`, sa ukáže len vtedy, keď udalosť **práve beží**. Kalendár totiž mimo udalosti ponúka tú najbližšiu budúcu, takže v deň bez menín by karta ukázala zajtrajšie meno; teraz sa veta v taký deň skryje. Najbližšiu udalosť, aj keď je až v budúcnosti, dá `{calendar.meniny:message|next}`.
+
+V deň sviatku pribudne nad ostatné vety **„Dnes je sviatok: …“**. Kalendár slovenských sviatkov je v karte (štátne sviatky a ďalšie dni pracovného pokoja podľa zákona č. 241/1993 Z. z. v znení od 29. 10. 2026; Veľký piatok a Veľkonočný pondelok sa rátajú na každý rok). Karta hovorí, že je sviatok, nie či je voľno: 1. 9., 28. 10. a 17. 11. sú štátne sviatky, ale pracuje sa.
+
+```yaml
+holidays: sk        # predvolené · false = vetu o sviatku neukazovať
+```
+
 ### Kamery
 
 Živý obraz beží cez prehrávač Home Assistanta: WebRTC (cez go2rtc), záložne HLS. V hlavičke okna je napísané, čím obraz práve ide; pri mriežke aj koľko kamier beží naživo (napr. `6/6 · WebRTC`). V mriežke sa kamery pripájajú postupne po 0,3 s, aby rekordér nedostal všetky žiadosti naraz. Kde živý obraz do 10 s nenabehne, ukáže sa fotka a obnovuje sa, vždy len jedna naraz. Okno zavrie ťuknutie do obrazu, krížik v hlavičke, „zavri“ alebo čas `camera_seconds`.
@@ -227,7 +237,9 @@ insets: { top: 30 }        # ručný odstup obsahu v px (top, right, bottom, lef
 
 Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Satelity sú z priesvitného skla so žiarou vo farbe entity, aby neboli ostrejšie ani tmavšie než ona. Popis je vždy vodorovne a vlečie sa za satelitom. Ťuknutím sa satelit s ovládaním **zväčší na dvojnásobok** a odsunie od entity: popis (názov skladby, stav) vojde dovnútra disku, obal albumu ho vyplní a cez spodok disku sa rozloží **sklenený pás tlačidiel v jednom riadku**. Zväčšený satelit si miesto hľadá sám tak, aby neprekryl entitu, tlačidlo ponuky ani hlášku hore. Ostatné satelity ustúpia do pozadia; kým je satelit rozbalený, obeh stojí, a po 12 sekundách bez dotyku sa zbalí. Zbalí ho aj ťuknutie na disk. Ťuknutie mimo satelitu je hlas ako doteraz.
 
-Kým satelity bežia, entita im ustúpi: zmenší sa a posunie tak, aby sa celý obeh zmestil medzi údaje vľavo, okraj obrazovky a text rozhovoru pod entitou. Na tablete 1280 × 800 je to asi o štvrtinu. Keď posledný satelit zmizne, entita sa vráti. 
+Kým satelity bežia, entita im ustúpi: zmenší sa a posunie tak, aby sa celý obeh zmestil medzi údaje vľavo, okraj obrazovky a text rozhovoru pod entitou. Na tablete 1280 × 800 je to asi o osminu. Keď posledný satelit zmizne, entita sa vráti. 
+
+Zbalený satelit má jediný riadok, **názov**: „Prehráva sa“ (pri dvoch prehrávačoch aj kde), „Vysávač“, meno svetla alebo entity. Skladba, miestnosť, priebeh a ostatné podrobnosti sú v rozbalenom satelite. Na dráhe sú zbalené satelity o 15 % menšie, aby entita ostala väčšia; rozbalený má plnú veľkosť. Dráhu majú tie isté obrazovky ako doteraz, na malej obrazovke sa veľkosť satelitov nemení.
 
 Na malej obrazovke (telefón, tablet na výšku, nízke okno), kde sa obeh nezmestí, stoja satelity po stranách entity s popisom pod diskom; rozbalenie je rovnaké ako na dráhe (dvojnásobný disk, pás tlačidiel cez jeho spodok), len bez obrázka vnútri disku. Tok karty sa pritom nemení, entita sa len plynule zmenší a ustúpi, takže nič neposkočí.
 
@@ -236,7 +248,8 @@ Na malej obrazovke (telefón, tablet na výšku, nízke okno), kde sa obeh nezme
 | Hudba | prehrávač Music Assistanta hrá (sám, bez štítku); pozastavený ostane 10 minút | obrázok, skladba, interpret, kde hrá | predošlá, prehrať alebo pozastaviť, ďalšia, hlasitosť − a + |
 | Vysávač | `vacuum` so štítkom vysáva, vracia sa alebo stojí | miestnosť a priebeh | pauza alebo pokračovať, do doku |
 | Kúrenie | `climate` so štítkom nie je vypnuté (sauna) | teplota a cieľ | vypnúť |
-| Svetlo | každé svetlo, ktoré svieti (samo, bez štítku) | miestnosť, názov, jas a odtieň; satelit žiari farbou svetla | jas, teplota bielej, farba (prstencom), vypnúť |
+| Svetlo | jedno svetlo, ktoré svieti (samo, bez štítku) | miestnosť, názov, jas a odtieň; satelit žiari farbou svetla | jas, teplota bielej, farba (prstencom), vypnúť |
+| Svetlá | od dvoch svetiel, ktoré svietia | počet a prstenec z dielikov vo farbe svetiel | ťuknutím okno Svetlá |
 | Iné | entita so štítkom je zapnutá | názov a ako dlho beží | vypnúť |
 
 Štítok v Home Assistantovi je **HUD satelit** (`hud_satelit`). Predošlá a ďalšia skladba sú zhasnuté, keď ich prehrávač nepodporuje; satelit hudby zmizne sám, keď prehrávač prestane hrať. Skupina prehrávačov a jej členovia, ktorí hrajú tú istú frontu, sú jeden satelit. Naraz sa ukáže najviac šesť satelitov.
@@ -245,6 +258,7 @@ Na malej obrazovke (telefón, tablet na výšku, nízke okno), kde sa obeh nezme
 satellites:                 # false = funkciu vypnúť; všetko ostatné je voliteľné
   media: auto               # auto = prehrávače Music Assistanta · false · alebo zoznam entít
   lights: auto              # auto = všetky svetlá · false · alebo zoznam entít
+  lights_group: 2           # od koľkých zapnutých svetiel sú jeden satelit Svetlá · false = nikdy
   names: { vacuum.roborock_s8_maxv_ultra: Rudolf }   # meno do popisu („Rudolf vysáva“)
   rooms: { Bedroom: Izba Laura }                      # preklad miestností z mapy vysávača
   period: 240               # sekúnd na jeden obeh; 0 = satelity stoja
@@ -271,6 +285,22 @@ Každé svetlo, ktoré svieti, vyletí ako satelit samo. Disk aj vodítko žiari
 ```yaml
 satellites:
   lights: auto              # auto = všetky svetlá · false = žiadne · alebo zoznam: [light.kniznica, light.lampa]
+```
+
+### Svetlá spolu
+
+Od dvoch zapnutých svetiel nahradí jednotlivé satelity jeden: **Svetlá · 5**. Jeho prstenec je zložený z dielikov, každý vo farbe jedného svetla a vyplnený podľa jasu. Ťuknutím sa otvorí okno **Svetlá** so zoznamom zapnutých svetiel zoradených podľa miestnosti:
+
+- posuvník jasu a percentá, vpravo vypínač (vypnuté svetlo ostane v zozname, kým okno nezavrieš, takže sa dá zapnúť späť);
+- farebný bod vľavo rozbalí teplotu bielej a farbu, ak ich svetlo vie;
+- svetlo, ktoré vie len zapnúť a vypnúť, má namiesto posuvníka údaj, ako dlho svieti;
+- dole **Vypnúť všetky**.
+
+Keď ostane svietiť jediné svetlo, vráti sa jeho vlastný satelit s prstencom.
+
+```yaml
+satellites:
+  lights_group: 2           # predvolené · 3 = až od troch · false = každé svetlo má vlastný satelit
 ```
 
 ### Satelit len na pozeranie a limit behu
