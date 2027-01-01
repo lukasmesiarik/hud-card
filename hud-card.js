@@ -201,6 +201,9 @@
  * OBSLUŽNÉ OKNO: ťuknutie na stavovú hlášku otvorí okno „Obsluha“ (ako ostatné okná): čo práve niečo hlási, posledné udalosti za 24 hodín,
  *   prehľady oblastí, tichý režim a hlasitosť odpovedí, jas obrazovky (tablet s Fully Kiosk), načítať znova, menu HA, verzia a výkon.
  *   Správca tam má aj prepínač „Claude: len na čítanie“ (voľba read_only servera MCP); vrátenie práva meniť treba potvrdiť druhým ťuknutím.
+ *   Stav sa číta z toho, čo Home Assistant AI naozaj dáva (zoznam nástrojov na /api/mcp), a po prepnutí sa tým istým overí.
+ *   Home Assistant prepne okamžite; aplikácia Claude si však zoznam nástrojov konektora pamätá (až okolo 2 hodín), takže po povolení
+ *   zmien ich uvidí až po obnovení zoznamu (Claude → Konektory → konektor → ⋮ → Refresh tools list). Zapnutie čítania platí hneď.
  *
  * DRUHÁ VRSTVA (ponuka bez hlasu)
  *   Tlačidlo vpravo hore (ikona entity so satelitmi): body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace
@@ -235,7 +238,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.32.0';
+  const VERSION = '2.33.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -473,6 +476,7 @@
       svcOverview: 'Prehľad', svcSince: (hm) => `od ${hm}`, menuBtn: 'Ručná ponuka',
       aiTitle: 'Prístup AI', aiName: 'Claude: len na čítanie', aiOn: 'Zapnuté · AI v dome nič nezmení', aiOff: 'Vypnuté · AI môže ovládať a meniť nastavenia',
       aiAsk: 'Povoliť AI zmeny v dome? Ťukni znova na potvrdenie.', aiBusy: 'Prepínam…', aiFail: 'Nepodarilo sa prepnúť',
+      aiNoteOff: (m) => `${m && m.all != null ? `Home Assistant prepol hneď (nástrojov ${m.all}, na zmeny ${m.write}). ` : ''}Claude si zoznam nástrojov pamätá až 2 hodiny. Hneď ho načíta: Claude → Konektory → tento konektor → ⋮ → Refresh tools list.`,
       quietName: 'Tichý režim', quietOn: (hm) => (hm ? `Zapnutý do ${hm} · odpovede len písomne` : 'Zapnutý · odpovede len písomne'),
       quietOff: (hm) => (hm ? `Vypnutý · sám sa zapne o ${hm}` : 'Vypnutý'), quietSayOn: 'Tichý režim je zapnutý. Odpovedám len písomne.', quietSayOff: 'Tichý režim je vypnutý.',
       talkStart: 'Hovoriť', talkStartSub: 'Ťukni a hovor s návštevou', talkWait: 'Spájam…', talkWaitSub: 'Mikrofón sa pripája', talkOn: 'Hovor beží', talkOnSub: 'Ťukni na ukončenie',
@@ -534,6 +538,7 @@
       svcOverview: 'Overview', svcSince: (hm) => `since ${hm}`, menuBtn: 'Manual menu',
       aiTitle: 'AI access', aiName: 'Claude: read-only', aiOn: 'On · AI cannot change anything at home', aiOff: 'Off · AI can control devices and change settings',
       aiAsk: 'Let AI make changes at home? Tap again to confirm.', aiBusy: 'Switching…', aiFail: 'Could not switch',
+      aiNoteOff: (m) => `${m && m.all != null ? `Home Assistant switched at once (${m.all} tools, ${m.write} can change things). ` : ''}Claude keeps a connector's tool list for up to 2 hours. To load it now: Claude → Connectors → this connector → ⋮ → Refresh tools list.`,
       quietName: 'Quiet mode', quietOn: (hm) => (hm ? `On until ${hm} · answers in writing only` : 'On · answers in writing only'),
       quietOff: (hm) => (hm ? `Off · turns on by itself at ${hm}` : 'Off'), quietSayOn: 'Quiet mode is on. I answer in writing only.', quietSayOff: 'Quiet mode is off.',
       talkStart: 'Talk', talkStartSub: 'Tap and talk to the visitor', talkWait: 'Connecting…', talkWaitSub: 'Starting the microphone', talkOn: 'Call is on', talkOnSub: 'Tap to end',
@@ -723,6 +728,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .svsw.ask .t i{color:var(--hud-l2)}
 .svsw.ask .sw{box-shadow:inset 0 0 0 ${U(1.5)} var(--hud-l2),0 0 ${U(12)} ${MIX('--hud-l2', 45)}}
 .svsw.err .t i{color:var(--hud-l3)}
+.svain{margin-top:${U(6)};font-weight:300;font-size:${U(12.5)};line-height:1.45;color:${MIX('--hud-text', 55)}}
+.svain:empty{display:none}
 .svsl{display:flex;align-items:center;gap:${U(14)};min-height:${U(40)}}
 .svsl b{flex:none;width:${U(150)};font-weight:400;font-size:${U(16.5)}}
 .svsl input{flex:1;min-width:0;height:${U(34)};margin:0;padding:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y}
@@ -7901,47 +7908,87 @@ registerProcessor('hud-rec',HudRec);`;
       return { id: form.flow_id, fields, val, on: val(ro) };
     }
 
-    /* true = len na čítanie, false = AI smie meniť, null = nedá sa zistiť */
+    /* Čo AI aplikácia na hlavnej adrese servera MCP (/api/mcp) práve naozaj dostane: all = počet nástrojov, write = koľko z nich
+       niečo mení. Home Assistant zoznam skladá pri každej požiadavke nanovo, takže odpoveď platí hneď po prepnutí. */
+    async _mcpTools() {
+      const res = await this._hass.callApi('POST', 'mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { Accept: 'application/json' });
+      const list = res && res.result && Array.isArray(res.result.tools) ? res.result.tools : null;
+      if (!list) throw new Error('mcp: zoznam nástrojov nie je dostupný');
+      let write = 0;
+      for (const x of list) if (!(x && x.annotations && x.annotations.readOnlyHint === true)) write++;
+      return { all: list.length, write };
+    }
+
+    /* true = len na čítanie, false = AI smie meniť, null = nedá sa zistiť.
+       Prvý raz sa formulárom overí, že voľba v tejto verzii HA vôbec je; potom stačí jedna požiadavka na zoznam nástrojov. */
     async _mcpRead() {
       if (this._mcpRo && Date.now() - this._mcpRo.t < 15000) return this._mcpRo.on;
-      const f = await this._mcpForm();
-      if (!f) return null;
-      this._mcpDrop(f.id);
-      this._mcpRo = { t: Date.now(), on: f.on };
-      return f.on;
+      if (!this._mcpCan()) return null;
+      let formOn = null;
+      if (!this._mcpHas) {
+        const f = await this._mcpForm();
+        if (!f) return null;
+        this._mcpDrop(f.id);
+        this._mcpHas = true;
+        formOn = f.on;
+      }
+      let n = null;
+      try { n = await this._mcpTools(); } catch (e) { /* hlavná adresa neodpovedá: rozhodne formulár */ }
+      if (!n && formOn == null) {
+        const f = await this._mcpForm();
+        if (!f) return null;
+        this._mcpDrop(f.id);
+        formOn = f.on;
+      }
+      // rozhoduje účinok: keď AI nedostane nič, čím by menila, je to len na čítanie
+      const on = n ? n.write === 0 : formOn;
+      this._mcpRo = n ? { t: Date.now(), on, all: n.all, write: n.write } : { t: Date.now(), on };
+      return on;
     }
 
     async _mcpSet(on) {
       this._mcpRo = null;
       const f = await this._mcpForm();
       if (!f) throw new Error('mcp: formulár nie je dostupný');
-      if (f.on === on) {
-        this._mcpDrop(f.id);
+      if (f.on === on) this._mcpDrop(f.id);
+      else {
+        const data = {};
+        for (const x of f.fields) {
+          const v = f.val(x);
+          if (v !== undefined) data[x.name] = v;
+        }
+        data.read_only = on;
+        let res;
+        try {
+          res = await this._hass.callApi('POST', `config/config_entries/options/flow/${f.id}`, data);
+        } catch (e) {
+          this._mcpDrop(f.id);
+          throw e;
+        }
+        if (!res || res.type !== 'create_entry') {
+          if (res && res.flow_id) this._mcpDrop(res.flow_id);
+          throw new Error('mcp: Home Assistant zmenu neprijal');
+        }
+      }
+      this._mcpHas = true;
+      // Overenie účinku: čo AI teraz naozaj dostane. Po zmene sa server MCP načítava znova a chvíľu neodpovedá, preto pár pokusov.
+      let n = null;
+      for (let i = 0; i < 6 && !n; i++) {
+        try {
+          n = await this._mcpTools();
+        } catch (e) {
+          await new Promise((r) => setTimeout(r, 350));
+        }
+      }
+      if (!n) {
+        // zoznam sa prečítať nedá: platí to, čo Home Assistant práve prijal
         this._mcpRo = { t: Date.now(), on };
         return on;
       }
-      const data = {};
-      for (const x of f.fields) {
-        const v = f.val(x);
-        if (v !== undefined) data[x.name] = v;
-      }
-      data.read_only = on;
-      let res;
-      try {
-        res = await this._hass.callApi('POST', `config/config_entries/options/flow/${f.id}`, data);
-      } catch (e) {
-        this._mcpDrop(f.id);
-        throw e;
-      }
-      if (!res || res.type !== 'create_entry') {
-        if (res && res.flow_id) this._mcpDrop(res.flow_id);
-        throw new Error('mcp: Home Assistant zmenu neprijal');
-      }
-      // čo platí, povie Home Assistant; keby sa to hneď po zmene zistiť nedalo, platí to, čo práve prijal
-      let back = null;
-      try { back = await this._mcpRead(); } catch (e) { /* server sa práve načítava znova */ }
-      if (back == null) this._mcpRo = { t: Date.now(), on };
-      return back == null ? on : back;
+      const eff = n.write === 0;
+      this._mcpRo = { t: Date.now(), on: eff, all: n.all, write: n.write };
+      if (eff !== on) throw new Error('mcp: zmena sa v zozname nástrojov neprejavila');
+      return eff;
     }
 
     /* verzia karty na tomto zariadení a či už Home Assistant nemá novšiu (stačí načítať znova) */
@@ -8216,6 +8263,7 @@ registerProcessor('hud-rec',HudRec);`;
         const aiS = el('i');
         aiT.append(el('b', '', t.aiName), aiS);
         ai.append(aiT, el('span', 'sw'));
+        const aiN = el('div', 'svain');
         const asking = () => aiAsk > 0 && Date.now() - aiAsk <= 8000;
         const paint = () => {
           ai.classList.toggle('on', !!aiOn);
@@ -8225,6 +8273,12 @@ registerProcessor('hud-rec',HudRec);`;
           ai.setAttribute('aria-checked', String(!!aiOn));
           ai.setAttribute('aria-busy', String(aiBusy));
           aiS.textContent = aiBusy ? t.aiBusy : aiMsg || (asking() ? t.aiAsk : aiOn ? t.aiOn : t.aiOff);
+          // keď AI smie meniť: čo platí v HA a kedy to uvidí Claude
+          const note = aiOn === false && !aiBusy ? t.aiNoteOff(this._mcpRo) : '';
+          if (aiN.textContent !== note) {
+            aiN.textContent = note;
+            this._camDirty = true;
+          }
         };
         ai.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -8255,6 +8309,8 @@ registerProcessor('hud-rec',HudRec);`;
             aiOn = on;
           }).catch((err) => {
             console.warn('hud-card: prístup AI', err);
+            // čo naozaj platí, povedalo overenie
+            if (this._mcpRo && typeof this._mcpRo.on === 'boolean') aiOn = this._mcpRo.on;
             aiMsg = t.aiFail;
             setTimeout(() => {
               aiMsg = '';
@@ -8269,7 +8325,7 @@ registerProcessor('hud-rec',HudRec);`;
           if (!live() || on == null) return;
           aiOn = on;
           const secAI = this._winSec(B, t.aiTitle);
-          secAI.append(ai);
+          secAI.append(ai, aiN);
           paint();
           this._camDirty = true;
         }).catch((err) => console.warn('hud-card: prístup AI', err));
