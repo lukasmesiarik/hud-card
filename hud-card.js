@@ -202,8 +202,9 @@
  *   prehľady oblastí, tichý režim a hlasitosť odpovedí, jas obrazovky (tablet s Fully Kiosk), načítať znova, menu HA, verzia a výkon.
  *   Správca tam má aj prepínač „Claude: len na čítanie“ (voľba read_only servera MCP); vrátenie práva meniť treba potvrdiť druhým ťuknutím.
  *   Stav sa číta z toho, čo Home Assistant AI naozaj dáva (zoznam nástrojov na /api/mcp), a po prepnutí sa tým istým overí.
- *   Home Assistant prepne okamžite; aplikácia Claude si však zoznam nástrojov konektora pamätá (až okolo 2 hodín), takže po povolení
- *   zmien ich uvidí až po obnovení zoznamu (Claude → Konektory → konektor → ⋮ → Refresh tools list). Zapnutie čítania platí hneď.
+ *   Home Assistant prepne okamžite. Claude však v už otvorenom rozhovore ostáva pri nástrojoch, s ktorými rozhovor začal, a zoznam
+ *   nástrojov konektora si pamätá (až okolo 2 hodín): po povolení zmien ich uvidí nový rozhovor po obnovení zoznamu
+ *   (Claude → Konektory → konektor → ⋮ → Refresh tools list). Zapnutie čítania platí hneď, zmeny vtedy odmietne Home Assistant.
  *
  * DRUHÁ VRSTVA (ponuka bez hlasu)
  *   Tlačidlo vpravo hore (ikona entity so satelitmi): body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace
@@ -238,7 +239,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.33.0';
+  const VERSION = '2.33.1';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -476,7 +477,7 @@
       svcOverview: 'Prehľad', svcSince: (hm) => `od ${hm}`, menuBtn: 'Ručná ponuka',
       aiTitle: 'Prístup AI', aiName: 'Claude: len na čítanie', aiOn: 'Zapnuté · AI v dome nič nezmení', aiOff: 'Vypnuté · AI môže ovládať a meniť nastavenia',
       aiAsk: 'Povoliť AI zmeny v dome? Ťukni znova na potvrdenie.', aiBusy: 'Prepínam…', aiFail: 'Nepodarilo sa prepnúť',
-      aiNoteOff: (m) => `${m && m.all != null ? `Home Assistant prepol hneď (nástrojov ${m.all}, na zmeny ${m.write}). ` : ''}Claude si zoznam nástrojov pamätá až 2 hodiny. Hneď ho načíta: Claude → Konektory → tento konektor → ⋮ → Refresh tools list.`,
+      aiNoteOff: (m) => `${m && m.all != null ? `Home Assistant prepol hneď (nástrojov ${m.all}, na zmeny ${m.write}). ` : ''}Otvorený rozhovor s Claude ostáva pri starých nástrojoch. Nové uvidí nový rozhovor po obnovení zoznamu: Claude → Konektory → konektor → ⋮ → Refresh tools list.`,
       quietName: 'Tichý režim', quietOn: (hm) => (hm ? `Zapnutý do ${hm} · odpovede len písomne` : 'Zapnutý · odpovede len písomne'),
       quietOff: (hm) => (hm ? `Vypnutý · sám sa zapne o ${hm}` : 'Vypnutý'), quietSayOn: 'Tichý režim je zapnutý. Odpovedám len písomne.', quietSayOff: 'Tichý režim je vypnutý.',
       talkStart: 'Hovoriť', talkStartSub: 'Ťukni a hovor s návštevou', talkWait: 'Spájam…', talkWaitSub: 'Mikrofón sa pripája', talkOn: 'Hovor beží', talkOnSub: 'Ťukni na ukončenie',
@@ -538,7 +539,7 @@
       svcOverview: 'Overview', svcSince: (hm) => `since ${hm}`, menuBtn: 'Manual menu',
       aiTitle: 'AI access', aiName: 'Claude: read-only', aiOn: 'On · AI cannot change anything at home', aiOff: 'Off · AI can control devices and change settings',
       aiAsk: 'Let AI make changes at home? Tap again to confirm.', aiBusy: 'Switching…', aiFail: 'Could not switch',
-      aiNoteOff: (m) => `${m && m.all != null ? `Home Assistant switched at once (${m.all} tools, ${m.write} can change things). ` : ''}Claude keeps a connector's tool list for up to 2 hours. To load it now: Claude → Connectors → this connector → ⋮ → Refresh tools list.`,
+      aiNoteOff: (m) => `${m && m.all != null ? `Home Assistant switched at once (${m.all} tools, ${m.write} can change things). ` : ''}A Claude conversation that is already open keeps its old tools. A new conversation sees the new ones after you refresh the list: Claude → Connectors → the connector → ⋮ → Refresh tools list.`,
       quietName: 'Quiet mode', quietOn: (hm) => (hm ? `On until ${hm} · answers in writing only` : 'On · answers in writing only'),
       quietOff: (hm) => (hm ? `Off · turns on by itself at ${hm}` : 'Off'), quietSayOn: 'Quiet mode is on. I answer in writing only.', quietSayOff: 'Quiet mode is off.',
       talkStart: 'Talk', talkStartSub: 'Tap and talk to the visitor', talkWait: 'Connecting…', talkWaitSub: 'Starting the microphone', talkOn: 'Call is on', talkOnSub: 'Tap to end',
