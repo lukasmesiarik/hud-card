@@ -265,7 +265,7 @@ satellites:                 # false = funkciu vypnúť; všetko ostatné je voli
   lights: auto              # auto = všetky svetlá · false · alebo zoznam entít
   lights_group: 2           # od koľkých zapnutých svetiel sú jeden satelit Svetlá · false = nikdy
   names: { vacuum.roborock_s8_maxv_ultra: Rudolf }   # meno do popisu („Rudolf vysáva“)
-  rooms: { Bedroom: Izba Laura }                      # preklad miestností z mapy vysávača
+  rooms: { Bedroom: Detská izba }                      # preklad miestností z mapy vysávača
   period: 240               # sekúnd na jeden obeh; 0 = satelity stoja
   pause_minutes: 10
   volume_step: 3

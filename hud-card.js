@@ -176,7 +176,7 @@
  *     limits: { binary_sensor.x: 20 }   # limit behu v minútach bez štítku
  *     entities: [vacuum.x, { entity: climate.sauna, name: Sauna }]   # doplnenie k štítkom; pri vysávači aj room: a progress:
  *     names: { vacuum.x: Rudolf }   # meno do popisu („Rudolf vysáva“)
- *     rooms: { Bedroom: Izba Laura }   # preklad názvov miestností z mapy vysávača
+ *     rooms: { Bedroom: Detská izba }   # preklad názvov miestností z mapy vysávača
  *     period: 240                   # sekúnd na jeden obeh; 0 = satelity stoja
  *     pause_minutes: 10             # ako dlho ostane satelit pozastavenej hudby
  *     volume_step: 3                # krok hlasitosti v percentách
