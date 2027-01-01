@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.32.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.37.0  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -151,7 +151,8 @@
  *               Svetlo, ktoré vie len zapnúť a vypnúť, má iba tlačidlo vypnúť. Keď je dráha plná, svetlá ustúpia ostatným.
  *     svetlá    od dvoch zapnutých svetiel (lights_group) sú svetlá jeden satelit „Svetlá · 3“: dieliky jeho prstenca
  *               sú jednotlivé svetlá v ich farbe, vyplnené podľa jasu. Ťuknutie otvorí okno Svetlá so zoznamom:
- *               posuvník jasu, vypínač, po ťuknutí na farebný bod teplota bielej a farba, dole Vypnúť všetky.
+ *               na riadok jeden posuvník a vypínač, vedľa neho tlačidlá jas · teplota bielej · farba, ktoré posuvník
+ *               v riadku vymenia (len to, čo svetlo vie), dole Vypnúť všetky.
  *
  *   Zbalený satelit má jediný riadok, názov („Prehráva sa“, „Vysávač“, meno svetla alebo entity); skladba, miestnosť,
  *   priebeh a ostatné podrobnosti sú v rozbalenom. Na dráhe sú zbalené satelity o 15 % menšie, aby entita ostala väčšia;
@@ -259,7 +260,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.36.0';
+  const VERSION = '2.37.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -543,7 +544,7 @@
       satVolume: (n) => `Hlasitosť ${n}`, satTarget: (v) => `Cieľ ${v}`,
       satPlaying: 'Prehráva sa', satPausedT: 'Pozastavené', satLights: 'Svetlá', winLights: 'Svetlá',
       lightsOn: (n) => (n === 1 ? '1 svieti' : n >= 2 && n <= 4 ? `${n} svietia` : `${n} svieti`), lightsAllOff: 'Vypnúť všetky', lightFor: (d) => `svieti ${d}`, lightIsOff: 'vypnuté',
-      lightTune: 'Farba a teplota bielej', lightToggle: (on) => (on ? 'Vypnúť' : 'Zapnúť'),
+      lightToggle: (on) => (on ? 'Vypnúť' : 'Zapnúť'),
       satLight: 'Svetlo', satBri: (n) => `Jas ${n} %`, satDial: 'Šípkami alebo ťahaním po obvode zmeníš hodnotu',
       lightTone: { warm: 'teplá biela', neutral: 'neutrálna biela', cool: 'studená biela', white: 'biela' },
       lightHue: ['červená', 'oranžová', 'žltá', 'zelená', 'tyrkysová', 'modrá', 'fialová', 'ružová'],
@@ -620,7 +621,7 @@
       satVolume: (n) => `Volume ${n}`, satTarget: (v) => `Target ${v}`,
       satPlaying: 'Now playing', satPausedT: 'Paused', satLights: 'Lights', winLights: 'Lights',
       lightsOn: (n) => `${n} on`, lightsAllOff: 'All off', lightFor: (d) => `on for ${d}`, lightIsOff: 'off',
-      lightTune: 'Colour and white temperature', lightToggle: (on) => (on ? 'Turn off' : 'Turn on'),
+      lightToggle: (on) => (on ? 'Turn off' : 'Turn on'),
       satLight: 'Light', satBri: (n) => `Brightness ${n} %`, satDial: 'Use the arrow keys or drag around the rim to change the value',
       lightTone: { warm: 'warm white', neutral: 'neutral white', cool: 'cool white', white: 'white' },
       lightHue: ['red', 'orange', 'yellow', 'green', 'turquoise', 'blue', 'purple', 'pink'],
@@ -654,7 +655,8 @@
   background:radial-gradient(ellipse at var(--gx,68%) var(--gy,46%),${MIX('--hud-accent', 10)} 0,transparent 52%),
     radial-gradient(ellipse 120% 95% at 50% 42%,var(--hud-bg2) 0,var(--hud-bg) 78%);
   font-family:var(--f-num);font-size:${U(15)};line-height:1.3;
-  padding:calc(var(--it) + ${U(8)}) max(${U(26)},calc(var(--ir) + ${U(12)})) max(${U(24)},calc(var(--ib) + ${U(10)})) max(${U(26)},calc(var(--il) + ${U(12)}));
+  /* hore: tlačidlo ponuky je od okraja obrazovky rovnako ďaleko ako sprava; pod stavovým riadkom telefónu a na nízkej obrazovke stačí menej */
+  padding:max(calc(var(--it) + ${U(8)}),min(${U(31)},calc(${U(8)} + max(0px,(100dvh - 640px) * .22)))) max(${U(26)},calc(var(--ir) + ${U(12)})) max(${U(24)},calc(var(--ib) + ${U(10)})) max(${U(26)},calc(var(--il) + ${U(12)}));
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;outline:none}
 .hud::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s linear;
   box-shadow:inset 0 0 ${U(150)} ${MIX('--hud-alert', 36)}}
@@ -788,7 +790,6 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .svsl input::-webkit-slider-thumb{-webkit-appearance:none;width:${U(20)};height:${U(20)};margin-top:${U(-8)};border-radius:50%;border:0;background:var(--hud-text);box-shadow:0 0 ${U(8)} ${MIX('--hud-accent', 60)}}
 .svsl input::-moz-range-track{height:${U(4)};border-radius:${U(2)};background:linear-gradient(to right,var(--hud-accent) var(--p,50%),${MIX('--hud-text', 16)} var(--p,50%))}
 .svsl input::-moz-range-thumb{width:${U(20)};height:${U(20)};border-radius:50%;border:0;background:var(--hud-text);box-shadow:0 0 ${U(8)} ${MIX('--hud-accent', 60)}}
-/* okno Svetlá: riadok = farebný bod, názov s miestnosťou, posuvník jasu, percentá, vypínač; pod ním teplota bielej a farba */
 /* okno Časovač */
 .winbody.wtimer{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);column-gap:${U(34)};align-items:start}
 .winbody.wtimer.nw{grid-template-columns:minmax(0,1fr);row-gap:${U(18)}}
@@ -822,44 +823,59 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .tmtip[hidden]{display:none}
 .wtimer .svsw{margin-top:${U(10)}}
 .winbody.wlights{display:block}
-.lrow{display:grid;grid-template-columns:${U(30)} minmax(0,1.05fr) minmax(0,1.5fr) ${U(54)} ${U(40)};align-items:center;column-gap:${U(12)};padding:${U(7)} ${U(2)};border-bottom:1px solid ${MIX('--hud-text', 10)};--c:var(--hud-accent)}
-.lrow .ld{all:unset;box-sizing:border-box;width:${U(30)};height:${U(38)};display:grid;place-items:center;cursor:pointer}
-.lrow .ld:disabled{cursor:default}
-.lrow .ld i{width:${U(18)};height:${U(18)};border-radius:50%;background:var(--c);box-shadow:0 0 ${U(12)} color-mix(in srgb,var(--c) 70%,transparent)}
-.lrow.exp .ld i{box-shadow:0 0 0 ${U(2.5)} var(--hud-bg),0 0 0 ${U(4)} var(--c)}
-.lrow .ld:focus-visible,.lrow .lo:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(2)}}
-.lrow .ln{font-size:${U(17)};font-weight:300;color:var(--hud-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+/* okno Svetlá: riadok = bod vo farbe svetla, názov s miestnosťou, jeden posuvník, jeho hodnota, tlačidlá posuvníkov a vypínač.
+   --lb = šírka tlačidiel riadka, --lbm = najväčšia v zozname, aby boli posuvníky pod sebou rovnako dlhé */
+.lrow{display:grid;grid-template-columns:${U(30)} minmax(0,1fr) minmax(0,1.45fr) ${U(70)} calc(var(--u) * var(--lbm,40));grid-template-areas:"d n t p b";align-items:center;
+  column-gap:${U(12)};padding:${U(7)} ${U(2)};border-bottom:1px solid ${MIX('--hud-text', 10)};--c:var(--hud-accent)}
+.lrow .ld{grid-area:d;justify-self:center;width:${U(18)};height:${U(18)};border-radius:50%;background:var(--c);box-shadow:0 0 ${U(12)} color-mix(in srgb,var(--c) 70%,transparent);transition:background .3s linear}
+.lrow .ln{grid-area:n;font-size:${U(17)};font-weight:300;color:var(--hud-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
 .lrow .ln small{display:block;font-size:${U(11.5)};letter-spacing:.04em;color:${MIX('--hud-text', 55)};overflow:hidden;text-overflow:ellipsis}
-.lrow input{width:100%;min-width:0;height:${U(34)};margin:0;padding:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y;
-  --trk:linear-gradient(to right,var(--c) var(--p,50%),${MIX('--hud-text', 16)} var(--p,50%))}
-.lrow input::-webkit-slider-runnable-track{height:${U(6)};border-radius:${U(3)};background:var(--trk)}
-.lrow input::-webkit-slider-thumb{-webkit-appearance:none;width:${U(20)};height:${U(20)};margin-top:${U(-7)};border-radius:50%;border:0;background:var(--hud-text);box-shadow:0 0 0 ${U(2)} ${MIX('--hud-bg', 80)},0 0 ${U(8)} color-mix(in srgb,var(--c) 60%,transparent)}
-.lrow input::-moz-range-track{height:${U(6)};border-radius:${U(3)};background:var(--trk)}
-.lrow input::-moz-range-thumb{width:${U(20)};height:${U(20)};border-radius:50%;border:0;background:var(--hud-text);box-shadow:0 0 0 ${U(2)} ${MIX('--hud-bg', 80)}}
-.lrow input:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(2)};border-radius:${U(6)}}
-.lrow .lp{font-size:${U(15)};color:${MIX('--hud-text', 72)};text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lrow .ln .du{display:none}
+.lrow .lt{grid-area:t}
+/* posuvníky riadka ležia na sebe, vidno len zvolený */
+.lsl{display:grid;min-width:0}
+.lsl input{grid-area:1 / 1;width:100%;min-width:0;height:${U(40)};margin:0;padding:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y;
+  transition:opacity .22s linear,transform .26s ease;--trk:linear-gradient(to right,var(--c) var(--p,50%),${MIX('--hud-text', 16)} var(--p,50%))}
+.lsl input::-webkit-slider-runnable-track{height:${U(6)};border-radius:${U(3)};background:var(--trk)}
+.lsl input::-webkit-slider-thumb{-webkit-appearance:none;width:${U(20)};height:${U(20)};margin-top:${U(-7)};border-radius:50%;border:0;background:var(--hud-text);box-shadow:0 0 0 ${U(2)} ${MIX('--hud-bg', 80)},0 0 ${U(8)} color-mix(in srgb,var(--c) 60%,transparent)}
+.lsl input::-moz-range-track{height:${U(6)};border-radius:${U(3)};background:var(--trk)}
+.lsl input::-moz-range-thumb{box-sizing:border-box;width:${U(20)};height:${U(20)};border-radius:50%;border:0;background:var(--hud-text);box-shadow:0 0 0 ${U(2)} ${MIX('--hud-bg', 80)}}
+.lsl input:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(-2)};border-radius:${U(6)}}
+/* svetlo túto hodnotu práve nemá (biele svetlo nemá farbu a naopak): jazdec je prázdny krúžok */
+.lsl input.nv::-webkit-slider-thumb{background:var(--hud-bg);box-shadow:inset 0 0 0 ${U(2)} ${MIX('--hud-text', 78)},0 0 0 ${U(2)} ${MIX('--hud-bg', 80)}}
+.lsl input.nv::-moz-range-thumb{background:var(--hud-bg);border:${U(2)} solid ${MIX('--hud-text', 78)}}
+.lrow .lp{grid-area:p;font-size:${U(15)};color:${MIX('--hud-text', 72)};font-variant-numeric:tabular-nums;white-space:nowrap}
 .lrow .lx{font-size:${U(14)};color:${MIX('--hud-text', 55)}}
-.lrow .lo{all:unset;box-sizing:border-box;width:${U(38)};height:${U(38)};border-radius:50%;display:grid;place-items:center;cursor:pointer;color:${MIX('--hud-text', 82)};background:${MIX('--hud-text', 7)}}
-.lrow .lo svg{width:56%;height:56%}
-.lrow.off .ln,.lrow.off .lp,.lrow.off .lx{opacity:.5}
-.lrow.off .ld i{background:${MIX('--hud-text', 25)};box-shadow:none}
-.lrow.off input{opacity:.4}
+.lrow .lb{grid-area:b;display:flex;justify-content:flex-end;align-items:center;gap:${U(8)}}
+/* tlačidlá posuvníkov: zvýraznenie prejde k zvolenému (--at = jeho poradie) */
+.lseg{position:relative;display:flex;flex:none;border-radius:${U(20)};background:${MIX('--hud-text', 5)};box-shadow:inset 0 0 0 1px ${MIX('--hud-accent', 20)}}
+.lseg i{position:absolute;left:0;top:0;width:${U(42)};height:${U(40)};transform:translateX(calc(var(--at,0) * 100%));transition:transform .3s cubic-bezier(.3,.9,.3,1)}
+.lseg i::before{content:"";position:absolute;inset:${U(3)} ${U(4)};border-radius:50%;background:color-mix(in srgb,var(--c) 26%,transparent);box-shadow:inset 0 0 0 ${U(1)} color-mix(in srgb,var(--c) 55%,transparent);transition:background .3s linear}
+.lseg button{all:unset;box-sizing:border-box;position:relative;flex:none;width:${U(42)};height:${U(40)};display:grid;place-items:center;cursor:pointer;color:${MIX('--hud-text', 58)};transition:color .25s linear;touch-action:manipulation}
+.lseg button.on{color:var(--hud-text)}
+.lseg button svg{width:${U(19)};height:${U(19)}}
+.lseg button:active{color:var(--hud-accent)}
+.lrow .lo{all:unset;box-sizing:border-box;position:relative;flex:none;width:${U(40)};height:${U(40)};border-radius:50%;display:grid;place-items:center;cursor:pointer;color:${MIX('--hud-text', 82)};background:${MIX('--hud-text', 7)};touch-action:manipulation}
+.lrow .lo svg{width:54%;height:54%}
+/* dotyk siaha až po okraj riadka */
+.lseg button::after,.lrow .lo::after{content:"";position:absolute;inset:${U(-6)} 0}
+.lrow .lo::after{inset:${U(-6)} ${U(-3)}}
+.lseg button:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(-4)};border-radius:${U(18)}}
+.lrow .lo:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(2)}}
+.lrow.off .ln,.lrow.off .lp,.lrow.off .lx,.lrow.off .lseg{opacity:.5}
+.lrow.off .ld{background:${MIX('--hud-text', 25)};box-shadow:none}
+.lrow.off .lsl input{opacity:.4}
+.lsl input.hid,.lrow.off .lsl input.hid{opacity:0;visibility:hidden;transform:scaleX(.95);transition:opacity .16s linear,transform .2s ease,visibility 0s .2s}
 .lrow.off .lo{color:var(--hud-accent);box-shadow:inset 0 0 0 ${U(1.5)} ${MIX('--hud-accent', 60)}}
-.lrow.ro input,.lrow.ro .lo{pointer-events:none;opacity:.35}
-.lrow .lmore{grid-column:2 / -1;display:grid;grid-template-columns:1fr 1fr;column-gap:${U(18)};padding:0 0 ${U(3)}}
-.lrow .lmore[hidden]{display:none}
-.lrow .lmore label{display:flex;align-items:center;gap:${U(10)};min-width:0}
-.lrow .lmore label svg{flex:none;width:${U(18)};height:${U(18)};color:${MIX('--hud-text', 70)}}
+.lrow.ro .lsl input,.lrow.ro .lo{pointer-events:none;opacity:.35}
+@media (prefers-reduced-motion:reduce){.lsl input,.lsl input.hid,.lseg i,.lseg button{transition:none}}
 .lfoot{display:flex;justify-content:flex-end;padding:${U(12)} ${U(2)} ${U(2)}}
-/* úzke okno (telefón): názov s percentami hore, posuvník pod nimi */
-.wlights.nw .lrow{grid-template-columns:${U(30)} minmax(0,1fr) ${U(52)} ${U(40)};grid-template-areas:"d n p o" "d t t o";row-gap:${U(1)};padding:${U(5)} ${U(2)} ${U(7)}}
-.wlights.nw .lrow .ld{grid-area:d}
-.wlights.nw .lrow .ln{grid-area:n}
-.wlights.nw .lrow .lt{grid-area:t}
-.wlights.nw .lrow .lp{grid-area:p}
-.wlights.nw .lrow .lo{grid-area:o}
-.wlights.nw .lrow .ln small{display:inline;margin-left:${U(8)}}
-.wlights.nw .lrow .lmore{grid-column:1 / -1;grid-template-columns:1fr;row-gap:${U(2)};padding-left:${U(30)}}
+/* úzke okno (telefón): hore názov a tlačidlá, pod nimi posuvník na celú šírku a jeho hodnota */
+.wlights.nw .lrow{grid-template-columns:${U(30)} minmax(0,1fr) max(0px,calc(var(--u) * (var(--lb,40) - 76))) ${U(66)};grid-template-areas:"d n b b" "d t t p";column-gap:${U(10)};padding:${U(8)} ${U(2)} ${U(5)}}
+.wlights.nw .lrow.one{grid-template-areas:"d n b b";padding-bottom:${U(8)}}
+.wlights.nw .lrow .lp{text-align:right}
+.wlights.nw .lrow.one .lp,.wlights.nw .lrow.one .lx{display:none}
+.wlights.nw .lrow.one .du{display:inline}
 .svsl input:focus-visible{outline:2px solid var(--hud-text);outline-offset:2px}
 .svsl span{flex:none;width:${U(44)};text-align:right;font-family:var(--f-label);font-size:${U(12.5)};font-variant-numeric:tabular-nums;color:${MIX('--hud-text', 60)}}
 .svtile{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:${U(14)};width:100%;cursor:pointer;padding:${U(11)} ${U(14)};border-radius:${U(14)};
@@ -1316,7 +1332,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .shead{border-radius:${U(12)}}
 
 /* úzka alebo vysoká obrazovka: entita hore, údaje pod ňou */
-.stack{--gx:50%;--gy:27%;padding:calc(var(--it) + ${U(6)}) max(${U(18)},calc(var(--ir) + ${U(10)})) max(${U(16)},calc(var(--ib) + ${U(8)})) max(${U(18)},calc(var(--il) + ${U(10)}))}
+.stack{--gx:50%;--gy:27%;padding:max(calc(var(--it) + ${U(6)}),min(${U(23)},3.2dvh)) max(${U(18)},calc(var(--ir) + ${U(10)})) max(${U(16)},calc(var(--ib) + ${U(8)})) max(${U(18)},calc(var(--il) + ${U(10)}))}
 .stack .main{display:flex;flex-direction:column;gap:0;flex:1 0 auto;min-height:auto;max-width:${U(480)}}
 .stack .stage{order:-1;flex:1 0 auto}
 .stack .orbwrap{flex:1 0 ${U(196)}}
@@ -5182,11 +5198,11 @@ registerProcessor('hud-rec',HudRec);`;
       return out;
     }
 
-    /* Okno Svetlá: každé zapnuté svetlo je riadok s posuvníkom jasu a vypínačom; ťuknutie na farebný bod rozbalí
-       teplotu bielej a farbu. Svetlo vypnuté v okne ostáva v zozname, kým je okno otvorené. */
+    /* Okno Svetlá: každé zapnuté svetlo je riadok s jedným posuvníkom a vypínačom. Vedľa vypínača sú tlačidlá posuvníkov, ktoré
+       svetlo má (jas, teplota bielej, farba); ťuknutie vymení posuvník v riadku za zvolený. Svetlo vypnuté v okne ostáva
+       v zozname, kým je okno otvorené. */
     _winLights() {
       const t = this._t;
-      const h = this._hass;
       const { frame, body } = this._winShell('lights', t.winLights);
       body.classList.add('wlights');
       const note = frame.querySelector('.camhead .n');
@@ -5214,6 +5230,8 @@ registerProcessor('hud-rec',HudRec);`;
           this._lightDv(row, st, mode, Number(inp.value) / 100);
           paintRow(row);
           this._lightQueue(row, final);
+          // keď hodnota spod prsta prestane platiť (3 s), riadok ukáže, čo svetlo naozaj robí
+          if (final) setTimeout(() => this._winRefresh === paint && paintRow(row), 3100);
         };
         inp.addEventListener('input', () => set(false));
         inp.addEventListener('change', () => set(true));
@@ -5226,47 +5244,104 @@ registerProcessor('hud-rec',HudRec);`;
         const L = st ? this._lightInfo(row, st) : null;
         row.el.classList.toggle('off', !on);
         row.el.style.setProperty('--c', on && L && L.col ? L.col : 'var(--hud-accent)');
-        if (row.bri && L && L.pct != null && (on || row.dv)) {
-          row.bri.value = String(L.pct);
-          row.bri.style.setProperty('--p', `${L.pct}%`);
+        for (const m of row.modes) {
+          const inp = row.inp[m];
+          const v = !L ? null : m === 'bri' ? L.pct : L[m] == null ? null : Math.round(L[m] * 100);
+          // vypnuté svetlo hodnoty nehlási: posuvník ostane tam, kde bol
+          if (on || v != null) inp.classList.toggle('nv', v == null);
+          if (v == null || !(on || row.dv)) continue;
+          inp.value = String(v);
+          if (m === 'bri') inp.style.setProperty('--p', `${v}%`);
+          else inp.setAttribute('aria-valuetext', this._lightSub({ open: true, dial: true, mode: m }, L, st));
         }
-        row.lp.textContent = on ? (L.pct != null ? `${L.pct} %` : '') : t.lightIsOff;
+        // hodnota patrí k posuvníku, ktorý je v riadku: percentá jasu, odtieň bielej alebo názov farby
+        let txt = '';
+        if (!on) txt = t.lightIsOff;
+        else if (row.mode === 'bri') txt = L.pct != null ? `${L.pct} %` : '';
+        else if (row.mode) txt = this._lightSub({ open: true, dial: true, mode: row.mode }, L, st);
+        row.lp.textContent = txt;
         if (row.lx) {
           const min = st ? Math.max(0, (Date.now() - Date.parse(st.last_changed)) / 60000) : 0;
-          row.lx.textContent = on ? t.lightFor(min >= 1 ? this._dur(min) : t.justNow) : '';
+          const dur = on ? t.lightFor(min >= 1 ? this._dur(min) : t.justNow) : '';
+          row.lx.textContent = dur;
+          row.du.textContent = `${row.room ? ' · ' : ''}${dur || t.lightIsOff}`;
         }
-        if (row.temp && L && L.temp != null) row.temp.value = String(Math.round(L.temp * 100));
-        if (row.hue && L && L.hue != null) row.hue.value = String(Math.round(L.hue * 100));
         row.lo.setAttribute('aria-pressed', String(on));
         row.lo.setAttribute('aria-label', `${t.lightToggle(on)}: ${row.name}`);
       };
+      // zvolený posuvník nahradí ten, ktorý je v riadku, a zvýraznenie prejde k jeho tlačidlu
+      const pick = (row, mode) => {
+        row.mode = mode;
+        for (const m of row.modes) {
+          const on = m === mode;
+          row.inp[m].classList.toggle('hid', !on);
+          if (!row.btn[m]) continue;
+          row.btn[m].classList.toggle('on', on);
+          row.btn[m].setAttribute('aria-pressed', String(on));
+        }
+        if (row.seg) row.seg.style.setProperty('--at', String(row.modes.indexOf(mode)));
+        paintRow(row);
+      };
       const addRow = (id) => {
-        const st = h.states[id];
+        const st = this._hass.states[id];
         if (!st) return;
         const c = cands.get(id) || { entity: id };
         const modes = lightModes(st);
         const name = c.name || this._menuName(id, st.attributes.friendly_name);
-        const row = { id, name, room: this._satArea(id) || '', dv: null, dvT: 0, dvMode: '', sendT: 0, sendTo: 0, modes };
-        const r = el('div', 'lrow');
-        if (c.ro) r.classList.add('ro');
-        const ld = el('button', 'ld');
-        ld.type = 'button';
-        ld.append(el('i'));
-        const more = modes.includes('temp') || modes.includes('hue');
-        ld.disabled = !more || !!c.ro;
-        ld.setAttribute('aria-label', `${t.lightTune}: ${name}`);
+        const row = { id, name, room: this._satArea(id) || '', dv: null, dvT: 0, dvMode: '', sendT: 0, sendTo: 0, modes, mode: modes[0] || '', inp: {}, btn: {} };
+        const r = el('div', `lrow${modes.length ? '' : ' one'}${c.ro ? ' ro' : ''}`);
         const ln = el('span', 'ln', name);
-        if (row.room) ln.append(el('small', '', row.room));
-        r.append(ld, ln);
-        if (modes.includes('bri')) {
-          row.bri = range(`${t.satBtn.bri}: ${name}`, 'bri', row);
-          row.bri.classList.add('lt');
-          r.append(row.bri);
+        const sm = el('small', '', row.room);
+        ln.append(sm);
+        r.append(el('i', 'ld'), ln);
+        if (modes.length) {
+          const box = el('div', 'lsl lt');
+          for (const m of modes) {
+            const inp = range(`${t.satBtn[m]}: ${name}`, m, row);
+            inp.className = `m-${m}`;
+            let cs = null;
+            if (m === 'temp') {
+              const [lo2, hi2] = lightRange(st.attributes);
+              cs = [0, 1, 2, 3, 4].map((i) => kelvinRgb(lo2 + (i / 4) * (hi2 - lo2)));
+            } else if (m === 'hue') cs = LIGHT_HUES;
+            if (cs) inp.style.setProperty('--trk', `linear-gradient(to right,${cs.join(',')})`);
+            row.inp[m] = inp;
+            box.append(inp);
+          }
+          r.append(box);
         } else {
+          // svetlo bez nastavení: namiesto posuvníka ako dlho svieti (v úzkom okne pri názve)
           row.lx = el('span', 'lx lt');
+          row.du = el('span', 'du');
+          sm.append(row.du);
           r.append(row.lx);
         }
         row.lp = el('span', 'lp');
+        const lb = el('div', 'lb');
+        // svetlo s jediným posuvníkom ani svetlo len na pozeranie nemá čo prepínať
+        const nb = modes.length > 1 && !c.ro ? modes.length : 0;
+        if (nb) {
+          row.seg = el('div', 'lseg');
+          row.seg.setAttribute('role', 'group');
+          row.seg.setAttribute('aria-label', name);
+          row.seg.append(el('i'));
+          for (const m of modes) {
+            const mb = el('button');
+            mb.type = 'button';
+            mb.innerHTML = SAT_ICON[m];
+            mb.setAttribute('aria-label', `${t.satBtn[m]}: ${name}`);
+            mb.addEventListener('click', (e) => {
+              e.stopPropagation();
+              this._winTouch();
+              pick(row, m);
+            });
+            row.btn[m] = mb;
+            row.seg.append(mb);
+          }
+          lb.append(row.seg);
+        }
+        row.lb = 40 + (nb ? 42 * nb + 8 : 0);
+        r.style.setProperty('--lb', String(row.lb));
         const lo = el('button', 'lo');
         lo.type = 'button';
         lo.innerHTML = SAT_ICON.off;
@@ -5284,41 +5359,13 @@ registerProcessor('hud-rec',HudRec);`;
           call(on ? 'turn_off' : 'turn_on', { entity_id: id });
         });
         row.lo = lo;
-        r.append(row.lp, lo);
-        if (more) {
-          const box = el('div', 'lmore');
-          box.hidden = true;
-          if (modes.includes('temp')) {
-            const [lo2, hi2] = lightRange(st.attributes);
-            row.temp = range(`${t.satBtn.temp}: ${name}`, 'temp', row);
-            row.temp.style.setProperty('--trk', `linear-gradient(to right,${[0, 1, 2, 3, 4].map((i) => kelvinRgb(lo2 + (i / 4) * (hi2 - lo2))).join(',')})`);
-            const lb = el('label');
-            lb.innerHTML = SAT_ICON.temp;
-            lb.append(row.temp);
-            box.append(lb);
-          }
-          if (modes.includes('hue')) {
-            row.hue = range(`${t.satBtn.hue}: ${name}`, 'hue', row);
-            row.hue.style.setProperty('--trk', `linear-gradient(to right,${LIGHT_HUES.join(',')})`);
-            const lb = el('label');
-            lb.innerHTML = SAT_ICON.hue;
-            lb.append(row.hue);
-            box.append(lb);
-          }
-          r.append(box);
-          ld.setAttribute('aria-expanded', 'false');
-          ld.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this._winTouch();
-            box.hidden = !box.hidden;
-            r.classList.toggle('exp', !box.hidden);
-            ld.setAttribute('aria-expanded', String(!box.hidden));
-            this._camDirty = true;
-          });
-        }
+        lb.append(lo);
+        r.append(row.lp, lb);
         row.el = r;
         rows.set(id, row);
         list.append(r);
+        pick(row, row.mode);
+        this._camDirty = true;
       };
       const list = el('div', 'llist');
       const foot = el('div', 'lfoot');
@@ -5349,13 +5396,21 @@ registerProcessor('hud-rec',HudRec);`;
         // svetlo zapnuté medzičasom inde pribudne na koniec zoznamu
         for (const id of order(this._lightsLit())) if (!rows.has(id)) addRow(id);
         let n = 0;
+        let wide = 40;
         for (const row of rows.values()) {
           paintRow(row);
+          wide = Math.max(wide, row.lb);
           const st = this._hass.states[row.id];
           if (st && st.state === 'on') n++;
         }
         if (note) note.textContent = t.lightsOn(n);
-        body.classList.toggle('nw', body.clientWidth > 0 && body.clientWidth < 520 * (parseFloat(this._hud.style.getPropertyValue('--u')) || 1));
+        list.style.setProperty('--lbm', String(wide));
+        // v jednom riadku musí na názov a posuvník ostať aspoň 330 jednotiek, inak ide posuvník pod názov
+        const nw = body.clientWidth > 0 && body.clientWidth < (518 + wide) * (parseFloat(this._hud.style.getPropertyValue('--u')) || 1);
+        if (nw !== body.classList.contains('nw')) {
+          body.classList.toggle('nw', nw);
+          this._camDirty = true;
+        }
       };
       paint();
       this._winRefresh = paint;

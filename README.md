@@ -234,6 +234,8 @@ Karta sa vždy zmestí na jednu obrazovku. Mierku si vypočíta z veľkosti okna
 
 Telefón so stavovým riadkom, výrezom kamery v displeji alebo lištou gest: keď je karta na obrazovke sama (lišta aj menu HA sú skryté), pozadie siaha až pod tieto lišty a obsah dostane odstup. Stavová hláška karty je tak pod stavovým riadkom telefónu, pri otočení naležato vedľa výrezu kamery. Okraje hlási aplikácia Home Assistant aj prehliadač, netreba nič nastavovať. Keď je lišta HA zobrazená, karta sa zmestí medzi ňu a spodný okraj.
 
+Bez stavového riadka (tablet na stene) je horný riadok s tlačidlom ponuky od horného okraja rovnako ďaleko ako od bočného. Na nízkej obrazovke (telefón naležato) je bližšie, aby sa údaje nemuseli zmenšiť.
+
 ```yaml
 fullscreen: true           # predvolené; false = karta ostane medzi lištami systému
 insets: { top: 30 }        # ručný odstup obsahu v px (top, right, bottom, left) pre zariadenie, ktoré okraje nehlási
@@ -297,8 +299,9 @@ satellites:
 
 Od dvoch zapnutých svetiel nahradí jednotlivé satelity jeden: **Svetlá · 5**. Jeho prstenec je zložený z dielikov, každý vo farbe jedného svetla a vyplnený podľa jasu. Ťuknutím sa otvorí okno **Svetlá** so zoznamom zapnutých svetiel zoradených podľa miestnosti:
 
-- posuvník jasu a percentá, vpravo vypínač (vypnuté svetlo ostane v zozname, kým okno nezavrieš, takže sa dá zapnúť späť);
-- farebný bod vľavo rozbalí teplotu bielej a farbu, ak ich svetlo vie;
+- na riadok je **jeden posuvník** a vpravo vypínač (vypnuté svetlo ostane v zozname, kým okno nezavrieš, takže sa dá zapnúť späť);
+- vedľa vypínača sú tlačidlá posuvníkov, ktoré svetlo má: **jas**, **teplota bielej**, **farba**. Ťuknutie vymení posuvník v riadku a tlačidlo ostane zvýraznené. Okno začína jasom; svetlo s jediným posuvníkom tlačidlá nemá;
+- pri posuvníku je jeho hodnota: percentá, odtieň bielej (Teplá, Neutrálna, Studená) alebo názov farby. Prázdny krúžok na posuvníku znamená, že svetlo túto hodnotu práve nemá (biele svetlo nemá farbu a naopak); potiahnutím ju dostane;
 - svetlo, ktoré vie len zapnúť a vypnúť, má namiesto posuvníka údaj, ako dlho svieti;
 - dole **Vypnúť všetky**.
 
