@@ -208,6 +208,22 @@
  *   nástrojov konektora si pamätá (až okolo 2 hodín): po povolení zmien ich uvidí nový rozhovor po obnovení zoznamu
  *   (Claude → Konektory → konektor → ⋮ → Refresh tools list). Zapnutie čítania platí hneď, zmeny vtedy odmietne Home Assistant.
  *
+ * ČASOVAČ
+ *   „Nastav časovač na 10 minút“, „cestoviny o 8 minút“, „pripomeň mi o pol hodiny vypnúť rúru“, „koľko zostáva“, „pridaj 5 minút“,
+ *   „pozastav časovač“, „zruš časovač“ vybaví karta sama; ručne je v ponuke bez hlasu okno Časovač. Odpočet beží v Home Assistantovi
+ *   (pomocníci timer.hud_casovac_1 až 4, prežije aj reštart HA) a na dráhe je satelit s časom: −1, pauza, +1, +5 minút, zrušiť.
+ *   Keď čas vyprší, zvoní a svieti na každom zariadení, ktoré má kartu práve otvorenú; stíšenie na jednom platí pre všetky.
+ *   Pomocníkov si pri prvom použití založí karta sama (účet správcu).
+ *   timers: false                   # časovač vypnúť; inak voliteľne:
+ *   timers:
+ *     names: [Cestoviny, Čaj, Rúra] # názvy na ťuknutie v okne Časovač
+ *     max: 4                        # koľko časovačov naraz
+ *     sound: true                   # false = bez zvonenia, len obraz
+ *     tick: true                    # jemné tikanie, kým časovač beží; false = nikdy. Každé zariadenie si ho vypne v okne Časovač
+ *                                   # alebo povelom „vypni tikanie“; v tichom režime, pri počúvaní, odpovedi a hovore netiká
+ *     entities: []                  # ďalšie vlastné entity timer.*
+ *   V tichom režime zvoní potichu a kratšie.
+ *
  * DRUHÁ VRSTVA (ponuka bez hlasu)
  *   Tlačidlo vpravo hore (ikona entity so satelitmi): body sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace
  *   satelity „Chcem prehrať hudbu / zapnúť, vypnúť / vysávať / predpoveď počasia / vidieť kamery“. Ťuknutie na satelit
@@ -241,7 +257,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.34.1';
+  const VERSION = '2.35.0';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -476,6 +492,16 @@
       svcEvents: 'Posledné udalosti', svcNoEvents: 'Za posledných 24 hodín nič.', svcEvErr: 'História nie je dostupná.', svcToday: 'dnes', svcYday: 'včera', svcShort: 'chvíľu',
       svcVoice: 'Hlas', svcVol: 'Hlasitosť odpovedí', svcDevice: 'Toto zariadenie', svcBright: 'Jas obrazovky', svcReload: 'Načítať znova',
       svcVer: (v) => `Karta ${v}`, svcCurrent: 'aktuálna', svcOld: (v) => `v Home Assistantovi je už ${v}, načítaj znova`, svcMenuShow: 'Zobraziť menu HA', svcMenuHide: 'Skryť menu HA',
+      tmName: 'Časovač', tmNames: ['Cestoviny', 'Čaj', 'Rúra', 'Pračka', 'Sauna'], tmNew: 'Nový časovač', tmRun: 'Beží', tmMin: 'min', tmNone: 'Žiadny časovač nebeží.',
+      tmGo: (n, d) => `Spustiť${n ? ` ${n}` : ''} · ${d}`, tmCount: (n) => (n === 1 ? '1 beží' : n < 5 ? `${n} bežia` : `${n} beží`), tmEndAt: (h) => `koniec o ${h}`, tmPaused: 'pozastavený',
+      tmTip: 'Hlasom: „Nastav časovač na 10 minút“, „Čaj o 5 minút“, „Koľko zostáva?“, „Zruš časovač“.',
+      tmTick: 'Tikanie', tmTickOn: 'Jemne tiká, kým časovač beží', tmTickOff: 'Na tomto zariadení vypnuté', tmTickSay: (on) => (on ? 'Tikanie je zapnuté.' : 'Tikanie je vypnuté.'),
+      tmUp: 'Čas vypršal', tmUpRow: (n) => `${n}: čas vypršal`, tmUpSay: (n) => `${n}: čas vypršal. Ťukni kamkoľvek a stíšiš ho.`, tmLess: 'Menej', tmMore: 'Viac',
+      tmStarted: (n, d, h) => (n ? `${n}: ${d}, koniec o ${h}.` : `Časovač na ${d} beží, koniec o ${h}.`),
+      tmLeft: (n, d, p) => `${n}: ešte ${d}${p ? ', pozastavený' : ''}.`, tmCancelled: (n) => `${n}: zrušené.`, tmAllCancelled: 'Všetky časovače sú zrušené.',
+      tmChanged: (n, d) => `${n}: ešte ${d}.`, tmPausedSay: (n, d) => `${n}: pozastavený, ostáva ${d}.`, tmResumed: (n, d) => `${n}: pokračuje, ešte ${d}.`,
+      tmWhich: (l) => `Beží ich viac: ${l}. Povedz, ktorý myslíš.`, tmAsk: 'Na ako dlho?', tmShort: 'Toľko už uberať nejde.',
+      tmFull: (n) => `Naraz môže bežať najviac ${n}. Najprv niektorý zruš.`, tmAdmin: 'Prvý časovač musí založiť účet správcu.', tmFail: 'Časovač sa nepodarilo spustiť.', tmActFail: 'Home Assistant povel neprijal.',
       updBtn: 'Aktualizovať kartu', updCheck: 'Zisťujem novú verziu…', updInstall: (v) => `Inštalujem ${v}…`, updDone: (v) => `Nainštalovaná ${v}, načítavam znova…`,
       updReload: (v) => `V Home Assistantovi je už ${v}, načítavam znova…`, updCurrent: (v) => `Novšia verzia nie je, karta ${v} je aktuálna`,
       updFail: (m) => `Aktualizácia sa nepodarila${m ? `: ${m}` : ''}`, updNoStore: 'karta nie je nainštalovaná cez obchod Home Assistanta', updVerify: 'Home Assistant inštaláciu nepotvrdil',
@@ -490,7 +516,7 @@
       talkInsecure: 'Hovor len cez https', talkInsecureSub: 'Otvor Home Assistant cez zabezpečenú adresu', talkTag: 'Hovor',
       allCams: 'Všetky kamery', camClose: 'Zavrieť okno', perf: (fps, pct, min) => `Výkon: ${fps} snímok/s${min == null ? '' : ` · najmenej ${min}`} · rozlíšenie ${pct} %`,
       holiday: 'Dnes je sviatok:',
-      guideK: 'Chcem', guide: { music: 'prehrať hudbu', switch: 'zapnúť / vypnúť', vacuum: 'vysávať', weather: 'predpoveď počasia', cameras: 'vidieť kamery' },
+      guideK: 'Chcem', guide: { music: 'prehrať hudbu', switch: 'zapnúť / vypnúť', vacuum: 'vysávať', weather: 'predpoveď počasia', cameras: 'vidieť kamery', timer: 'časovač' },
       menuPhase: 'Čo chceš?', menuFoot: 'Ťuknutie inde ponuku zavrie', menuHint: 'Ťukni na satelit. Ťuknutie inde ponuku zavrie.',
       winMusic: 'Prehrať hudbu', winWhere: 'Kde prehrať', winRadios: 'Rádiá', winPlaylists: 'Playlisty', winLoading: 'Načítavam…',
       winNoMusic: 'V Music Assistantovi nie sú obľúbené rádiá ani playlisty.', winMusicErr: 'Music Assistant neodpovedá.',
@@ -519,7 +545,7 @@
       lightHue: ['červená', 'oranžová', 'žltá', 'zelená', 'tyrkysová', 'modrá', 'fialová', 'ružová'],
       lightShort: { warm: 'Teplá', neutral: 'Neutrálna', cool: 'Studená', white: 'Biela', temp: 'Teplota', hue: 'Farba' },
       vacState: { cleaning: 'vysáva', returning: 'sa vracia do doku', paused: 'stojí', error: 'má problém' },
-      satBtn: { play: 'Prehrať', pause: 'Pozastaviť', resume: 'Pokračovať', prev: 'Predošlá skladba', next: 'Ďalšia skladba', off: 'Vypnúť', vdn: 'Tichšie', vup: 'Hlasnejšie', dock: 'Poslať do doku', bri: 'Jas', temp: 'Teplota bielej', hue: 'Farba' },
+      satBtn: { play: 'Prehrať', pause: 'Pozastaviť', resume: 'Pokračovať', prev: 'Predošlá skladba', next: 'Ďalšia skladba', off: 'Vypnúť', vdn: 'Tichšie', vup: 'Hlasnejšie', dock: 'Poslať do doku', tm1: 'Ubrať minútu', tpause: 'Pozastaviť časovač', tplay: 'Pokračovať v odpočte', tp1: 'Pridať minútu', tp5: 'Pridať 5 minút', tx: 'Zrušiť časovač', tstop: 'Stíšiť', bri: 'Jas', temp: 'Teplota bielej', hue: 'Farba' },
       rooms: { 'living room': 'Obývačka', kitchen: 'Kuchyňa', bathroom: 'Kúpeľňa', 'master bedroom': 'Spálňa', wardrobe: 'Šatník', hall: 'Chodba', 'hall 1': 'Chodba',
         'hall 2': 'Chodba', corridor: 'Chodba', 'dining room': 'Jedáleň', study: 'Pracovňa', toilet: 'WC', balcony: 'Balkón' },
     },
@@ -541,6 +567,16 @@
       svcEvents: 'Recent events', svcNoEvents: 'Nothing in the last 24 hours.', svcEvErr: 'History is not available.', svcToday: 'today', svcYday: 'yesterday', svcShort: 'a moment',
       svcVoice: 'Voice', svcVol: 'Answer volume', svcDevice: 'This device', svcBright: 'Screen brightness', svcReload: 'Reload',
       svcVer: (v) => `Card ${v}`, svcCurrent: 'up to date', svcOld: (v) => `Home Assistant already has ${v}, reload`, svcMenuShow: 'Show the HA menu', svcMenuHide: 'Hide the HA menu',
+      tmName: 'Timer', tmNames: ['Pasta', 'Tea', 'Oven', 'Washing', 'Sauna'], tmNew: 'New timer', tmRun: 'Running', tmMin: 'min', tmNone: 'No timer is running.',
+      tmGo: (n, d) => `Start${n ? ` ${n}` : ''} · ${d}`, tmCount: (n) => `${n} running`, tmEndAt: (h) => `ends at ${h}`, tmPaused: 'paused',
+      tmTip: 'A running timer circles the orb. Tap it to add time, pause or cancel.',
+      tmTick: 'Ticking', tmTickOn: 'Ticks softly while a timer runs', tmTickOff: 'Off on this device', tmTickSay: (on) => (on ? 'Ticking is on.' : 'Ticking is off.'),
+      tmUp: 'Time is up', tmUpRow: (n) => `${n}: time is up`, tmUpSay: (n) => `${n}: time is up. Tap anywhere to silence it.`, tmLess: 'Less', tmMore: 'More',
+      tmStarted: (n, d, h) => `${n || 'Timer'}: ${d}, ends at ${h}.`,
+      tmLeft: (n, d, p) => `${n}: ${d} left${p ? ', paused' : ''}.`, tmCancelled: (n) => `${n}: cancelled.`, tmAllCancelled: 'All timers are cancelled.',
+      tmChanged: (n, d) => `${n}: ${d} left.`, tmPausedSay: (n, d) => `${n}: paused, ${d} left.`, tmResumed: (n, d) => `${n}: running again, ${d} left.`,
+      tmWhich: (l) => `There are more: ${l}. Say which one.`, tmAsk: 'For how long?', tmShort: 'That much cannot be taken off.',
+      tmFull: (n) => `At most ${n} timers can run at once. Cancel one first.`, tmAdmin: 'The first timer has to be created by an administrator.', tmFail: 'The timer could not be started.', tmActFail: 'Home Assistant refused the command.',
       updBtn: 'Update the card', updCheck: 'Checking for a new version…', updInstall: (v) => `Installing ${v}…`, updDone: (v) => `Installed ${v}, reloading…`,
       updReload: (v) => `Home Assistant already has ${v}, reloading…`, updCurrent: (v) => `No newer version, card ${v} is up to date`,
       updFail: (m) => `The update failed${m ? `: ${m}` : ''}`, updNoStore: 'the card is not installed through the Home Assistant store', updVerify: 'Home Assistant did not confirm the install',
@@ -555,7 +591,7 @@
       talkInsecure: 'Calls need https', talkInsecureSub: 'Open Home Assistant over a secure address', talkTag: 'Call',
       allCams: 'All cameras', camClose: 'Close window', perf: (fps, pct, min) => `Performance: ${fps} fps${min == null ? '' : ` · lowest ${min}`} · resolution ${pct} %`,
       holiday: 'Public holiday today:',
-      guideK: 'I want to', guide: { music: 'play music', switch: 'switch on / off', vacuum: 'vacuum', weather: 'see the forecast', cameras: 'see the cameras' },
+      guideK: 'I want to', guide: { music: 'play music', switch: 'switch on / off', vacuum: 'vacuum', weather: 'see the forecast', cameras: 'see the cameras', timer: 'a timer' },
       menuPhase: 'What would you like?', menuFoot: 'Tap elsewhere to close', menuHint: 'Tap a satellite. Tap elsewhere to close.',
       winMusic: 'Play music', winWhere: 'Where to play', winRadios: 'Radio', winPlaylists: 'Playlists', winLoading: 'Loading…',
       winNoMusic: 'There are no favourite radio stations or playlists in Music Assistant.', winMusicErr: 'Music Assistant is not responding.',
@@ -584,7 +620,7 @@
       lightHue: ['red', 'orange', 'yellow', 'green', 'turquoise', 'blue', 'purple', 'pink'],
       lightShort: { warm: 'Warm', neutral: 'Neutral', cool: 'Cool', white: 'White', temp: 'White', hue: 'Colour' },
       vacState: { cleaning: 'is cleaning', returning: 'is returning to the dock', paused: 'is paused', error: 'has a problem' },
-      satBtn: { play: 'Play', pause: 'Pause', resume: 'Resume', prev: 'Previous track', next: 'Next track', off: 'Turn off', vdn: 'Quieter', vup: 'Louder', dock: 'Send to the dock', bri: 'Brightness', temp: 'White temperature', hue: 'Colour' },
+      satBtn: { play: 'Play', pause: 'Pause', resume: 'Resume', prev: 'Previous track', next: 'Next track', off: 'Turn off', vdn: 'Quieter', vup: 'Louder', dock: 'Send to the dock', tm1: 'Take a minute off', tpause: 'Pause the timer', tplay: 'Resume the timer', tp1: 'Add a minute', tp5: 'Add 5 minutes', tx: 'Cancel the timer', tstop: 'Silence', bri: 'Brightness', temp: 'White temperature', hue: 'Colour' },
       rooms: {},
     },
   };
@@ -747,6 +783,36 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .svsl input::-moz-range-track{height:${U(4)};border-radius:${U(2)};background:linear-gradient(to right,var(--hud-accent) var(--p,50%),${MIX('--hud-text', 16)} var(--p,50%))}
 .svsl input::-moz-range-thumb{width:${U(20)};height:${U(20)};border-radius:50%;border:0;background:var(--hud-text);box-shadow:0 0 ${U(8)} ${MIX('--hud-accent', 60)}}
 /* okno Svetlá: riadok = farebný bod, názov s miestnosťou, posuvník jasu, percentá, vypínač; pod ním teplota bielej a farba */
+/* okno Časovač */
+.winbody.wtimer{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);column-gap:${U(34)};align-items:start}
+.winbody.wtimer.nw{grid-template-columns:minmax(0,1fr);row-gap:${U(18)}}
+.tmbig{display:flex;align-items:center;justify-content:center;gap:${U(22)};margin:${U(2)} 0 ${U(14)}}
+.tmbig b{min-width:${U(150)};text-align:center;font-weight:200;font-size:${U(64)};line-height:1;font-variant-numeric:tabular-nums;color:var(--hud-text)}
+.tmbig b small{font-size:${U(18)};font-weight:300;margin-left:${U(6)};color:${MIX('--hud-text', 60)}}
+.tmbig button{all:unset;box-sizing:border-box;width:${U(50)};height:${U(50)};border-radius:50%;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;color:var(--hud-text);background:${MIX('--hud-accent', 10)};box-shadow:inset 0 0 0 1px ${MIX('--hud-accent', 42)}}
+.tmbig button svg{width:42%;height:42%}
+.tmbig button:active{background:${MIX('--hud-accent', 30)}}
+.tmbig button:focus-visible,.tmrow button:focus-visible{outline:${U(2)} solid var(--hud-text);outline-offset:${U(2)}}
+.wtimer .wchips{font-variant-numeric:tabular-nums}
+.wtimer .wchips+.wchips{margin-top:${U(12)}}
+.tmgo{margin-top:${U(16)}}
+.tmgo .wbtn{background:${MIX('--hud-accent', 30)};border-color:var(--hud-accent)}
+.wtimer.nw .tmgo .wbtn{width:100%}
+.tmrow{display:grid;grid-template-columns:${U(40)} minmax(0,1fr) auto ${U(44)} ${U(44)};align-items:center;column-gap:${U(10)};padding:${U(8)} 0;border-bottom:1px solid ${MIX('--hud-text', 10)}}
+.tmrow svg.sr{width:${U(38)};height:${U(38)};transform:rotate(-90deg);--sc:var(--hud-accent)}
+.tmrow svg.sr circle{stroke-width:9}
+.tmrow.end svg.sr{--sc:var(--hud-l2)}
+.tmrow .n{font-size:${U(17)};font-weight:300;color:var(--hud-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.tmrow .n small{display:block;font-size:${U(12)};color:${MIX('--hud-text', 55)}}
+.tmrow .v{font-size:${U(25)};font-weight:200;font-variant-numeric:tabular-nums;color:var(--hud-text)}
+.tmrow.end .v,.tmrow.end .n small{color:var(--hud-l2)}
+.tmrow button{all:unset;box-sizing:border-box;width:${U(44)};height:${U(44)};border-radius:50%;display:grid;place-items:center;cursor:pointer;color:${MIX('--hud-text', 82)};background:${MIX('--hud-text', 7)}}
+.tmrow button svg{width:40%;height:40%}
+.tmtip{margin-top:${U(14)};font-size:${U(13.5)};font-weight:300;line-height:1.45;color:${MIX('--hud-text', 58)}}
+.tmmsg{margin-top:${U(10)};font-size:${U(14)};font-weight:300;color:var(--hud-l2)}
+.tmmsg:empty{display:none}
+.tmtip[hidden]{display:none}
+.wtimer .svsw{margin-top:${U(10)}}
 .winbody.wlights{display:block}
 .lrow{display:grid;grid-template-columns:${U(30)} minmax(0,1.05fr) minmax(0,1.5fr) ${U(54)} ${U(40)};align-items:center;column-gap:${U(12)};padding:${U(7)} ${U(2)};border-bottom:1px solid ${MIX('--hud-text', 10)};--c:var(--hud-accent)}
 .lrow .ld{all:unset;box-sizing:border-box;width:${U(30)};height:${U(38)};display:grid;place-items:center;cursor:pointer}
@@ -834,6 +900,21 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sat.open,.sat.zin{--u:var(--uf)}
 /* zlúčené svetlá: namiesto oblúka dieliky vo farbách svetiel */
 .sat.t-lights .sd .sr{display:none}
+/* časovač: čas v disku, hrubší okraj ubúda */
+.sat.t-timer .sr{inset:${U(-7)};width:calc(100% + ${U(14)});height:calc(100% + ${U(14)})}
+.sat.t-timer .sr circle{stroke-width:4.6}
+.sat.t-timer .sr .pr{stroke-linecap:butt}
+.sat.t-timer.hold .sr .pr{stroke-opacity:.45}
+.sd .tmx{font-size:${U(20)};font-weight:400;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--hud-text)}
+.sd .tmx.m{font-size:${U(17)}}
+.sd .tmx.l{font-size:${U(12.5)}}
+.sat.t-timer.open .sr circle{stroke-width:3.4}
+.sat.t-timer.open .sd .gl{opacity:0}
+.sat.t-timer.open .sl .t,.sat.t-timer.open .sl .t.lng,.sats.cmp .sat.t-timer.open .sl .t,.sats.cmp .sat.t-timer.open .sl .t.lng{font-size:${U(13.5)};line-height:1.2;color:${MIX('--hud-text', 80)}}
+.sat.t-timer.open .sl .s{font-size:${U(32)};font-weight:200;line-height:1.08;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--hud-text)}
+.sat.t-timer.open .sl .s.l{font-size:${U(25)}}
+.sat.t-tend.open .sl .s{color:var(--sc)}
+.sbn .tt{font-size:${U(15)};font-weight:400;letter-spacing:0;font-variant-numeric:tabular-nums}
 .sd .sgr{position:absolute;inset:${U(-7)};border-radius:50%;pointer-events:none;
   -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - ${U(3.6)}),#000 calc(100% - ${U(3.6)} + .6px));
   mask:radial-gradient(farthest-side,transparent calc(100% - ${U(3.6)}),#000 calc(100% - ${U(3.6)} + .6px))}
@@ -1059,12 +1140,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sv .so{fill:none;stroke:${MIX('--hud-accent', 46)};stroke-width:${U(1.2)};stroke-dasharray:${U(2)} ${U(7)};stroke-linecap:round;transition:opacity .5s linear}
 .sv g{--sc:var(--hud-accent)}
 .sv g.t-heat{--sc:var(--hud-warn)}
+.sv g.t-tend{--sc:var(--hud-l2)}
 .sv g.over{--sc:var(--hud-l3)}
 .sv .sg{stroke:var(--sc);stroke-opacity:.09;stroke-width:${U(5)};stroke-linecap:round}
 .sv .st{stroke:var(--sc);stroke-opacity:.66;stroke-width:${U(1.4)};stroke-linecap:round}
 .sv .sn{fill:var(--sc)}
 .sat{--sc:var(--hud-accent)}
 .sat.t-heat{--sc:var(--hud-warn)}
+.sat.t-tend{--sc:var(--hud-l2)}
 .sat.over{--sc:var(--hud-l3)}
 .sat.ro .sbs{display:none}
 .sat.ro .sd,.sat.ro .sl{cursor:default}
@@ -3000,6 +3083,13 @@ registerProcessor('hud-rec',HudRec);`;
     heat: satIcon('<g><path d="M-6.5 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/><path d="M0 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/><path d="M6.5 9c-2.6-3.6 2.6-5.4 0-9s2.6-5.4 0-9"/></g>',
       'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"', 'hw'),
     dot: satIcon('<circle r="4.5"/>'),
+    // časovač: presýpacie hodiny do ponuky, tlačidlá s minútami sú text
+    tmr: satIcon('<path d="M-6.5-9.5h13M-6.5 9.5h13M-4.8-9.5c0 5 4.8 6 4.8 9.5s-4.8 4.5-4.8 9.5M4.8-9.5c0 5-4.8 6-4.8 9.5s4.8 4.5 4.8 9.5"/>', SAT_LINE),
+    tm1: '<span class="tt">−1</span>', tp1: '<span class="tt">+1</span>', tp5: '<span class="tt">+5</span>',
+    tx: satIcon('<path d="M-5.6-5.6 5.6 5.6M5.6-5.6-5.6 5.6"/>', SAT_LINE),
+    tstop: satIcon('<path d="M-5.6-5.6 5.6 5.6M5.6-5.6-5.6 5.6"/>', SAT_LINE),
+    tpause: satIcon('<path d="M-7.5-8.5h5v17h-5zM2.5-8.5h5v17h-5z"/>'),
+    tplay: satIcon('<path d="M-5.5-8.5 9 0-5.5 8.5z"/>'),
     // režimy prstenca svetla: jas, teplota bielej, farba (žiarovku do disku má už okno Zapnúť / vypnúť)
     bri: satIcon('<circle r="3.5"/><path d="M0-9.6v2.5M0 7.1v2.5M-9.6 0h2.5M7.1 0h2.5M-6.8-6.8l1.8 1.8M5 5l1.8 1.8M-6.8 6.8l1.8-1.8M5-5l1.8-1.8"/>', SAT_LINE),
     temp: satIcon('<circle r="7.8"/><path d="M0-7.8a7.8 7.8 0 0 1 0 15.6z" fill="currentColor" stroke="none"/>', SAT_LINE),
@@ -3025,6 +3115,9 @@ registerProcessor('hud-rec',HudRec);`;
     light: { cls: 't-light', glyph: 'bulb', buttons: ['off'], active: (st) => st.state === 'on' },
     // zlúčené svetlá: satelit bez rozbalenia, ťuknutie otvára okno Svetlá (skladá ho _satSync, entitu nemá)
     lights: { cls: 't-lights', glyph: 'bulb', buttons: [], active: () => true },
+    // časovač: čas v disku, okraj ubúda; po vypršaní (timerend, skladá ho _satSync) ostanú dve tlačidlá: +1 minúta a stíšiť
+    timer: { cls: 't-timer', glyph: 'tmr', buttons: ['tm1', 'tpause', 'tp1', 'tp5', 'tx'], groups: [3, 2], active: (st) => st.state === 'active' || st.state === 'paused' },
+    timerend: { cls: 't-timer t-tend', glyph: 'tmr', buttons: ['tp1', 'tstop'], active: () => true },
     other: { cls: 't-on', glyph: 'dot', buttons: ['off'], active: (st) => st.state === 'on' || st.state === 'active' || st.state === 'heating' || st.state === 'open' },
   };
   /* Svetlo. Prstenec okolo rozbaleného satelitu je oblúk, ktorý sa začína vľavo tesne nad pásom tlačidiel, ide cez vrch
@@ -3093,6 +3186,245 @@ registerProcessor('hud-rec',HudRec);`;
     const y = num(b);
     for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
     return 0;
+  };
+  /* ---------- časovač ---------- */
+  const TM_RE = /^timer\.hud_casovac(_\d+)?$/;
+  const TM_RUN = 'mdi:timer-sand';        // ikona pomocníka, kým časovač beží alebo zvoní (značka pre ostatné zariadenia)
+  const TM_IDLE = 'mdi:timer-outline';    // voľný alebo už stíšený
+  const TM_SHOW = 600000;                 // ako dlho po vypršaní ostane satelit, ak ho nikto nestíši
+  const tmClock = (ms) => {
+    const x = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(x / 3600);
+    const m = Math.floor((x % 3600) / 60);
+    const p = (n) => String(n).padStart(2, '0');
+    return h ? `${h}:${p(m)}:${p(x % 60)}` : `${m}:${p(x % 60)}`;
+  };
+  // „0:10:00“, „1 day, 0:00:10“ → milisekundy
+  const tmParse = (v) => {
+    const m = /^(?:(\d+) days?, )?(\d+):(\d+):(\d+(?:\.\d+)?)$/.exec(String(v == null ? '' : v).trim());
+    return m ? ((+(m[1] || 0) * 24 + +m[2]) * 3600 + +m[3] * 60 + +m[4]) * 1000 : 0;
+  };
+  const tmHms = (sec) => `${String(Math.floor(sec / 3600)).padStart(2, '0')}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+  // slovne: „7 minút a 42 sekúnd“; acc = 4. pád („na 1 minútu“)
+  const tmSpan = (sec, sk, acc) => {
+    const x = Math.max(0, Math.round(sec));
+    const parts = [[Math.floor(x / 3600), 'h'], [Math.floor((x % 3600) / 60), 'm'], [x % 60, 's']].filter((p) => p[0] > 0);
+    if (!parts.length) parts.push([0, 's']);
+    const W = sk ? { h: [acc ? 'hodinu' : 'hodina', 'hodiny', 'hodín'], m: [acc ? 'minútu' : 'minúta', 'minúty', 'minút'], s: [acc ? 'sekundu' : 'sekunda', 'sekundy', 'sekúnd'] }
+      : { h: ['hour', 'hours', 'hours'], m: ['minute', 'minutes', 'minutes'], s: ['second', 'seconds', 'seconds'] };
+    const out = parts.map(([n, u]) => `${n} ${W[u][n === 1 ? 0 : n > 1 && n < 5 ? 1 : 2]}`);
+    return out.length < 2 ? out[0] : `${out.slice(0, -1).join(', ')} ${sk ? 'a' : 'and'} ${out[out.length - 1]}`;
+  };
+  const TM_NUM = { nula: 0, jeden: 1, jedna: 1, jednu: 1, jedno: 1, dva: 2, dve: 2, tri: 3, styri: 4, pat: 5, sest: 6, sedem: 7, osem: 8, devat: 9, desat: 10, jedenast: 11, dvanast: 12, trinast: 13,
+    strnast: 14, patnast: 15, sestnast: 16, sedemnast: 17, osemnast: 18, devatnast: 19, dvadsat: 20, tridsat: 30, styridsat: 40, patdesiat: 50, sestdesiat: 60, sedemdesiat: 70, osemdesiat: 80, devatdesiat: 90, sto: 100 };
+  const TM_UNIT = (w) => (/^(h|hod|hodin\w*|hodink\w*)$/.test(w) ? 3600 : /^(m|min|minut\w*)$/.test(w) ? 60 : /^(s|sek|sekund\w*)$/.test(w) ? 1 : 0);
+  const TM_NOUN = /^(casovac\w*|casomier\w*|odpocet|odpoct\w*|odpocitavan\w*)$/;
+  // číslo slovom aj číslicami („dvadsať päť“, „25“, „1,5“): [hodnota, koľko slov], inak null
+  const tmNum = (w, i) => {
+    const x = w[i];
+    if (x === undefined) return null;
+    if (/^\d+(_\d+)?$/.test(x)) return [Number(x.replace('_', '.')), 1];
+    if (TM_NUM[x] !== undefined) {
+      const v = TM_NUM[x];
+      const y = TM_NUM[w[i + 1]];
+      return v >= 20 && v < 100 && y > 0 && y < 10 ? [v + y, 2] : [v, 1];
+    }
+    const m = /^(dvadsat|tridsat|styridsat|patdesiat|sestdesiat|sedemdesiat|osemdesiat|devatdesiat)(\w+)$/.exec(x);
+    return m && TM_NUM[m[2]] > 0 && TM_NUM[m[2]] < 10 ? [TM_NUM[m[1]] + TM_NUM[m[2]], 1] : null;
+  };
+  // jeden úsek trvania od slova i: [sekundy, koľko slov]
+  const tmSeg = (w, i) => {
+    const x = w[i];
+    if (/^polhodin\w*$/.test(x)) return [1800, 1];
+    if (/^stvrthodin\w*$/.test(x)) return [900, 1];
+    if (/^tristvrtehodin\w*$|^tristvrthodin\w*$/.test(x)) return [2700, 1];
+    const next = TM_UNIT(w[i + 1] || '');
+    if (x === 'pol' && next) return [next / 2, 2];
+    if ((x === 'stvrt' || x === 'stvrte') && next === 3600) return [900, 2];
+    if (/^tristvrt\w*$/.test(x) && next === 3600) return [2700, 2];
+    if (x === 'tri' && /^stvrt\w*$/.test(w[i + 1] || '') && TM_UNIT(w[i + 2] || '') === 3600) return [2700, 3];
+    const num = tmNum(w, i);
+    if (num) {
+      let j = i + num[1];
+      let v = num[0];
+      if (w[j] === 'a' && w[j + 1] === 'pol' && TM_UNIT(w[j + 2] || '')) {
+        v += 0.5;
+        j += 2;
+      }
+      const u = TM_UNIT(w[j] || '');
+      if (!u) return null;
+      let sec = v * u;
+      j++;
+      if (w[j] === 'a' && w[j + 1] === 'pol' && !TM_UNIT(w[j + 2] || '')) {
+        sec += u / 2;
+        j += 2;
+      }
+      return [sec, j - i];
+    }
+    const u = TM_UNIT(x || '');
+    if (u && x.length > 3) return w[i + 1] === 'a' && w[i + 2] === 'pol' && !TM_UNIT(w[i + 3] || '') ? [u * 1.5, 3] : [u, 1];
+    return null;
+  };
+  // prvé trvanie vo vete, aj zložené („hodinu a pätnásť minút“): { sec, from, to }
+  const tmDur = (w, skip) => {
+    for (let i = 0; i < w.length; i++) {
+      if (skip && skip.has(i)) continue;
+      let g = tmSeg(w, i);
+      if (!g) continue;
+      let sec = 0;
+      let j = i;
+      while (g) {
+        sec += g[0];
+        j += g[1];
+        const k = w[j] === 'a' ? j + 1 : j;
+        g = k < w.length && !(skip && skip.has(k)) ? tmSeg(w, k) : null;
+        if (g) j = k;
+      }
+      return { sec: Math.round(sec), from: i, to: j };
+    }
+    return null;
+  };
+  // to isté slovo v inom páde („rúru“ – „Rúra“): zhodný začiatok
+  const tmSame = (a, b) => {
+    const x = hudNorm(a).split(' ')[0];
+    const y = hudNorm(b).split(' ')[0];
+    const n = Math.max(3, Math.min(x.length, y.length) - 1);
+    return x.length >= 2 && (x === y || (Math.min(x.length, y.length) >= 3 && Math.abs(x.length - y.length) <= 3 && x.slice(0, n) === y.slice(0, n)));
+  };
+  const TM_STOP = new Set(['mi', 'ma', 'nam', 'prosim', 'ta', 'te', 'si', 'na', 'o', 'pre', 'za', 's', 'so', 'k', 'ku', 'z', 'zo', 'nazvom', 'menom', 'nazov', 'a', 'este', 'novy', 'dalsi', 'jeden', 'vo', 'v', 'do', 'od', 'teraz', 'ze', 'aby', 'som', 'ten', 'to', 'tam', 'casu', 'cas']);
+  /* Veta o časovači → čo sa má stať, alebo null (veta patrí asistentovi). run = názvy práve bežiacich časovačov, names = ponúkané názvy.
+     { op: start | ask | status | cancel | add | pause | resume, sec, name, all } */
+  const hudTimerQuery = (text, run, names) => {
+    const raw = String(text || '').replace(/(\d)[.,](\d)/g, '$1_$2').replace(/[.,!?;:"'()\u201e\u201c\u201d]/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
+    const w = raw.map((x) => hudNorm(x));
+    if (!w[0] || w.length > 14) return null;
+    const first = w[0] === 'prosim' || w[0] === 'hej' ? w[1] || '' : w[0];
+    const skip = new Set();
+    w.forEach((x, i) => { if (TM_NOUN.test(x)) skip.add(i); });
+    // „minútka“ je v kuchyni časovač, ale aj 60 sekúnd: časovač je len hneď za slovesom alebo na začiatku vety
+    w.forEach((x, i) => { if (/^minutk\w*$/.test(x) && (i === 0 || (i === 1 && /^(nastav|spust|zapn|daj|zrus|vypn|zastav|pozastav)/.test(w[0])))) skip.add(i); });
+    // „vypni tikanie“, „zapni tikanie hodín“
+    if (w.length <= 5 && w.some((x) => /^tik(anie|ania|at|aj|a|ot)$/.test(x)) && !w.some((x) => TM_UNIT(x) && !/^hodin$/.test(x))) {
+      if (/^(vypn|zrus|zastav|stis|prestan|ukonc)/.test(first)) return { op: 'tick', on: false };
+      if (/^(zapn|spust|pust|daj)/.test(first)) return { op: 'tick', on: true };
+      return null;
+    }
+    const noun = skip.size > 0;
+    const d = tmDur(w, skip);
+    const used = new Set(skip);
+    if (d) for (let i = d.from; i < d.to; i++) used.add(i);
+    const rest = (verb) => w.map((x, i) => i).filter((i) => !used.has(i) && !TM_STOP.has(w[i]) && !(verb && verb.test(w[i])));
+    const nameOf = (ids) => {
+      if (!ids.length) return '';
+      const own = names.find((n) => ids.length <= 2 && tmSame(n, raw[ids[0]]));
+      if (own) return own;
+      const a = raw.slice(ids[0], ids[ids.length - 1] + 1).filter((x, i) => !used.has(ids[0] + i)).join(' ').slice(0, 28).trim();
+      return a ? a.charAt(0).toUpperCase() + a.slice(1) : '';
+    };
+    const runs = (ids) => (ids.length ? run.find((n) => tmSame(n, raw[ids[0]])) || null : '');
+    const any = run.length > 0;
+    // koľko zostáva
+    if (/^(kolko|kedy|ako|aky|bezi|stav|ukaz)$/.test(first) && !d) {
+      const r = rest(/^(kolko|kedy|ako|dlho|aky|je|bezi|bezia|stav|ukaz|ma|maju|zostava|ostava|zostalo|ostalo|konca|koniec|konci|skonci|vyprsi|zazvoni|vsetky)$/);
+      const nm = runs(r);
+      if (noun) return { op: 'status', name: nm || '' };
+      if (any && nm !== null && first !== 'stav' && first !== 'aky' && first !== 'ukaz' && (w.some((x) => /^(zostava|ostava|zostalo|ostalo|este)$/.test(x)) || (first === 'kedy' && r.length))) return { op: 'status', name: nm };
+      return null;
+    }
+    if (/^(pozastav|pauz|zapauz)/.test(first)) {
+      const nm = runs(rest(/^(pozastav\w*|pauz\w*|zapauz\w*)$/));
+      return noun || (any && nm) ? { op: 'pause', name: nm || '' } : null;
+    }
+    if (/^(pokracuj|obnov)/.test(first)) {
+      const nm = runs(rest(/^(pokracuj\w*|obnov\w*)$/));
+      return noun || (any && nm) ? { op: 'resume', name: nm || '' } : null;
+    }
+    if (/^(zrus|vypn|zastav|ukonc|vymaz|stopn|skonc)/.test(first) && !d) {
+      const r = rest(/^(zrus\w*|vypn\w*|zastav\w*|ukonc\w*|vymaz\w*|stopn\w*|skonc\w*|vsetk\w*)$/);
+      const nm = runs(r);
+      if (noun) return { op: 'cancel', name: nm || '', all: w.some((x) => /^vsetk/.test(x)) };
+      return any && nm && /^(zrus|ukonc)/.test(first) ? { op: 'cancel', name: nm } : null;
+    }
+    if (d && /^(pridaj|pridat|predlz|uber|ubrat|skrat)/.test(first)) {
+      const nm = runs(rest(/^(pridaj\w*|pridat|predlz\w*|uber\w*|ubrat|skrat\w*)$/));
+      if (!any || (!noun && nm === null)) return noun ? { op: 'status', name: '' } : null;
+      return { op: 'add', sec: /^(uber|ubrat|skrat)/.test(first) ? -d.sec : d.sec, name: nm || '' };
+    }
+    // nový časovač
+    const verb = /^(nastav\w*|spust\w*|zapn\w*|daj\w*|pust\w*|vytvor\w*|zacni|odpocitaj\w*|odmeraj\w*|pripomen\w*|upozorni\w*|prosim|hej)$/;
+    const starts = noun || /^(odpocitaj|odmeraj|pripomen|upozorni)/.test(first);
+    if (starts) {
+      if (!d) return noun && (verb.test(first) || w.length <= 2) ? { op: 'ask', name: nameOf(rest(verb)) } : null;
+      if (d.sec < 1 || d.sec > 86400) return null;
+      return { op: 'start', sec: d.sec, name: nameOf(rest(verb)) };
+    }
+    // „cestoviny o 8 minút“, „10 minút na čaj“: len známy názov a nič iné vo vete (nie sauna, tá sa zapína)
+    if (d && d.sec >= 1 && d.sec <= 86400) {
+      const r = rest();
+      const own = r.length === 1 ? names.find((n) => tmSame(n, raw[r[0]])) : '';
+      if (own && !/^saun/.test(hudNorm(own))) return { op: 'start', sec: d.sec, name: own };
+    }
+    return null;
+  };
+  // zvonenie: tri tóny dvakrát, vyrobí sa raz (22 kHz, 16 bitov, asi 1,7 s)
+  let TM_WAV = '';
+  const tmWav = () => {
+    if (TM_WAV) return TM_WAV;
+    const R = 22050;
+    const n = Math.round(R * 1.7);
+    const buf = new DataView(new ArrayBuffer(44 + n * 2));
+    const str = (o, x) => { for (let i = 0; i < x.length; i++) buf.setUint8(o + i, x.charCodeAt(i)); };
+    str(0, 'RIFF');
+    buf.setUint32(4, 36 + n * 2, true);
+    str(8, 'WAVEfmt ');
+    buf.setUint32(16, 16, true);
+    buf.setUint16(20, 1, true);
+    buf.setUint16(22, 1, true);
+    buf.setUint32(24, R, true);
+    buf.setUint32(28, R * 2, true);
+    buf.setUint16(32, 2, true);
+    buf.setUint16(34, 16, true);
+    str(36, 'data');
+    buf.setUint32(40, n * 2, true);
+    const notes = [[0, 880], [0.16, 1108.7], [0.32, 1318.5], [0.8, 880], [0.96, 1108.7], [1.12, 1318.5]];
+    for (let i = 0; i < n; i++) {
+      const t = i / R;
+      let v = 0;
+      for (const [at, f] of notes) {
+        const x = t - at;
+        if (x < 0 || x > 0.58) continue;
+        v += Math.min(1, x / 0.006) * Math.exp(-x * 7.5) * (Math.sin(2 * Math.PI * f * x) + 0.28 * Math.sin(4 * Math.PI * f * x) + 0.1 * Math.sin(6 * Math.PI * f * x));
+      }
+      buf.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v * 0.42 * Math.min(1, (n - i) / (R * 0.03)))) * 32767, true);
+    }
+    TM_WAV = URL.createObjectURL(new Blob([buf.buffer], { type: 'audio/wav' }));
+    return TM_WAV;
+  };
+  /* Tikanie: dva krátke mäkké ťuky (tik vyšší, tak nižší) v pamäti zvukovej karty; WebAudio, aby telefón neukazoval prehrávač. */
+  const TM_TICK = { ctx: null, buf: null, idle: 0 };
+  const tmTickCtx = () => {
+    const g = TM_TICK;
+    if (g.ctx && g.ctx.state !== 'closed') return g;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try {
+      g.ctx = new AC();
+      const R = g.ctx.sampleRate;
+      g.buf = [[2350, 3900, 760], [1850, 3100, 610]].map((f) => {
+        const n = Math.round(R * 0.06);
+        const b = g.ctx.createBuffer(1, n, R);
+        const d = b.getChannelData(0);
+        for (let i = 0; i < n; i++) {
+          const t = i / R;
+          d[i] = Math.min(1, t / 0.0006) * (0.55 * Math.exp(-t * 260) * Math.sin(2 * Math.PI * f[0] * t) + 0.22 * Math.exp(-t * 420) * Math.sin(2 * Math.PI * f[1] * t) + 0.3 * Math.exp(-t * 110) * Math.sin(2 * Math.PI * f[2] * t));
+        }
+        return b;
+      });
+    } catch (e) {
+      g.ctx = null;
+      return null;
+    }
+    return g;
   };
   const satType = (c) => {
     const d = c.type || String(c.entity).split('.')[0];
@@ -3277,7 +3609,7 @@ registerProcessor('hud-rec',HudRec);`;
     plug: satIcon('<path d="M-4-10.5v5M4-10.5v5M-7-5.5H7v3.5a7 7 0 0 1-14 0zM0 5v5.5"/>', WX_LINE),
     blind: satIcon('<path d="M-9-9.5H9M-7-9.5v19M7-9.5v19M-7-4.5H7M-7 .5H7M-7 5.5H7M-7 9.5H7"/>', WX_LINE),
   });
-  const GUIDE_GLYPH = { music: 'note', switch: 'off', vacuum: 'vac', weather: 'wx', cameras: 'cam' };
+  const GUIDE_GLYPH = { music: 'note', switch: 'off', vacuum: 'vac', weather: 'wx', cameras: 'cam', timer: 'tmr' };
   SAT_TYPES.guide = { cls: 't-guide', glyph: 'dot', buttons: [], active: () => true };
 
   /* ---------- kamery: čím obraz práve ide a ovládanie otáčania ---------- */
@@ -3411,6 +3743,9 @@ registerProcessor('hud-rec',HudRec);`;
       this._kioskPause = false;
       this._kioskForce = false;
       this._kioskSync();
+      this._tmQuiet();
+      clearTimeout(this._tmTo);
+      this._tmTo = 0;
     }
 
     /* ---------- kiosk: horná lišta a bočné menu Home Assistanta sú skryté, kým je karta na obrazovke ----------
@@ -4000,6 +4335,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._satEl = null;
       cancelAnimationFrame(this._satRq);
       this._satRq = 0;
+      this._tmInit();
       if (c === false) return;
       const o = c && typeof c === 'object' ? c : {};
       const lower = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [String(k).toLowerCase(), v]));
@@ -4066,6 +4402,7 @@ registerProcessor('hud-rec',HudRec);`;
           if (a && (a.mass_player_type || a.app_id === 'music_assistant')) add(id);
         }
       }
+      for (const id of this._tmIds()) add(id);
       // svetlá: všetky, ktoré nie sú v Home Assistantovi skryté, alebo len vymenované
       if (sc.lights === 'auto' || sc.lights === true) {
         for (const id in states) {
@@ -4095,7 +4432,10 @@ registerProcessor('hud-rec',HudRec);`;
 
     _satTick() {
       const now = Date.now();
-      if (now - this._satScanT > 5000) {
+      // nový časovač (aj z iného zariadenia) má vyletieť hneď, nie až pri ďalšom prehľadaní entít
+      const tms = this._tmIds().join();
+      if (now - this._satScanT > 5000 || tms !== this._tmKnown) {
+        this._tmKnown = tms;
         this._satScanT = now;
         this._satScan();
       }
@@ -4119,6 +4459,7 @@ registerProcessor('hud-rec',HudRec);`;
       }
       if (!dirty) return;
       const now = Date.now();
+      this._tmWatch(now);
       const act = [];
       for (const c of this._satCands) {
         const st = states[c.entity];
@@ -4130,7 +4471,8 @@ registerProcessor('hud-rec',HudRec);`;
           this._satHold.delete(c.entity);
         }
         const type = satType(c);
-        if (SAT_TYPES[type].active(st, this._satCfg, now)) act.push({ c, st, type });
+        if (type === 'timer' && this._tmEnd(c.entity, st, now)) act.push({ c, st, type: 'timerend' });
+        else if (SAT_TYPES[type].active(st, this._satCfg, now)) act.push({ c, st, type });
       }
       // jedna fronta hudby = jeden satelit (skupina a jej členovia hrajú to isté)
       const byQ = new Map();
@@ -4165,9 +4507,10 @@ registerProcessor('hud-rec',HudRec);`;
         const out = new Set(lights.slice(Math.max(0, lights.length - (pool.length - this._satCfg.max))));
         pool = pool.filter((a) => !out.has(a));
       }
-      // satelity, ktoré už bežia, držia svoje miesto; nové sa pridávajú za ne
+      // satelity, ktoré už bežia, držia svoje miesto; nové sa pridávajú za ne. Časovač má na plnej dráhe prednosť: niekto naň čaká.
+      const rank = (a) => (pool.length > this._satCfg.max && a.type.startsWith('timer') ? -1 : this._sats.has(a.c.entity) ? 0 : 1);
       let list = pool
-        .sort((a, b) => (this._sats.has(a.c.entity) ? 0 : 1) - (this._sats.has(b.c.entity) ? 0 : 1))
+        .sort((a, b) => rank(a) - rank(b))
         .slice(0, this._satCfg.max);
       // otvorená ponuka: namiesto bežiacich činností vystúpia vodiace satelity
       if (this._menuOn) list = this._menuGuides().map((g) => ({ c: { entity: `guide:${g}`, guide: g }, st: GUIDE_ST, type: 'guide' }));
@@ -4183,12 +4526,23 @@ registerProcessor('hud-rec',HudRec);`;
       }
       for (const a of list) {
         let s = this._sats.get(a.c.entity);
+        // časovač po vypršaní (aj späť po +1 minúte): iné tlačidlá, to isté miesto na dráhe
+        let was = null;
+        if (s && s.type !== a.type) {
+          was = { off: s.off, a: s.a, seq: s.seq };
+          this._satOpen(s, false);
+          s.el.remove();
+          s.g.remove();
+          this._sats.delete(s.id);
+          s = null;
+        }
         if (s && s.gone) {
           s.gone = false;
           changed = true;
         }
         if (!s) {
           s = this._satMake(a.c, a.type, a.st);
+          if (was) Object.assign(s, was);
           if (a.type === 'guide') s.dl = fresh++ * 0.085;
           changed = true;
         }
@@ -4209,6 +4563,7 @@ registerProcessor('hud-rec',HudRec);`;
         this._satRender(s, a.st);
       }
       if (changed) this._satLayout(false);
+      this._tmAfter();
     }
 
     _satMake(c, type, st) {
@@ -4269,7 +4624,7 @@ registerProcessor('hud-rec',HudRec);`;
         groups, modes, mode: modes && modes.length ? modes[0] : '', dial: null, dv: null, dvT: 0, col: '', sendT: 0, sendTo: 0,
       };
       for (const a of blist) {
-        const b = el('button', a === 'play' || a === 'pause' ? 'sbn pri' : 'sbn');
+        const b = el('button', a === 'play' || a === 'pause' || a === 'tpause' || a === 'tstop' ? 'sbn pri' : 'sbn');
         b.type = 'button';
         b.tabIndex = -1;
         b.innerHTML = SAT_ICON[a];
@@ -4821,6 +5176,682 @@ registerProcessor('hud-rec',HudRec);`;
       });
     }
 
+    /* ---------- časovač ----------
+       Odpočet drží Home Assistant v pomocníkoch timer.hud_casovac_N, karta ho len ukazuje a ovláda. Názov („Cestoviny“) je meno
+       pomocníka; jeho ikona je značka pre ostatné zariadenia: presýpacie hodiny = beží alebo ešte zvoní, obrys = voľný či stíšený. */
+    _tmInit() {
+      const o = this._config.timers;
+      clearTimeout(this._tmTo);
+      this._tmTo = 0;
+      if (this._tmAudio) this._tmQuiet();
+      this._tmSeen = new Map();      // posledný videný beh: ikona a čas konca
+      this._tmGone = new Map();      // stíšené na tomto zariadení
+      this._tmTidy = new Map();      // upratanie mena po skončení
+      this._tmEnds = [];
+      this._tmRing = null;
+      this._tmSkew = 0;
+      this._tmCfg = null;
+      if (o === false || this._config.satellites === false) return;
+      const c = o && typeof o === 'object' ? o : {};
+      const names = (Array.isArray(c.names) ? c.names : this._t.tmNames).map((x) => String(x == null ? '' : x).trim().slice(0, 28)).filter(Boolean).slice(0, 10);
+      this._tmCfg = { names, max: clamp(Math.round(Number(c.max) || 4), 1, 6), sound: c.sound !== false, tick: c.tick !== false, entities: new Set([].concat(c.entities || []).map(String).filter((x) => x.startsWith('timer.'))) };
+    }
+
+    _tmAdmin() {
+      const h = this._hass;
+      return !!(h && h.user && h.user.is_admin && typeof h.callWS === 'function');
+    }
+
+    _tmOn(id) {
+      return !!this._tmCfg && (TM_RE.test(id) || this._tmCfg.entities.has(id));
+    }
+
+    _tmIds() {
+      if (!this._tmCfg || !this._hass) return [];
+      const out = [];
+      for (const id in this._hass.states) if (id.charCodeAt(0) === 116 && id.startsWith('timer.') && this._tmOn(id)) out.push(id);
+      return out.sort();
+    }
+
+    // meno časovača; pomocník bez vlastného názvu je len „Časovač“
+    _tmName(st) {
+      const n = String((st && st.attributes && st.attributes.friendly_name) || '').trim();
+      return !n || /^HUD časovač( \d+)?$/i.test(n) ? this._t.tmName : n;
+    }
+
+    // koľko ostáva (ms), z čoho (s) a aká časť
+    _tmLeft(st) {
+      const a = (st && st.attributes) || {};
+      const total = tmParse(a.duration);
+      let ms = 0;
+      if (st && st.state === 'active') ms = Date.parse(a.finishes_at) - (Date.now() - this._tmSkew);
+      else if (st && st.state === 'paused') ms = tmParse(a.remaining);
+      if (!Number.isFinite(ms)) ms = 0;
+      ms = Math.max(0, ms);
+      return { ms, total: total / 1000, f: total > 0 ? clamp(ms / total, 0, 1) : 1 };
+    }
+
+    _tmRunning() {
+      const out = [];
+      for (const id of this._tmIds()) {
+        const st = this._hass.states[id];
+        if (st.state === 'active' || st.state === 'paused') out.push({ id, st, name: this._tmName(st), ms: this._tmLeft(st).ms });
+      }
+      return out.sort((a, b) => a.ms - b.ms);
+    }
+
+    /* Vypršal a ešte ho nikto nestíšil? Rozhoduje Home Assistant: last_transition „finished“ (zrušený má „cancelled“). */
+    _tmEnd(id, st, now) {
+      if (!st || st.state !== 'idle' || !this._tmOn(id)) return false;
+      const a = st.attributes || {};
+      if (a.last_transition !== 'finished' || !(now - this._tmSkew - Date.parse(st.last_changed) < TM_SHOW)) return false;
+      if (this._tmGone.get(id) === st.last_changed) return false;
+      const seen = this._tmSeen.get(id);
+      // bežal s iným menom ako značkou (účet bez práv správcu): platí, že sme jeho koniec videli
+      return a.icon === TM_RUN || (!!seen && seen.icon !== TM_RUN);
+    }
+
+    /* Pri každej zmene stavu a raz za sekundu: zapamätá si bežiace, zistí vypršané, spustí a ukončí zvonenie. */
+    _tmWatch(now) {
+      if (!this._tmCfg) return;
+      const ends = [];
+      let ring = null;
+      for (const id of this._tmIds()) {
+        const st = this._hass.states[id];
+        const a = st.attributes || {};
+        const seen = this._tmSeen.get(id);
+        if (st.state === 'active' || st.state === 'paused') {
+          if (seen && seen.st !== st) {
+            // hodiny zariadenia, ktoré sa od HA líšia o viac než 3 s: odpočet sa posunie
+            const d = Date.now() - Date.parse(st.last_updated);
+            if (Number.isFinite(d)) this._tmSkew = Math.abs(d) > 3000 && Math.abs(d) < 43200000 ? d : 0;
+          }
+          this._tmSeen.set(id, { st, icon: a.icon, live: true });
+          this._tmTidy.delete(id);
+          continue;
+        }
+        if (this._tmEnd(id, st, now)) {
+          const e = { id, name: this._tmName(st), since: st.last_changed };
+          ends.push(e);
+          // zvoní len ten, ktorého beh táto stránka videla; po neskoršom otvorení karty ostáva už len obraz
+          if (seen && seen.live) {
+            seen.live = false;
+            ring = e;
+          }
+        } else if (a.icon === TM_RUN && this._tmAdmin() && a.editable !== false) {
+          // skončený alebo zrušený s menom z minula: po chvíli vrátiť pôvodné meno a značku
+          const at = this._tmTidy.get(id);
+          if (at === undefined) this._tmTidy.set(id, now + 1500);
+          else if (at && now >= at) {
+            this._tmTidy.set(id, 0);
+            this._tmLabel(id, '').catch(() => {});
+          }
+        }
+      }
+      const sig = ends.map((e) => `${e.id}@${e.since}@${e.name}`).join('|');
+      const was = this._tmSig || '';
+      this._tmEnds = ends;
+      if (ring) this._tmStartRing(ring, now);
+      if (sig !== was) {
+        this._tmSig = sig;
+        this._refreshStatus();
+        if (!ends.length) {
+          this._tmQuiet();
+          if (this._phase === 'idle') this._showHint();
+        }
+      }
+    }
+
+    _tmStartRing(e, now) {
+      const quiet = this._quietOn();
+      this._tmRing = { id: e.id, until: now + (quiet ? 30000 : 60000), next: 0, quiet };
+      if (this._menuOn) this._menuClose();
+      // okno by satelit zakrylo; obraz kamery a hovor ostávajú
+      if (this._camOpen && !this._camLive && !this._talkBusy()) this._closeCam();
+      if (this._phase === 'idle') this._say(this._t.tmUpSay(e.name));
+      try {
+        if (window.fully) {
+          if (window.fully.stopScreensaver) window.fully.stopScreensaver();
+          if (window.fully.turnScreenOn) window.fully.turnScreenOn();
+        }
+      } catch (x) { /* rozhranie Fully nie je zapnuté */ }
+      this._tmOpenEnd = e.id;
+      this._tmChime();
+    }
+
+    /* Po zosúladení satelitov: vypršaný sa sám rozbalí, časy sa prepíšu. */
+    _tmAfter() {
+      if (!this._tmCfg) return;
+      if (this._tmOpenEnd) {
+        const x = this._sats.get(this._tmOpenEnd);
+        if (x && x.type === 'timerend' && !x.gone && !this._menuOn) {
+          this._tmOpenEnd = '';
+          for (const o of this._sats.values()) this._satOpen(o, o === x);
+          this._satTouchT = 0;      // sám sa nezbalí
+          if (this._satMode === 'row') this._satRefit();
+        }
+      }
+      this._tmPaint();
+    }
+
+    /* Každú sekundu presne na celej sekunde: text v disku, v rozbalenom satelite, v okne a dĺžka okraja. */
+    _tmPaint() {
+      clearTimeout(this._tmTo);
+      this._tmTo = 0;
+      if (!this._tmCfg || !this._sats || !this._hass) return;
+      let next = 0;
+      const due = (ms) => {
+        const d = ms % 1000 || 1000;
+        if (!next || d < next) next = d;
+      };
+      for (const s of this._sats.values()) {
+        if (s.gone || (s.type !== 'timer' && s.type !== 'timerend')) continue;
+        const st = this._hass.states[s.id];
+        if (!st) continue;
+        const end = s.type === 'timerend';
+        const L = end ? { ms: 0, f: 1 } : this._tmLeft(st);
+        const x = tmClock(L.ms);
+        if (s.tmx !== x) {
+          s.tmx = x;
+          if (!s.tmEl) {
+            s.gl.textContent = '';
+            s.tmEl = el('span', 'tmx');
+            s.gl.append(s.tmEl);
+          }
+          s.tmEl.textContent = x;
+          s.tmEl.className = `tmx${x.length > 5 ? ' l' : x.length > 4 ? ' m' : ''}`;
+          s.sEl.textContent = x;
+          s.sEl.hidden = false;
+          s.sEl.classList.toggle('l', x.length > 5);
+        }
+        s.pr.style.strokeDasharray = `${(L.f * 100).toFixed(1)} 100`;
+        if (st.state === 'active' && L.ms > 0) due(L.ms);
+      }
+      // tikanie udáva časovač, ktorý skončí prvý; ťuk zaznie spolu so zmenou sekundy na displeji
+      const lead = this._tmTickOn() ? this._tmRunning().find((x) => x.st.state === 'active' && x.ms > 0) : null;
+      if (lead) {
+        due(lead.ms);
+        const sec = Math.ceil(lead.ms / 1000);
+        if (sec !== this._tmTickS) {
+          const go = this._tmTickS != null;
+          this._tmTickS = sec;
+          if (go) this._tmTick(sec);
+        }
+      } else this._tmTickS = null;
+      if (this._tmWin) due(this._tmWin() || 1000);
+      if (next && !document.hidden) this._tmTo = setTimeout(() => this._tmPaint(), next + 20);
+    }
+
+    /* ---------- zvonenie ---------- */
+    // prvý dotyk stránky odomkne prehrávanie zvuku
+    _tmPrime() {
+      if (this._tmTickOn()) {
+        const g = tmTickCtx();
+        if (g && g.ctx.state === 'suspended' && this._tmRunning().length) g.ctx.resume().catch(() => {});
+      }
+      if (!this._tmCfg || !this._tmCfg.sound || this._tmAudio) return;
+      try {
+        this._tmAudio = new Audio(tmWav());
+        this._tmAudio.preload = 'auto';
+      } catch (e) { /* bez zvuku */ }
+    }
+
+    // tikanie na tomto zariadení (vypínač v okne Časovač)
+    _tmTickOn() {
+      if (!this._tmCfg || !this._tmCfg.tick) return false;
+      if (this._tmTickV == null) {
+        this._tmTickV = true;
+        try { this._tmTickV = localStorage.getItem('hud-card-tick') !== '0'; } catch (e) { /* bez úložiska */ }
+      }
+      return this._tmTickV;
+    }
+
+    _tmTickSet(on) {
+      this._tmTickV = on;
+      try { localStorage.setItem('hud-card-tick', on ? '1' : '0'); } catch (e) { /* bez úložiska */ }
+      if (on) this._tmPrime();
+      this._tmPaint();
+    }
+
+    _tmTick(sec) {
+      // mikrofón by tikanie počul, odpoveď a hovor by rušilo; v noci ticho
+      if (this._tmRing || (this._phase !== 'idle' && this._phase !== 'accept') || this._talkBusy() || document.hidden || this._quietOn()) return;
+      const now = performance.now();
+      if (now - (this._tmTickT || 0) < 700) return;
+      this._tmTickT = now;
+      const g = tmTickCtx();
+      if (!g) return;
+      clearTimeout(g.idle);
+      g.idle = setTimeout(() => {
+        if (g.ctx && g.ctx.state === 'running') g.ctx.suspend().catch(() => {});
+      }, 3000);
+      if (g.ctx.state !== 'running') {
+        g.ctx.resume().catch(() => {});
+        return;
+      }
+      try {
+        const src = g.ctx.createBufferSource();
+        const vol = g.ctx.createGain();
+        src.buffer = g.buf[sec & 1];
+        // jemne; posledných 10 sekúnd o kúsok výraznejšie
+        vol.gain.value = (sec <= 10 ? 0.3 : 0.15) * clamp(this._voiceVol() / 100, 0.4, 1);
+        src.connect(vol);
+        vol.connect(g.ctx.destination);
+        src.start();
+      } catch (e) {
+        console.warn('hud-card: tikanie', e);
+      }
+    }
+
+    _tmChime() {
+      clearTimeout(this._tmBell);
+      const r = this._tmRing;
+      if (!r) return;
+      const now = Date.now();
+      if (now > r.until) {
+        this._tmRing = null;
+        return;
+      }
+      // počas počúvania, čítania odpovede a hovoru cez zvonček chvíľu počká
+      const busy = this._phase === 'listening' || this._phase === 'speaking' || this._talkBusy();
+      if (this._tmCfg.sound && !busy) {
+        this._tmPrime();
+        const a = this._tmAudio;
+        if (a) {
+          try {
+            a.volume = r.quiet ? 0.16 : clamp(this._voiceVol() / 100, 0.4, 1);
+          } catch (e) { /* zariadenie hlasitosť zvuku nemení */ }
+          try {
+            a.currentTime = 0;
+            const p = a.play();
+            if (p && p.catch) p.catch((e) => console.warn('hud-card: zvonenie časovača', e && e.name));
+          } catch (e) {
+            console.warn('hud-card: zvonenie časovača', e);
+          }
+        }
+        r.n = (r.n || 0) + 1;
+      }
+      this._tmBell = setTimeout(() => this._tmChime(), busy ? 700 : r.quiet ? 4200 : 2600);
+    }
+
+    _tmQuiet() {
+      clearTimeout(this._tmBell);
+      this._tmRing = null;
+      if (this._tmAudio) {
+        try { this._tmAudio.pause(); } catch (e) { /* ignore */ }
+      }
+    }
+
+    /* Stíšiť: tu hneď, na ostatných zariadeniach cez značku pomocníka (ikonu). */
+    _tmSilence(id) {
+      const ids = id ? [id] : this._tmEnds.map((e) => e.id);
+      for (const x of ids) {
+        const st = this._hass.states[x];
+        if (!st) continue;
+        this._tmGone.set(x, st.last_changed);
+        if (this._tmAdmin() && st.attributes.editable !== false && st.attributes.icon === TM_RUN) {
+          this._tmTidy.set(x, 0);
+          this._tmLabel(x, '').catch((e) => console.warn('hud-card: časovač', x, e));
+        }
+      }
+      if (!this._tmRing || ids.includes(this._tmRing.id)) this._tmQuiet();
+      this._satSync(true);
+    }
+
+    /* Ťuknutie kamkoľvek počas zvonenia ho len stíši (nespustí hlas ani nezavrie okno). Keď už nezvoní, zhasne ho a pokračuje. */
+    _tmTap(e) {
+      if (!this._tmEnds || !this._tmEnds.length) return;
+      const path = e.composedPath ? e.composedPath() : [];
+      for (const s of this._sats.values()) if (s.type === 'timerend' && !s.gone && path.includes(s.el)) return;
+      const loud = !!this._tmRing;
+      this._tmSilence();
+      if (loud) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }
+
+    /* ---------- povely pre Home Assistant ---------- */
+    _tmCall(id, service, data) {
+      return Promise.resolve(this._hass.callService('timer', service, Object.assign({ entity_id: id }, data || {})));
+    }
+
+    // meno a značka pomocníka; name '' = pôvodné meno, voľný
+    async _tmLabel(id, name) {
+      const obj = id.slice(6);
+      const m = /_(\d+)$/.exec(obj);
+      const own = name || (TM_RE.test(id) ? `HUD časovač${m ? ` ${m[1]}` : ''}` : '');
+      if (!own && !name) return;
+      await this._hass.callWS({ type: 'timer/update', timer_id: obj, name: own, icon: name === '' ? TM_IDLE : TM_RUN, restore: true });
+    }
+
+    /* Nový časovač: voľný pomocník, alebo sa založí ďalší. Chyby: full, admin, inak dôvod z HA. */
+    async _tmStart(sec, name) {
+      const now = Date.now();
+      const ids = this._tmIds().filter((id) => TM_RE.test(id));
+      let id = ids.find((x) => this._hass.states[x].state === 'idle' && !this._tmEnd(x, this._hass.states[x], now));
+      if (!id && ids.length >= this._tmCfg.max) {
+        // plno, ale niektorý už len svieti: jeho miesto sa uvoľní
+        const e = this._tmEnds.find((x) => ids.includes(x.id));
+        if (!e) throw new Error('full');
+        id = e.id;
+        this._tmGone.set(id, this._hass.states[id].last_changed);
+      }
+      if (!id) {
+        if (!this._tmAdmin()) throw new Error('admin');
+        let n = 1;
+        while (ids.includes(`timer.hud_casovac_${n}`)) n++;
+        const r = await this._hass.callWS({ type: 'timer/create', name: `HUD časovač ${n}`, icon: TM_IDLE, restore: true });
+        id = `timer.${r.id}`;
+      }
+      this._tmTidy.delete(id);
+      await this._tmCall(id, 'start', { duration: tmHms(sec) });
+      // značka a meno až po štarte: voľný pomocník so značkou by na iných zariadeniach vyzeral ako vypršaný
+      const st = this._hass.states[id];
+      if (this._tmAdmin() && !(st && st.attributes.editable === false)) {
+        const m = /_(\d+)$/.exec(id);
+        await this._hass.callWS({ type: 'timer/update', timer_id: id.slice(6), name: name || `HUD časovač${m ? ` ${m[1]}` : ''}`, icon: TM_RUN, restore: true })
+          .catch((e) => console.warn('hud-card: názov časovača', e));
+      }
+      this._satScanT = 0;
+      if (this._satCfg) this._satTick();
+      return id;
+    }
+
+    _tmErr(e) {
+      const t = this._t;
+      const m = e && e.message;
+      return m === 'full' ? t.tmFull(this._tmCfg.max) : m === 'admin' ? t.tmAdmin : t.tmFail;
+    }
+
+    async _tmChange(id, sec) {
+      const st = this._hass.states[id];
+      if (sec < 0 && this._tmLeft(st).ms / 1000 + sec < 5) throw new Error('short');
+      await this._tmCall(id, 'change', { duration: `${sec < 0 ? '-' : ''}${tmHms(Math.abs(sec))}` });
+    }
+
+    _tmBtn(s, st, a, dismiss) {
+      const id = s.id;
+      const fail = (e) => {
+        if (e && e.message === 'short') return;
+        console.warn('hud-card: časovač', id, e);
+        if (this._phase === 'idle') this._say(this._t.tmActFail);
+      };
+      if (a === 'tstop') this._tmSilence(id);
+      else if (s.type === 'timerend') {
+        // +1 minúta po vypršaní: ten istý pomocník aj meno
+        this._tmQuiet();
+        this._tmCall(id, 'start', { duration: '00:01:00' }).catch(fail);
+      } else if (a === 'tx') {
+        this._tmCall(id, 'cancel').catch(fail);
+        dismiss();
+      } else if (a === 'tpause') this._tmCall(id, st.state === 'paused' ? 'start' : 'pause').catch(fail);
+      else this._tmChange(id, a === 'tm1' ? -60 : a === 'tp5' ? 300 : 60).catch(fail);
+    }
+
+    /* ---------- hlas ---------- */
+    async _tmVoice(q, run) {
+      const t = this._t;
+      clearTimeout(this._guard);
+      this._continue = false;
+      let text = '';
+      let ok = true;
+      const list = this._tmRunning();
+      const hit = q.name ? list.filter((x) => x.name === q.name) : list;
+      const span = (ms, acc) => tmSpan(Math.ceil(ms / 1000), t === TEXT.sk, acc);
+      const left = (id) => this._tmLeft(this._hass.states[id]).ms;
+      const hm = (ms) => {
+        const d = new Date(Date.now() + ms);
+        return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+      };
+      try {
+        if (q.op === 'tick') {
+          this._tmTickSet(q.on);
+          text = t.tmTickSay(q.on);
+        } else if (q.op === 'start') {
+          await this._tmStart(q.sec, q.name);
+          text = t.tmStarted(q.name, span(q.sec * 1000, true), hm(q.sec * 1000));
+        } else if (q.op === 'ask') {
+          this._winTimer({ name: q.name });
+          text = t.tmAsk;
+        } else if (!list.length) text = t.tmNone;
+        else if (q.op === 'status') text = (hit.length ? hit : list).map((x) => t.tmLeft(x.name, span(x.ms), x.st.state === 'paused')).join(' ');
+        else if (q.op === 'cancel' && q.all) {
+          await Promise.all(list.map((x) => this._tmCall(x.id, 'cancel')));
+          text = list.length > 1 ? t.tmAllCancelled : t.tmCancelled(list[0].name);
+        } else if (hit.length !== 1) {
+          ok = false;
+          text = t.tmWhich((hit.length ? hit : list).map((x) => `${x.name} ${tmClock(x.ms)}`).join(', '));
+        } else {
+          const x = hit[0];
+          if (q.op === 'cancel') {
+            await this._tmCall(x.id, 'cancel');
+            text = t.tmCancelled(x.name);
+          } else if (q.op === 'add') {
+            if (x.st.state === 'paused') await this._tmCall(x.id, 'start');
+            await this._tmChange(x.id, q.sec);
+            text = t.tmChanged(x.name, span(x.ms + q.sec * 1000));
+          } else if (q.op === 'pause') {
+            if (x.st.state === 'active') await this._tmCall(x.id, 'pause');
+            text = t.tmPausedSay(x.name, span(x.ms));
+          } else if (q.op === 'resume') {
+            if (x.st.state === 'paused') await this._tmCall(x.id, 'start');
+            text = t.tmResumed(x.name, span(left(x.id) || x.ms));
+          }
+        }
+      } catch (e) {
+        ok = false;
+        const m = e && e.message;
+        if (m !== 'full' && m !== 'admin' && m !== 'short') console.warn('hud-card: časovač', e);
+        text = m === 'short' ? t.tmShort : q.op === 'start' ? this._tmErr(e) : t.tmActFail;
+      }
+      if (run !== this._run) return;
+      if (!ok) {
+        this._mood = 'fail';
+        this._orb.deny();
+        this._setPhase('idle');
+      } else {
+        if (q.op !== 'ask') this._orb.confirm();
+        this._setPhase('accept');
+      }
+      return this._tell(text, text, run);
+    }
+
+    /* ---------- okno Časovač ---------- */
+    _winTimer(pre) {
+      const t = this._t;
+      const { frame, body, token } = this._winShell('timer', t.tmName);
+      body.classList.add('wtimer');
+      const note = frame.querySelector('.camhead .n');
+      const live = () => this._camToken === token;
+      let min = clamp(Math.round(Number(pre && pre.min) || 10), 1, 600);
+      let name = (pre && pre.name) || '';
+      const A = el('div');
+      const B = el('div');
+      body.append(A, B);
+      const secA = this._winSec(A, t.tmNew);
+      const secB = this._winSec(B, t.tmRun);
+      const big = el('div', 'tmbig');
+      const num = el('b');
+      num.setAttribute('aria-live', 'polite');
+      const step = (dir) => {
+        const u = dir > 0 ? (min < 10 ? 1 : min < 60 ? 5 : 15) : min <= 10 ? 1 : min <= 60 ? 5 : 15;
+        min = clamp(dir > 0 ? Math.floor(min / u) * u + u : Math.ceil(min / u) * u - u, 1, 600);
+        paintNew();
+      };
+      const pm = (label, icon, dir) => {
+        const b = el('button');
+        b.type = 'button';
+        b.innerHTML = SAT_ICON[icon];
+        b.setAttribute('aria-label', label);
+        b.addEventListener('click', () => step(dir));
+        return b;
+      };
+      big.append(pm(t.tmLess, 'vdn', -1), num, pm(t.tmMore, 'vup', 1));
+      const mins = el('div', 'wchips');
+      for (const m of [1, 3, 5, 10, 15, 20, 30]) {
+        const c = el('button', 'wchip', String(m));
+        c.type = 'button';
+        c._m = m;
+        c.setAttribute('aria-label', `${m} ${t.tmMin}`);
+        c.addEventListener('click', () => {
+          min = m;
+          paintNew();
+        });
+        mins.append(c);
+      }
+      const names = el('div', 'wchips');
+      const list = this._tmCfg.names.slice();
+      if (name && !list.includes(name)) list.unshift(name);
+      for (const n of list) {
+        const c = el('button', 'wchip', n);
+        c.type = 'button';
+        c._n = n;
+        c.addEventListener('click', () => {
+          name = name === n ? '' : n;
+          paintNew();
+        });
+        names.append(c);
+      }
+      const go = el('button', 'wbtn');
+      go.type = 'button';
+      const msg = el('div', 'tmmsg');
+      const gob = el('div', 'tmgo');
+      gob.append(go);
+      secA.append(big, mins);
+      if (list.length) secA.append(names);
+      secA.append(gob, msg);
+      const paintNew = () => {
+        num.textContent = String(min);
+        num.append(el('small', '', t.tmMin));
+        for (const c of mins.children) c.classList.toggle('on', c._m === min);
+        for (const c of names.children) {
+          c.classList.toggle('on', c._n === name);
+          c.setAttribute('aria-pressed', String(c._n === name));
+        }
+        go.textContent = t.tmGo(name, `${min} ${t.tmMin}`);
+      };
+      let busy = false;
+      go.addEventListener('click', () => {
+        if (busy) return;
+        busy = true;
+        msg.textContent = '';
+        this._tmStart(min * 60, name).then(() => {
+          // okno aj ponuka sa zavrú, nech je vidieť, ako satelit vyletí
+          if (live()) this._closeCam();
+          if (this._menuOn) this._menuClose();
+          if (this._orb) this._orb.confirm();
+        }).catch((e) => {
+          console.warn('hud-card: časovač', e);
+          msg.textContent = this._tmErr(e);
+          this._camDirty = true;
+        }).then(() => { busy = false; });
+      });
+      const rows = el('div');
+      const tip = el('div', 'tmtip', t.tmTip);
+      secB.append(rows, tip);
+      let sw = null;
+      const paintTick = () => {
+        if (!sw) return;
+        const on = this._tmTickOn();
+        sw.classList.toggle('on', on);
+        sw.setAttribute('aria-checked', String(on));
+        sw.querySelector('i').textContent = on ? t.tmTickOn : t.tmTickOff;
+      };
+      if (this._tmCfg.tick) {
+        sw = el('button', 'svsw');
+        sw.type = 'button';
+        sw.setAttribute('role', 'switch');
+        const st = el('span', 't');
+        st.append(el('b', '', t.tmTick), el('i'));
+        sw.append(st, el('span', 'sw'));
+        sw.addEventListener('click', () => {
+          this._tmTickSet(!this._tmTickOn());
+          paintTick();
+        });
+        secB.append(sw);
+        paintTick();
+      }
+      const map = new Map();
+      const mkRow = (id) => {
+        const r = el('div', 'tmrow');
+        const ic = el('span');
+        ic.innerHTML = '<svg class="sr" viewBox="0 0 100 100" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="42"/><circle class="pr" cx="50" cy="50" r="42" pathLength="100"/></svg>';
+        const n = el('span', 'n');
+        const v = el('span', 'v');
+        const mk = (fn) => {
+          const b = el('button');
+          b.type = 'button';
+          b.addEventListener('click', () => {
+            const st = this._hass.states[id];
+            if (st) fn(st);
+          });
+          return b;
+        };
+        const warn = (e) => console.warn('hud-card: časovač', id, e);
+        const p = mk((st) => this._tmCall(id, st.state === 'paused' ? 'start' : 'pause').catch(warn));
+        const x = mk((st) => (st.state === 'idle' ? this._tmSilence(id) : this._tmCall(id, 'cancel').catch(warn)));
+        x.innerHTML = SAT_ICON.tx;
+        r.append(ic, n, v, p, x);
+        return { el: r, pr: ic.querySelector('.pr'), n, v, p, x, sig: '' };
+      };
+      /* prepíše bežiace; vracia ms do najbližšej celej sekundy */
+      const paint = () => {
+        if (!live()) {
+          this._tmWin = null;
+          return 0;
+        }
+        const run = this._tmRunning();
+        const ids = new Set(run.map((x) => x.id));
+        for (const [id, r] of map) if (!ids.has(id)) {
+          r.el.remove();
+          map.delete(id);
+          this._camDirty = true;
+        }
+        let next = 0;
+        run.forEach((x, i) => {
+          let r = map.get(x.id);
+          if (!r) {
+            r = mkRow(x.id);
+            map.set(x.id, r);
+            this._camDirty = true;
+          }
+          if (rows.children[i] !== r.el) rows.insertBefore(r.el, rows.children[i] || null);
+          const L = this._tmLeft(x.st);
+          const pd = x.st.state === 'paused';
+          const e = new Date(Date.now() + L.ms);
+          const sig = `${x.name}|${pd}|${x.st.attributes.finishes_at}`;
+          if (r.sig !== sig) {
+            r.sig = sig;
+            r.n.textContent = x.name;
+            r.n.append(el('small', '', pd ? t.tmPaused : t.tmEndAt(`${e.getHours()}:${String(e.getMinutes()).padStart(2, '0')}`)));
+            r.p.innerHTML = SAT_ICON[pd ? 'tplay' : 'tpause'];
+            r.p.setAttribute('aria-label', `${pd ? t.satBtn.tplay : t.satBtn.tpause}: ${x.name}`);
+            r.x.setAttribute('aria-label', `${t.satBtn.tx}: ${x.name}`);
+          }
+          const c = tmClock(L.ms);
+          if (r.v.textContent !== c) r.v.textContent = c;
+          r.pr.style.strokeDasharray = `${(L.f * 100).toFixed(1)} 100`;
+          if (!pd && L.ms > 0) next = Math.min(next || 1000, L.ms % 1000 || 1000);
+        });
+        tip.hidden = !run.length && body.classList.contains('nw');
+        secB.hidden = tip.hidden && !sw;
+        secB.firstChild.hidden = !run.length;
+        paintTick();
+        if (note) note.textContent = run.length ? t.tmCount(run.length) : '';
+        body.classList.toggle('nw', body.clientWidth > 0 && body.clientWidth < 560 * (parseFloat(this._hud.style.getPropertyValue('--u')) || 1));
+        return next;
+      };
+      paintNew();
+      paint();
+      this._tmWin = paint;
+      this._winRefresh = () => this._tmPaint();
+      this._camDirty = true;
+      requestAnimationFrame(() => {
+        if (live()) this._tmPaint();
+      });
+    }
+
     _lightSend(s) {
       s.sendTo = 0;
       const st = this._hass && this._hass.states[s.id];
@@ -5007,6 +6038,17 @@ registerProcessor('hud-rec',HudRec);`;
         if (LI.pct != null) p = LI.bri;
         sub = this._lightSub(s, LI, st);
         xs = `${s.mode}|${s.open}|${LI.col}|${LI.temp == null ? 'x' : LI.temp.toFixed(3)}|${LI.hue == null ? 'x' : LI.hue.toFixed(3)}`;
+      } else if (s.type === 'timer' || s.type === 'timerend') {
+        // čas v disku a okraj prepisuje každú sekundu _tmPaint; tu sa mení len názov, stav a tlačidlá
+        const end = s.type === 'timerend';
+        const L = this._tmLeft(st);
+        short = this._tmName(st);
+        title = end ? t.tmUp : short;
+        run = !end && st.state === 'active';
+        p = end ? 1 : L.f;
+        sub = tmClock(end ? 0 : L.ms);
+        xs = `${end}|${L.total}`;
+        s.el.classList.toggle('hold', st.state === 'paused');
       } else {
         k = t.satOn;
         title = name || fname;
@@ -5020,7 +6062,8 @@ registerProcessor('hud-rec',HudRec);`;
         }
       }
       if (!short) short = title;
-      const sig = [k, title, sub, pic, p == null ? 'x' : Math.round(p * 250), run, st.state, over, s.ro, xs, short].join('|');
+      const tm = s.type === 'timer' || s.type === 'timerend';
+      const sig = [k, title, tm ? '' : sub, pic, p == null || tm ? 'x' : Math.round(p * 250), run, st.state, over, s.ro, xs, short].join('|');
       if (sig === s.sig) return;
       s.sig = sig;
       s.run = run;
@@ -5062,6 +6105,9 @@ registerProcessor('hud-rec',HudRec);`;
         } else if (b.a === 'pause' && st.state === 'paused') {
           icon = 'play';
           say = t.satBtn.resume;
+        } else if (b.a === 'tpause' && st.state === 'paused') {
+          icon = 'tplay';
+          say = t.satBtn.tplay;
         }
         if (icon !== b.icon) {
           b.icon = icon;
@@ -5069,7 +6115,8 @@ registerProcessor('hud-rec',HudRec);`;
           b.el.setAttribute('aria-label', say);
         }
         const bit = b.a === 'prev' ? 16 : b.a === 'next' ? 32 : 0;
-        const na = !!bit && !(Number(st.attributes.supported_features) & bit);
+        // pozastavenému časovaču Home Assistant čas meniť nedovolí
+        const na = (!!bit && !(Number(st.attributes.supported_features) & bit)) || (s.type === 'timer' && st.state === 'paused' && (b.a === 'tm1' || b.a === 'tp1' || b.a === 'tp5'));
         if (na !== !!b.na) {
           b.na = na;
           b.el.classList.toggle('na', na);
@@ -5199,7 +6246,7 @@ registerProcessor('hud-rec',HudRec);`;
       }
       const bq = o.box;
       // prstenec svetla s guľôčkou presahuje disk
-      const ex = s.dial ? 18 * u : 0;
+      const ex = s.dial ? 18 * u : s.type === 'timer' || s.type === 'timerend' ? 10 * u : 0;
       const zk = `${x.toFixed(1)}|${y.toFixed(1)}|${cx.toFixed(0)}|${cy.toFixed(0)}|${R.toFixed(0)}|${u}|${rd}|${s.lhIn}|${nb}|${ex}|${zm}|${bq ? `${bq.L.toFixed(0)},${bq.T.toFixed(0)},${bq.R.toFixed(0)},${bq.B.toFixed(0)}` : ''}`;
       if (!s.zp || s.zp.k !== zk) s.zp = Object.assign({ k: zk }, satZoom(x, y, rd, cx, cy, R, o.zone || 0, bq, u, bhw, bhh, s.lhIn, lo, this._satObst(), ex, zm));
       const z = s.zp;
@@ -5291,7 +6338,9 @@ registerProcessor('hud-rec',HudRec);`;
         this._satOpen(s, false);
         this._satLayout(false);
       };
-      if (s.type === 'media_player') {
+      if (s.type === 'timer' || s.type === 'timerend') {
+        this._tmBtn(s, st, b.a, dismiss);
+      } else if (s.type === 'media_player') {
         if (b.a === 'play') call('media_player', 'media_play_pause');
         else if (b.a === 'prev') call('media_player', 'media_previous_track');
         else if (b.a === 'next') call('media_player', 'media_next_track');
@@ -6058,7 +7107,7 @@ registerProcessor('hud-rec',HudRec);`;
       const o = m && typeof m === 'object' ? m : {};
       const mu = o.music && typeof o.music === 'object' ? o.music : {};
       this._menuCfg = {
-        items: (Array.isArray(o.items) && o.items.length ? o.items : ['music', 'switch', 'vacuum', 'weather', 'cameras']).filter((k) => GUIDE_GLYPH[k]),
+        items: (Array.isArray(o.items) && o.items.length ? o.items : ['music', 'switch', 'vacuum', 'weather', 'cameras', 'timer']).filter((k) => GUIDE_GLYPH[k]),
         secs: clamp(Number(o.seconds) || 20, 8, 120),
         winSecs: clamp(Number(o.window_seconds) || 60, 15, 600),
         label: o.switch_label === undefined ? MENU_LABEL : o.switch_label,
@@ -6108,6 +7157,7 @@ registerProcessor('hud-rec',HudRec);`;
         vacuum: () => !!this._menuVacuum(),
         weather: () => !!(this._config.weather && st[this._config.weather]),
         cameras: () => !!(this._cams && this._cams.length),
+        timer: () => !!this._tmCfg && (this._tmAdmin() || this._tmIds().length > 0),
       };
       return mc.items.filter((k) => ok[k]());
     }
@@ -6155,6 +7205,7 @@ registerProcessor('hud-rec',HudRec);`;
       else if (kind === 'switch') this._winSwitch();
       else if (kind === 'vacuum') this._winVacuum();
       else if (kind === 'weather') this._winWeather();
+      else if (kind === 'timer') this._winTimer();
       else if (kind === 'cameras') {
         this._openGrid();
         this._winKind = 'cameras';
@@ -7510,6 +8561,8 @@ registerProcessor('hud-rec',HudRec);`;
         if (a.mode === 'dialog' || !Recorder.supported) return;
         try { Recorder.graph(); } catch (e) { /* ignore */ }
       }, { passive: true });
+      hud.addEventListener('click', (e) => this._tmTap(e), true);
+      hud.addEventListener('pointerdown', () => this._tmPrime(), { passive: true, capture: true });
       hud.addEventListener('click', (e) => {
         if (this._menuOn) {
           // ťuknutie mimo satelitu ponuku zavrie
@@ -7631,6 +8684,7 @@ registerProcessor('hud-rec',HudRec);`;
         }
         rows.push(row);
       }
+      for (const e of this._tmEnds || []) rows.push({ level: 'notice', label: t.tmName, active: true, text: t.tmUpRow(e.name), since: e.since, state: '' });
       return rows;
     }
 
@@ -8680,6 +9734,8 @@ registerProcessor('hud-rec',HudRec);`;
     async _handleText(text, run) {
       const said = String(text || '').trim();
       if (!said) return this._fail(this._t.noText);
+      const tq = this._tmCfg && this._t === TEXT.sk ? hudTimerQuery(said, this._tmRunning().map((x) => x.name), this._tmCfg.names) : null;
+      if (tq) return this._tmVoice(tq, run);
       const local = this._localCommand(said);
       if (local) {
         clearTimeout(this._guard);
@@ -8733,6 +9789,11 @@ registerProcessor('hud-rec',HudRec);`;
         this._setPhase('accept');
       }
       const text = out ? out.text : this._t.noForecast;
+      return this._tell(text, out ? out.speech : text, run);
+    }
+
+    /* Odpoveď, ktorú zložila karta: napíše sa a v hlasnom režime ju prečíta hlas asistenta. */
+    async _tell(text, speech, run) {
       this._say(text);
       if (!this._speak) {
         setTimeout(() => run === this._run && this._phase !== 'listening' && this._done(), 1400);
@@ -8741,7 +9802,7 @@ registerProcessor('hud-rec',HudRec);`;
       // prečítanie: beh asistenta len s krokom reči, hlas a jazyk sú rovnaké ako pri ostatných odpovediach
       this._guard = setTimeout(() => run === this._run && this._phase !== 'speaking' && this._done(), 20000);
       const a = this._config.assist || {};
-      const msg = { type: 'assist_pipeline/run', start_stage: 'tts', end_stage: 'tts', input: { text: out ? out.speech : text } };
+      const msg = { type: 'assist_pipeline/run', start_stage: 'tts', end_stage: 'tts', input: { text: speech } };
       if (a.pipeline) msg.pipeline = a.pipeline;
       await this._subscribe(msg, run);
     }

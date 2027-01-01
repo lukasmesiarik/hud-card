@@ -13,6 +13,7 @@ Karta pre Home Assistant na jednu obrazovku: animovaná entita (Orb), čas, dát
 - Entita reaguje na počasie, teplotu, dotyk, prijatý povel a poplach.
 - Satelitná funkcia: čo v dome práve beží (hudba, vysávač, sauna), obieha okolo entity ako satelit na vodítku, s obrázkom, popisom a základným ovládaním.
 - Zapnuté svetlá sú satelity vo farbe svetla; jas, teplota bielej a farba sa nastavujú prstencom okolo satelitu.
+- Časovače na povel („nastav časovač na 10 minút“, „čaj o 5 minút“) ako satelity s odpočtom; zvonia všade, kde je karta otvorená, a jemne tikajú.
 - Rozloženie sa prispôsobí telefónu, tabletu aj monitoru.
 
 ## Entita v priestore
@@ -115,7 +116,7 @@ Karta posiela rozpoznaný text asistentovi, ktorý je v Home Assistantovi nastav
 - Keď sa agent na niečo opýta, karta po dohraní odpovede sama počúva ďalej.
 - Keď služba AI neodpovedá, karta ukáže „Asistent teraz neodpovedá“ a vráti sa do pokoja.
 
-Povely, ktoré vybavuje karta sama (kamery, menu, predpoveď počasia), k agentovi nejdú.
+Povely, ktoré vybavuje karta sama (kamery, menu, predpoveď počasia, časovač), k agentovi nejdú.
 
 ## Príklad nastavenia
 
@@ -331,6 +332,36 @@ Oblasť z Home Assistanta, v ktorej je aspoň jeden satelit len na pozeranie, m�
 
 Okno nič neovláda a nepotrebuje žiadne nastavenie; riadi sa oblasťou a štítkami. História siaha tak ďaleko, ako ju Home Assistant drží (bežne 10 dní).
 
+### Časovač
+
+Bežiaci časovač je satelit s odpočtom a prstencom, ktorý ubúda. Spustíš ho hlasom alebo v ponuke bez hlasu („Chcem časovač“), naraz môžu bežať štyri.
+
+| Povedz | Čo sa stane |
+|---|---|
+| „Nastav časovač na 10 minút“, „čaj o 5 minút“, „pripomeň mi o hodinu cestoviny“ | spustí časovač, prípadne s názvom |
+| „Koľko zostáva?“, „koľko ešte cestoviny?“ | povie zostávajúci čas |
+| „Pridaj 5 minút“, „uber minútu“ | zmení bežiaci časovač |
+| „Pozastav časovač“, „pokračuj v časovači“ | pauza a pokračovanie |
+| „Zruš časovač“, „zruš všetky časovače“ | zruší ho |
+| „Vypni tikanie“, „zapni tikanie“ | tikanie na tomto zariadení |
+
+- **Ťuknutím** sa satelit zväčší: +1 a +5 minút, −1 minúta, pauza, zrušenie.
+- **Zvonenie.** Keď čas vyprší, zvoní každé zariadenie, na ktorom je karta práve otvorená. Ťuknutie kamkoľvek ho stíši, a stíši ho aj na ostatných. Na satelite je „+1 minúta“. V tichom režime zvoní potichu a kratšie. Zariadenie so zhasnutou obrazovkou alebo bez otvorenej karty nezvoní.
+- **Tikanie.** Kým časovač beží, karta jemne tiká raz za sekundu, spolu so zmenou čísla; posledných 10 sekúnd o kúsok výraznejšie. Mlčí, keď počúva, premýšľa alebo odpovedá, počas hovoru cez zvonček, v tichom režime, pri pauze a na skrytej stránke. Vypneš ho v okne Časovač alebo hlasom, pre každé zariadenie zvlášť.
+- **Bežia v Home Assistantovi.** Karta používa pomocníkov typu *Časovač*: prvého si pri prvom použití vytvorí sama („HUD časovač 1“, najviac štyroch), na to treba účet správcu. Pod bežným účtom fungujú už vytvorené. Časovač preto beží aj po zavretí stránky, prežije reštart a dá sa použiť v automatizáciách (udalosť `timer.finished`).
+- **Zvuk po načítaní stránky.** Prehliadač pustí zvuk až po prvom dotyku stránky. Vo Fully Kiosk to rieši voľba *Autoplay Audio* (Web Content Settings).
+
+```yaml
+timers:                         # false = bez časovačov
+  names: [Cestoviny, Čaj, Rúra] # názvy na ťuknutie v okne
+  max: 4
+  sound: true                   # false = bez zvonenia, len obraz
+  tick: true                    # false = nikdy netiká a vypínač sa neukáže
+  entities: [timer.sauna]       # ďalšie vlastné časovače
+```
+
+Nič z toho nastavovať netreba, časovač funguje hneď.
+
 ## Druhá vrstva: ponuka bez hlasu
 
 Pre toho, kto z nejakého dôvodu nemôže hovoriť. **Tlačidlo vpravo hore** (kruh v rovnakom skle ako satelity; ikona napovedá, čo sa stane: na tablete entita so satelitmi na dráhe, na telefóne entita so satelitmi na vodítku): body entity sa čiastočne rozídu, zachvejú a zamrznú s mikropohybom. Okolo entity vystúpia vodiace satelity. Druhé ťuknutie na tlačidlo ponuku zavrie; počas rozhovoru a pri otvorenom okne je tlačidlo stlmené. Dlhé stlačenie entity už ponuku neotvára (do verzie 2.26 to tak bolo), voľba `hold_ms` sa nepoužíva.
@@ -343,6 +374,7 @@ Pre toho, kto z nejakého dôvodu nemôže hovoriť. **Tlačidlo vpravo hore** (
 | Chcem vysávať | celý dom alebo miestnosti priradené k oblastiam pri entite vysávača; počas behu pauza a dok |
 | Chcem predpoveď počasia | teraz, najbližšie dni (teploty, zrážky, vietor) a najbližšie hodiny |
 | Chcem vidieť kamery | mriežku kamier naživo |
+| Chcem časovač | čas, názov na ťuknutie, bežiace časovače a vypínač tikania |
 
 Na malej obrazovke sú satelity ponuky navlečené na vodítku pod entitou, popisy striedavo vpravo a vľavo, a vystupujú jeden po druhom; údaje pod nimi na ten čas zhasnú. V okne Zapnúť / vypnúť sú miestnosti posuvný pás do strany so záložkami. Okno predpovede ukazuje počasie teraz s údajmi okolo (vlhkosť, vietor so smerom, tlak, zrážky, východ a západ slnka), krivku teploty a zrážky na 24 hodín a 7 dní s pruhmi teplôt na spoločnej stupnici. Všetky vyskakovacie okná (aj kamera a prehľad stavu) sú matné sklo s leskom a oblými rohmi; `glass: false` rozmazanie pozadia vypne (slabšie zariadenia).
 
@@ -354,7 +386,7 @@ Zámky a alarm sa v okne Zapnúť / vypnúť neponúkajú, ani keby mali štíto
 
 ```yaml
 menu:                       # false = druhá vrstva vypnutá
-  items: [music, switch, vacuum, weather, cameras]
+  items: [music, switch, vacuum, weather, cameras, timer]
   seconds: 20
   window_seconds: 60
   switch_label: hud_prepinac
