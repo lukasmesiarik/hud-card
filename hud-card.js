@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.38.2  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.38.3  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -261,7 +261,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.38.2';
+  const VERSION = '2.38.3';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -1654,6 +1654,9 @@ registerProcessor('hud-rec',HudRec);`;
       // závoj: kde leží text (stred, polomery, pad = okraj) a disky satelitov; kresba entity a mriežka tam zoslabnú
       this.veil = null;
       this.veilS = null;
+      // sila závoja: keď nápis ustúpi satelitu, zoslabne s ním
+      this.veilK = 1;
+      this.veilKS = 1;
       this.holes = [];
       this.offS = [0, 0];
       // druhá vrstva: čiastočné rozídenie a zamrznutie (cieľ, vyhladená hodnota), krátke zneistenie a skutočný čas
@@ -1915,7 +1918,7 @@ registerProcessor('hud-rec',HudRec);`;
       const b = this.bg;
       const dark = `${Math.round(b[0] * 0.3)},${Math.round(b[1] * 0.3)},${Math.round(b[2] * 0.3)}`;
       const vl = this.veilS;
-      const vs = vl ? `${Math.round(vl.x / 8)},${Math.round(vl.y / 8)},${Math.round(vl.rx / 8)},${Math.round(vl.ry / 8)}` : '';
+      const vs = vl ? `${Math.round(this.veilKS * 12)},${Math.round(vl.x / 8)},${Math.round(vl.y / 8)},${Math.round(vl.rx / 8)},${Math.round(vl.ry / 8)}` : '';
       const sig = `${vs}|${col}|${al}|${pl}|${Math.round(cx)}|${Math.round(cy)}|${Math.round(R)}|${W}|${H}|${dark}`;
       if (sig === this._spSig) return;
       this._spSig = sig;
@@ -2015,7 +2018,7 @@ registerProcessor('hud-rec',HudRec);`;
         g.globalCompositeOperation = 'source-over';
       }
       // pod textom čiary mriežky zoslabnú, tieň ostane
-      if (vl) this._veilDraw(g, sp.x + vl.x * sp.k, sp.y + vl.y * sp.k, vl.rx * sp.k, vl.ry * sp.k, 0.86);
+      if (vl) this._veilDraw(g, sp.x + vl.x * sp.k, sp.y + vl.y * sp.k, vl.rx * sp.k, vl.ry * sp.k, 0.86 * this.veilKS);
       // tieň tkaniny: okolo entity ostáva kruh svetla, od neho sa plocha v kruhoch stmieva smerom k textom;
       // kreslí sa pod čiary, takže mriežka v tme ostáva čitateľná
       const shade = g.createRadialGradient(cx, cy, 0, cx, cy, R * FAB.s1);
@@ -2502,6 +2505,8 @@ registerProcessor('hud-rec',HudRec);`;
 
     /* závoj sa k novému textu presúva plynule */
     _veilStep(dt) {
+      const dk = this.veilK - this.veilKS;
+      this.veilKS = Math.abs(dk) < 0.02 ? this.veilK : this.veilKS + dk * (1 - Math.exp(-dt * 7));
       const v = this.veil;
       if (!v) {
         this.veilS = null;
@@ -2541,14 +2546,14 @@ registerProcessor('hud-rec',HudRec);`;
         g.rect(0, 0, w, h);
         g.arc(cx, cy, R * 1.05, 0, 6.2832);
         g.clip('evenodd');
-        this._veilDraw(g, v.x, v.y, v.rx, v.ry, 0.96);
+        this._veilDraw(g, v.x, v.y, v.rx, v.ry, 0.96 * this.veilKS);
         g.restore();
         const top = v.y - v.ry + v.pad;
         if (top < cy + R * 1.04) {
           const y0 = top - R * 0.35;
           const lg = g.createLinearGradient(0, y0, 0, top + R * 0.12);
           lg.addColorStop(0, 'rgba(0,0,0,0)');
-          lg.addColorStop(1, 'rgba(0,0,0,.86)');
+          lg.addColorStop(1, `rgba(0,0,0,${(0.86 * this.veilKS).toFixed(3)})`);
           g.globalCompositeOperation = 'destination-out';
           g.globalAlpha = 1;
           g.fillStyle = lg;
@@ -7377,6 +7382,7 @@ registerProcessor('hud-rec',HudRec);`;
         this._satBusy = false;
         if (this._satNear) {
           this._satNear = false;
+          this._orb.veilK = 1;
           this._hud.classList.remove('near');
         }
         return;
@@ -7601,6 +7607,7 @@ registerProcessor('hud-rec',HudRec);`;
       o.holes = holes;
       if (near !== this._satNear) {
         this._satNear = near;
+        o.veilK = near ? 0.1 : 1;
         this._hud.classList.toggle('near', near);
       }
     }
