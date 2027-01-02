@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.38.1  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.38.2  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -261,7 +261,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.38.1';
+  const VERSION = '2.38.2';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -4486,7 +4486,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._tk = { top, h: th, w };
       const k = pl.k;
       const pad = 22 * u;
-      o.veil = hud.classList.contains('cmenu') || !th ? null : { x: pl.cx * k, y: (top + th / 2) * k, rx: (w / 2 + 46 * u) * k, ry: (th / 2 + pad) * k, pad: pad * k };
+      o.veil = hud.classList.contains('cmenu') || !th ? null : { x: (pl.cx - pl.base.x) * k, y: (top + th / 2 - pl.base.y) * k, rx: (w / 2 + 46 * u) * k, ry: (th / 2 + pad) * k, pad: pad * k };
       this._satKey = '';
     }
 
