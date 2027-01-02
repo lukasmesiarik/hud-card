@@ -245,11 +245,18 @@ insets: { top: 30 }        # ručný odstup obsahu v px (top, right, bottom, lef
 
 Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Satelity sú z priesvitného skla so žiarou vo farbe entity, aby neboli ostrejšie ani tmavšie než ona. Popis je vždy vodorovne a vlečie sa za satelitom. Ťuknutím sa satelit s ovládaním **zväčší na dvojnásobok** a odsunie od entity: popis (názov skladby, stav) vojde dovnútra disku, obal albumu ho vyplní a cez spodok disku sa rozloží **sklenený pás tlačidiel v jednom riadku**. Zväčšený satelit si miesto hľadá sám tak, aby neprekryl entitu, tlačidlo ponuky ani hlášku hore. Ostatné satelity ustúpia do pozadia; kým je satelit rozbalený, obeh stojí, a po 12 sekundách bez dotyku sa zbalí. Zbalí ho aj ťuknutie na disk. Ťuknutie mimo satelitu je hlas ako doteraz.
 
-Kým satelity bežia, entita im ustúpi: zmenší sa a posunie tak, aby sa celý obeh zmestil medzi údaje vľavo, okraj obrazovky a text rozhovoru pod entitou. Na tablete 1280 × 800 je to asi o osminu. Keď posledný satelit zmizne, entita sa vráti. 
+Entita pritom stojí: je stále v strede svojho priestoru (na tablete v strede výšky, medzi údajmi a pravým okrajom; na telefóne medzi horným riadkom a hodinami) a kvôli satelitom sa neposúva ani nezmenšuje.
 
-Zbalený satelit má jediný riadok, **názov**: „Prehráva sa“ (pri dvoch prehrávačoch aj kde), „Vysávač“, meno svetla alebo entity. Skladba, miestnosť, priebeh a ostatné podrobnosti sú v rozbalenom satelite. Na dráhe sú zbalené satelity o 15 % menšie, aby entita ostala väčšia; rozbalený má plnú veľkosť. Dráhu majú tie isté obrazovky ako doteraz, na malej obrazovke sa veľkosť satelitov nemení.
+Text rozhovoru je v osi entity tesne pod ňou:
 
-Na malej obrazovke (telefón, tablet na výšku, nízke okno), kde sa obeh nezmestí, stoja satelity po stranách entity s popisom pod diskom; rozbalenie je rovnaké ako na dráhe (dvojnásobný disk, pás tlačidiel cez jeho spodok), len bez obrázka vnútri disku. Tok karty sa pritom nemení, entita sa len plynule zmenší a ustúpi, takže nič neposkočí.
+- **ticho:** satelity krúžia, nápis stavu je medzi guľou a ich dráhou. Keď cez nápis prechádza zväčšený satelit, nápis na chvíľu zoslabne;
+- **počúvanie a spracovanie:** satelity sa zhromaždia nad textom, entita aj údaje ostanú;
+- **odpoveď na telefóne:** entita s textom sa plynule rozloží na celú obrazovku, údaje pod ňou (čas, meniny, teploty) stmavnú a text ide cez ne. Keď odpoveď zmizne, všetko sa vráti;
+- **odpoveď na tablete:** entita aj údaje ostanú na mieste, text je pod entitou. Veľmi dlhá odpoveď siahne cez spodok gule.
+
+Zbalený satelit má jediný riadok, **názov**: „Prehráva sa“ (pri dvoch prehrávačoch aj kde), „Vysávač“, meno svetla alebo entity. Skladba, miestnosť, priebeh a ostatné podrobnosti sú v rozbalenom satelite. Na dráhe sú zbalené satelity o 15 % menšie, aby entita ostala väčšia; rozbalený má plnú veľkosť.
+
+Na malej obrazovke (telefón, tablet na výšku) vedie dráha cez oblúky entity, satelity majú menší disk a popis nad ním alebo pod ním. Rozbalenie je rovnaké: dvojnásobný disk a pás tlačidiel cez jeho spodok, len bez obrázka vnútri disku.
 
 | Druh | Kedy sa ukáže | Čo ukazuje | Tlačidlá |
 | --- | --- | --- | --- |
