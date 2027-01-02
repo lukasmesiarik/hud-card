@@ -1,5 +1,5 @@
 /*
- * HUD Card pre Home Assistant  ·  v2.38.0  ·  hlasový asistent
+ * HUD Card pre Home Assistant  ·  v2.38.1  ·  hlasový asistent
  * Jedna obrazovka: animovaná AI entita, čas, dátum a vety s aktuálnymi údajmi.
  * Ťuknutie kamkoľvek = hovor s Assistom (odpoveď sa zobrazí a prečíta).
  *
@@ -138,7 +138,7 @@
  *   Čo v dome práve beží, vyletí z entity na vodítku a obieha okolo nej po spoločnej dráhe. Popis ostáva vodorovne.
  *   Ťuknutím na satelit sa rozbalia tlačidlá (dva rady pozdĺž dráhy), po 12 s bez dotyku sa zbalia; kým sú rozbalené, obeh stojí.
  *   Entita pritom stojí: je stále v strede svojho priestoru a nezmenšuje sa. Na malej obrazovke vedie dráha cez jej oblúky.
- *   Text rozhovoru je v osi entity tesne pod ňou. V tichu je nápis medzi guľou a dráhou; kým sa rozprávaš a kým je na
+ *   Text rozhovoru je v osi entity pod ňou, pod jamou mriežky. V tichu je nápis medzi guľou a dráhou; kým sa rozprávaš a kým je na
  *   obrazovke odpoveď, má text prednosť: satelity sa zhromaždia nad ním a potom sa vrátia na dráhu. Na telefóne sa pri odpovedi
  *   entita s textom rozloží na celú obrazovku a údaje pod ňou stmavnú. Inde veľmi dlhá odpoveď siahne cez spodok gule.
  *     hudba     každý hrajúci prehrávač Music Assistanta (sám, bez štítku): obrázok, skladba, interpret
@@ -261,7 +261,7 @@
  *   (pri animations: false sa okno otvára a zatvára okamžite)
  */
 (() => {
-  const VERSION = '2.38.0';
+  const VERSION = '2.38.1';
   // lokálne povely karty: číslovky, slovesá ovládania (tie patria asistentovi) a výplňové slová
   const HUD_NUM_WORDS = [[/^(jedn|prv)/, 1], [/^(dva|dve(?!r)|dvoj|druh)/, 2], [/^(tri|troj|tret)/, 3], [/^(styr|stvor|stvrt)/, 4], [/^(pat|piat)/, 5],
     [/^(sest|siest)/, 6], [/^(sedem|sedm|siedm)/, 7], [/^(osem|osm)/, 8], [/^(devat|deviat)/, 9]];
@@ -728,8 +728,10 @@
 .stage{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
 .orbwrap{position:relative;flex:1;min-height:0}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* plátno entity je väčšie než jej stĺpec (miesto a rozmer píše _place), aby sa žiara na jeho hrane neorezala; dotyk ide cezeň */
+.orbwrap>canvas{inset:auto;left:var(--cl,0);top:var(--ct,0);width:var(--cw,100%);height:var(--ch,100%);pointer-events:none}
 /* rozhovor leží nad plátnom entity, v jej osi: --tx = os, --ty = horný okraj, --tw = šírka (píše ich _talkPlace) */
-.talk{position:absolute;left:var(--tx,50%);top:var(--ty,70%);width:var(--tw,90%);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;text-align:center;pointer-events:none}
+.talk{position:absolute;left:var(--tx,50%);top:var(--ty,70%);width:var(--tw,90%);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;text-align:center;pointer-events:none;transition:top .6s cubic-bezier(.3,.05,.2,1),opacity .5s ease}
 .heard:empty{display:none}
 .phase{font-family:var(--f-label);font-size:${U(12)};letter-spacing:.32em;text-transform:uppercase;color:var(--hud-accent);
   display:flex;align-items:center;gap:${U(10)}}
@@ -1297,7 +1299,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .shead{padding:${U(3)} ${U(12)} ${U(3)} ${U(15)};font-family:var(--f-label);font-size:${U(11)};font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:var(--hud-accent);
   background:var(--hud-bg);box-shadow:0 0 0 ${U(1)} ${MIX('--hud-accent', 46)}}
 .sfoot{font-size:${U(13)};color:${MIX('--hud-text', 60)}}
-.info,.talk{transition:opacity .5s ease}
+.info{transition:opacity .5s ease}
 .hud.tdim .info{opacity:.06}
 .hud.cmenu .info{opacity:.035;pointer-events:none}
 .hud.cmenu .talk{opacity:0;pointer-events:none}
@@ -1343,9 +1345,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .stack{--gx:50%;--gy:27%;padding:max(calc(var(--it) + ${U(6)}),min(${U(23)},3.2dvh)) max(${U(18)},calc(var(--ir) + ${U(10)})) max(${U(16)},calc(var(--ib) + ${U(8)})) max(${U(18)},calc(var(--il) + ${U(10)}))}
 .stack .main{display:flex;flex-direction:column;gap:0;flex:1 0 auto;min-height:auto;max-width:${U(480)}}
 .stack .stage{order:-1;flex:1 0 auto}
-/* plátno siaha až po spodok karty (--cvx): pri odpovedi sa entita presunie do stredu celej obrazovky */
 .stack .orbwrap{flex:1 0 ${U(284)}}
-.stack .orbwrap canvas{height:calc(100% + var(--cvx,0px))}
 .stack .talk{transition:top .75s cubic-bezier(.3,.05,.2,1),opacity .5s ease}
 .stack .info{flex:none;overflow:visible;padding:${U(2)} 0 0}
 .stack .info>:first-child{margin-top:0}
@@ -4341,12 +4341,10 @@ registerProcessor('hud-rec',HudRec);`;
       const hud = this._hud;
       if (!o || !hud || !this._stageEl) return null;
       const tall = hud.classList.contains('stack') && !hud.classList.contains('scroll');
-      const wr = o.c.parentElement.getBoundingClientRect();
-      hud.style.setProperty('--cvx', tall && wr.height ? `${Math.max(0, hud.getBoundingClientRect().bottom - wr.bottom).toFixed(1)}px` : '0px');
       o.resize();
       const stage = this._stageEl.getBoundingClientRect();
       const hudR = hud.getBoundingClientRect();
-      const cv = o.c.getBoundingClientRect();
+      let cv = o.c.getBoundingClientRect();
       if (!cv.width || !cv.height || !hudR.width) return this._pl || null;
       const u = parseFloat(hud.style.getPropertyValue('--uf')) || 1;
       const ins = this._insets();
@@ -4391,15 +4389,34 @@ registerProcessor('hud-rec',HudRec);`;
       // najväčšia dráha: disk aj popis ostanú na obrazovke a pod horným riadkom
       const roof = stack ? stage.top - 2 * u : T + 4 * u;
       const far = Math.max(40 * u, Math.min(hw - (sm ? 38 : 46) * u, cy - roof - P.rd, dn - P.rd - 5 * u));
-      const kt = sm ? 1.2 : 1.27;                        // kde sa začína text (v polomeroch gule od stredu)
-      // nápis stavu sa zmestí medzi guľu a dráhu
+      // kde sa začína text (v polomeroch gule od stredu): pod jamou, ktorú entita prehýba v mriežke (jej dno je v 1,27 polomeru),
+      // aby ju nápis nezakryl
+      const kt = sm ? 1.5 : 1.56;
+      // nápis stavu sa zmestí medzi jamu a dráhu; na malej obrazovke dráha cezeň prechádza a nápis satelitu uhne
       const w2 = 50 * u;
-      const ring = (Math.sqrt(Math.max(1, (far - P.rd - 2 * u) ** 2 - w2 * w2)) - 13 * u) / kt;
+      const ring = sm ? 1e9 : (Math.sqrt(Math.max(1, (far - P.rd - 2 * u) ** 2 - w2 * w2)) - 13 * u) / kt;
       let low = (dn - 102 * u) / 1.28;
       if (low < 70 * u) low = Math.min(70 * u, (dn - 76 * u) / 1.25);
       // pod sebou odpoveď pokračuje cez údaje (tie stmavnú), nad nimi stačí miesto na nápis stavu
       if (stack) low = (dn - 22 * u) / kt;
       const R = Math.max(18 * u, Math.min(hw / 2.02, up / 1.9, ring, low, 0.2 * Math.min(hudR.height - ins.t - ins.b, 1400)));
+      // Plátno entity nesmie orezať jej žiaru ani svit slnka či mesiaca (siahajú do 2,3 polomeru): je to štvorec okolo nej,
+      // najviac po okraj karty. Na telefóne celá karta, lebo pri odpovedi sa entita presúva a rastie.
+      const wr = o.c.parentElement.getBoundingClientRect();
+      const ext = 2.35 * R;
+      const bx0 = Math.floor(tall ? hudR.left : Math.max(hudR.left, cx - ext));
+      const bx1 = Math.ceil(tall ? hudR.right : Math.min(hudR.right, cx + ext));
+      // malá obrazovka: pri ponuke na vodítku entita vystúpi nahor, preto plátno na celú výšku
+      const by0 = Math.floor(sm ? hudR.top : Math.max(hudR.top, cy - ext));
+      const by1 = Math.ceil(tall ? hudR.bottom : Math.min(hudR.bottom, cy + ext));
+      const box = `${bx0 - Math.round(wr.left)}|${by0 - Math.round(wr.top)}|${bx1 - bx0}|${by1 - by0}`;
+      if (box !== this._cvBox) {
+        this._cvBox = box;
+        const q = box.split('|');
+        ['--cl', '--ct', '--cw', '--ch'].forEach((k, i) => hud.style.setProperty(k, `${q[i]}px`));
+      }
+      o.resize();
+      cv = o.c.getBoundingClientRect();
       const Rb = Math.min(cv.width, cv.height) * 0.25;
       const Ro = Math.max(R + P.rd + 8 * u, Math.min(SAT_KZ * R + 41 * u, far));
       // lup: nad horným satelitom je miesto na popis; inak je popis pod diskom všade
@@ -4430,17 +4447,23 @@ registerProcessor('hud-rec',HudRec);`;
       hud.style.setProperty('--tw', `${Math.min(2 * pl.hw, (menu ? 250 : 620) * u).toFixed(1)}px`);
       const th = talk.offsetHeight;
       // Telefón: kým karta odpovedá, entita s textom zaberie celú obrazovku. Entita narastie a presunie sa do jej stredu (vyššie,
-      // ak je odpoveď dlhá), text je pod ňou cez údaje, ktoré stmavnú. Pri počúvaní sa nič nehýbe.
+      // ak je odpoveď dlhá), text je v dolnej polovici obrazovky cez údaje, ktoré stmavnú. Pri počúvaní sa nič nehýbe.
       const ans = pl.full && this._talkOn && this._phase !== 'listening' && this._phase !== 'thinking' && !this._replyEl.classList.contains('hint') && !!this._replyEl.textContent;
       const v = { cy: pl.cy, R: pl.R, Ro: pl.Ro, lup: pl.lup };
+      // otvorená ponuka: entita je rozídená a nápis je medzi ňou a satelitmi
+      let top = Math.min(pl.cy + (menu && !pl.sm ? Math.min(pl.kt, 1.27) : pl.kt) * pl.R, pl.tb - th);
       if (ans) {
+        // entita v hornej polovici obrazovky, text v dolnej: v strede miesta medzi jej oblúkmi a spodkom
         v.R = Math.max(pl.R, pl.hw / 1.8);
-        v.cy = Math.max(pl.cy, Math.min(pl.mid, pl.tb - th - pl.kt * v.R));
+        v.cy = Math.max(pl.cy, pl.mid - 0.62 * v.R);
+        const ring = v.cy + 1.62 * v.R;
+        top = Math.min(Math.max(ring + 6 * u, (ring + pl.tb - th) / 2), pl.tb - th);
+        // veľmi dlhá odpoveď: entita jej ustúpi nahor
+        if (top < v.cy + pl.kt * v.R) v.cy = Math.max(pl.T + 1.62 * v.R, top - pl.kt * v.R);
         v.Ro = Math.max(v.R + pl.P.rd + 6 * u, Math.min(SAT_KZ * v.R + 41 * u, pl.hw - 38 * u));
         v.lup = true;
       }
       hud.classList.toggle('tdim', ans);
-      const top = Math.min(v.cy + pl.kt * v.R, pl.tb - th);
       hud.style.setProperty('--ty', `${top.toFixed(1)}px`);
       this._pv = v;
       const G = this._satGeo;
@@ -6959,10 +6982,11 @@ registerProcessor('hud-rec',HudRec);`;
       const Bh = Math.min(hudR.bottom, window.innerHeight || hudR.bottom) - ins.b - 8 * u - stage.top;
       const out = (z) => 1.72 * Rb * z + 6 * u;            // od stredu entity po začiatok vodítka
       const need = (p) => head + rd + (n - 1) * p + rd + foot;
+      const top0 = Math.max(0, pl.T);                      // vyššie entita nevystúpi
       // najväčšia entita, pri ktorej sa ponuka zmestí pod ňu; ak treba, entita sa posunie nahor
       const place = (z, p) => {
         const cy = Math.min(pl.cy, Bh - need(p) - out(z));
-        return cy >= pl.base.y + 1.78 * Rb * z ? cy : null;
+        return cy >= top0 + 1.78 * Rb * z ? cy : null;
       };
       let pitch = 68 * u;
       let z = 1;
@@ -6975,7 +6999,7 @@ registerProcessor('hud-rec',HudRec);`;
         if (place(0.55, pitch) == null) {
           // veľmi nízka obrazovka: entita čo najmenšia, korálky sa zmenšia tak, aby sa neprekrývali
           z = 0.5;
-          cy = pl.base.y + 1.78 * Rb * z;
+          cy = top0 + 1.78 * Rb * z;
           pitch = clamp((Bh - cy - out(z) - head + 6 * u) / n, 34 * u, 48 * u);
           rd = (pitch - 6 * u) / 2;
         } else {
@@ -7568,8 +7592,9 @@ registerProcessor('hud-rec',HudRec);`;
         const open = s.e > 0;
         const lab = !open && s.fd > 0.5 && s.a > 0.8;
         holes.push([(s.X - G.base.x) * k, (s.Y - G.base.y) * k, (s.rr + 3 * G.u) * k, (cx + s.olx - G.base.x) * k, (cy + s.oly - G.base.y) * k, lab ? (s.lw / 2 + 3 * G.u) * k : 0, (s.lh / 2 + G.u) * k]);
-        if (!q || this._talkOn) continue;
+        if (!q || this._talkOn || this._menuOn) continue;
         if (satGap(cx, ty, q.w / 2, q.h / 2, s.X, s.Y) < s.rr - G.u) near = true;
+        if (lab && Math.abs(s.olx) < s.lw / 2 + q.w / 2 && Math.abs(cy + s.oly - ty) < s.lh / 2 + q.h / 2) near = true;
         const b = s.belt;
         if (open && b && Math.abs(b[0] - cx) < b[2] + q.w / 2 && Math.abs(b[1] - ty) < b[3] + q.h / 2) near = true;
       }
@@ -9018,6 +9043,7 @@ registerProcessor('hud-rec',HudRec);`;
       this._tk = null;
       this._talkOn = false;
       this._plKey = '';
+      this._cvBox = '';
       this._satNear = false;
       this._satMute = false;
       stage.append(wrap, talk);

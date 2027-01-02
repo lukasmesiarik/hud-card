@@ -247,11 +247,11 @@ insets: { top: 30 }        # ručný odstup obsahu v px (top, right, bottom, lef
 
 Entita pritom stojí: je stále v strede svojho priestoru (na tablete v strede výšky, medzi údajmi a pravým okrajom; na telefóne medzi horným riadkom a hodinami) a kvôli satelitom sa neposúva ani nezmenšuje.
 
-Text rozhovoru je v osi entity tesne pod ňou:
+Text rozhovoru je v osi entity pod ňou, hneď pod jamou, ktorú entita prehýba v mriežke (nápis jamu nezakrýva):
 
 - **ticho:** satelity krúžia, nápis stavu je medzi guľou a ich dráhou. Keď cez nápis prechádza zväčšený satelit, nápis na chvíľu zoslabne;
 - **počúvanie a spracovanie:** satelity sa zhromaždia nad textom, entita aj údaje ostanú;
-- **odpoveď na telefóne:** entita s textom sa plynule rozloží na celú obrazovku, údaje pod ňou (čas, meniny, teploty) stmavnú a text ide cez ne. Keď odpoveď zmizne, všetko sa vráti;
+- **odpoveď na telefóne:** entita s textom sa plynule rozloží na celú obrazovku, entita je v hornej polovici, text v dolnej. Údaje pod ňou (čas, meniny, teploty) stmavnú a text ide cez ne. Keď odpoveď zmizne, všetko sa vráti;
 - **odpoveď na tablete:** entita aj údaje ostanú na mieste, text je pod entitou. Veľmi dlhá odpoveď siahne cez spodok gule.
 
 Zbalený satelit má jediný riadok, **názov**: „Prehráva sa“ (pri dvoch prehrávačoch aj kde), „Vysávač“, meno svetla alebo entity. Skladba, miestnosť, priebeh a ostatné podrobnosti sú v rozbalenom satelite. Na dráhe sú zbalené satelity o 15 % menšie, aby entita ostala väčšia; rozbalený má plnú veľkosť.
